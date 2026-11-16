@@ -1,5 +1,6 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
 import { m1Pemula } from "./m1-pemula";
+import { m2Pemula } from "./m2-pemula";
 import type { GlossaryEntry, LevelContent, ModuleMeta } from "./types";
 
 export const MODULES: ModuleMeta[] = [
@@ -10,7 +11,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula];
+const CONTENT: LevelContent[] = [m1Pemula, m2Pemula];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
