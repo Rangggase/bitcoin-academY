@@ -70,3 +70,18 @@ table.grid { border-collapse: collapse; width: 100%; font-size: .85rem; }
 table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: .25rem .4rem; text-align: left; }
 code.cs { background: var(--warn); color: #fff; }
 textarea { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }
+
+input[type="number"], select { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.statsline { color: var(--mut); font-size: .9rem; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.txrow { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: center; margin: .3rem 0; } .idx { color: var(--mut); font-size: .85rem; }
+.mtree { display: grid; gap: .5rem; margin: .8rem 0; overflow-x: auto; }
+.mlevel { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.mlabel { min-width: 5.5rem; font-size: .8rem; color: var(--mut); }
+.mnode { font: .8rem ui-monospace, Consolas, monospace; background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+.mnode.changed { background: var(--warn); color: #fff; border-color: var(--warn); } .mnode.dup { font-style: italic; color: var(--mut); }
+.proof { padding-left: 1.2rem; } .chain { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .8rem; }
+.blk { background: var(--bg); border: 2px solid var(--line); border-radius: 10px; padding: .6rem .8rem; } .blk.valid { border-color: var(--ok); } .blk.broken { border-color: var(--bad); }
+.blk h4 { margin: 0 0 .3rem; display: flex; flex-wrap: wrap; gap: .4rem; justify-content: space-between; }
+.chips { display: flex; gap: .3rem; flex-wrap: wrap; } .chip { font-size: .72rem; border-radius: 999px; padding: 1px 8px; border: 1px solid currentColor; } .chip.ok { color: var(--ok); } .chip.bad { color: var(--bad); }
+.blk .row button { font-size: .8rem; padding: .35rem .6rem; }
