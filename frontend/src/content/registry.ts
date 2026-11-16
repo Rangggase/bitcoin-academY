@@ -1,6 +1,7 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
+import { m2Menengah } from "./m2-menengah";
 import { m2Pemula } from "./m2-pemula";
 import type { GlossaryEntry, LevelContent, ModuleMeta } from "./types";
 
@@ -12,7 +13,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -30,6 +31,14 @@ export function allLevels(): { m: ModuleId; l: LevelId }[] {
 }
 
 export const GLOSSARY: GlossaryEntry[] = [
+  { term: "Akun (account')", definition: "Lapisan jalur derivasi (hardened) yang memisahkan dompet logis. xpub dibuat pada tingkat ini." },
+  { term: "Chain code", definition: "32 byte tambahan pada kunci extended yang dipakai HMAC saat menurunkan anak." },
+  { term: "Derivasi hardened", definition: "Penurunan anak yang memakai kunci privat induk; tidak bisa dilakukan dari xpub. Ditulis dengan tanda petik (')." },
+  { term: "Gap limit", definition: "Jumlah alamat berurutan yang belum dipakai (umumnya 20) sebelum dompet berhenti memindai saat pemulihan." },
+  { term: "HD wallet", definition: "Dompet deterministik hierarkis (BIP32): satu seed menurunkan pohon kunci." },
+  { term: "Seed (BIP39)", definition: "64 byte hasil PBKDF2 dari mnemonic (dan passphrase); akar semua kunci dompet." },
+  { term: "Watch-only", definition: "Dompet dengan hanya kunci publik/xpub: bisa melihat dan menerima, tidak bisa membelanjakan." },
+  { term: "xpub", definition: "Kunci publik extended: kunci publik + chain code. Di jaringan uji berawalan tpub/upub/vpub." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },
