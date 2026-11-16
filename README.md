@@ -17,7 +17,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 ## Status
 | Modul | Pemula | Menengah | Mahir | Expert |
 |---|---|---|---|---|
-| 1 Edukasi | ✅ (lihat batas verifikasi) | – | – | – |
+| 1 Edukasi | ✅ | ✅ | – | – |
 | 2 Dompet & kripto | ✅ (lihat batas verifikasi) | – | – | – |
 | 3 Simulasi transaksi | – | – | – | – |
 | 4 Harga & DCA | – | – | – | – |

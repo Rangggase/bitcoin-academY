@@ -1,4 +1,5 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
+import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Pemula } from "./m2-pemula";
 import type { GlossaryEntry, LevelContent, ModuleMeta } from "./types";
@@ -11,7 +12,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m2Pemula];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -31,6 +32,13 @@ export function allLevels(): { m: ModuleId; l: LevelId }[] {
 export const GLOSSARY: GlossaryEntry[] = [
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
+  { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },
+  { term: "Difficulty", definition: "Ukuran seberapa sulit menemukan hash di bawah target, relatif terhadap target kesulitan-1." },
+  { term: "Header blok", definition: "80 byte: versi, hash blok sebelumnya, Merkle root, waktu, bits, nonce. Hash blok dihitung dari header ini." },
+  { term: "Merkle root", definition: "Hash tunggal hasil penggabungan berpasangan seluruh txid dalam blok; ada di header blok." },
+  { term: "Merkle proof", definition: "Daftar hash saudara sepanjang jalur ke akar yang membuktikan satu transaksi ada di blok (±log2 n hash)." },
+  { term: "Nonce", definition: "Bilangan 32-bit di header yang diubah penambang untuk mencari hash di bawah target." },
+  { term: "Target", definition: "Batas atas nilai hash blok yang sah. Makin kecil target, makin sulit menambang." },
   { term: "Blockchain", definition: "Rantai blok yang terikat lewat hash, disimpan dan diperiksa oleh banyak node." },
   { term: "Double spend", definition: "Upaya membelanjakan output yang sama lebih dari sekali. Node menolaknya." },
   { term: "Fee", definition: "Selisih total input dan total output transaksi, yang diambil penambang." },
