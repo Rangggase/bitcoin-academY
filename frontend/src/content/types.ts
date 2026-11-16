@@ -19,7 +19,7 @@ export interface Section {
   /** HTML statis tepercaya (ditulis di repo, bukan dari pengguna). */
   html: string;
   /** Widget interaktif yang ditempel setelah teks. */
-  widget?: "hash" | "block";
+  widget?: "hash" | "block" | "wallet" | "mnemonic-lab";
   /** Isi panel "Lihat di balik layar" (HTML statis tepercaya). */
   behindTheScenes?: string;
 }

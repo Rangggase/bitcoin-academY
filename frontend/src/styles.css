@@ -57,3 +57,16 @@ legend { font-weight: 600; padding: 0 .3rem; }
 button { padding: .6rem 1.1rem; border: 0; border-radius: 8px; background: var(--acc); color: var(--accfg); font: inherit; font-weight: 600; cursor: pointer; }
 button.ghost { background: var(--chip); color: var(--txt); border: 1px solid var(--line); }
 .gloss dt { font-weight: 700; margin-top: .8rem; } .gloss dd { margin: 0; color: var(--mut); }
+
+.row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0; }
+.banner-inline { background: var(--chip); border-left: 4px solid var(--warn); padding: .5rem .8rem; border-radius: 6px; font-size: .9rem; }
+.steps { list-style: none; padding: 0; display: grid; gap: .8rem; margin: 1rem 0; }
+.step { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .6rem 1rem; }
+.step h4 { margin: 0; } .step p { margin: .3rem 0; }
+.mnemonic { font: 600 1.05rem/1.7 ui-monospace, Consolas, monospace; background: var(--code); padding: .6rem .8rem; border-radius: 8px; word-spacing: .3rem; }
+.address { word-break: break-all; font-size: 1.05rem; }
+.warn { color: var(--warn); font-weight: 600; }
+table.grid { border-collapse: collapse; width: 100%; font-size: .85rem; }
+table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: .25rem .4rem; text-align: left; }
+code.cs { background: var(--warn); color: #fff; }
+textarea { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }

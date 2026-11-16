@@ -1,0 +1,36 @@
+// Penjaga aturan keras: kunci/seed tidak boleh keluar dari memori tab.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
+import { describe, expect, it } from "vitest";
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+const posix = (p: string) => p.split(sep).join("/");
+const src = (p: string) => readFileSync(p, "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes("wordlist"));
+
+describe("penjaga keamanan kunci", () => {
+  it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || f.includes("walletWidgets"));
+    expect(guarded.length).toBeGreaterThan(3);
+    const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
+    for (const f of guarded) {
+      const s = src(f);
+      for (const bad of banned) expect(s.includes(bad), `${f} memakai ${bad}`).toBe(false);
+    }
+  });
+
+  it("localStorage hanya dipakai di penyimpanan progres", () => {
+    const pakai = /window.localStorage|globalThis.localStorage|localStorage.(get|set|remove|clear)/;
+    for (const f of files) if (pakai.test(src(f))) expect(posix(f)).toBe("src/progress/store.ts");
+  });
+
+  it("penyimpanan progres tidak berisi konsep kunci/seed", () => {
+    const s = src("src/progress/store.ts").toLowerCase();
+    for (const w of ["mnemonic", "seed", "privatekey", "wif"]) expect(s.includes(w)).toBe(false);
+  });
+});
