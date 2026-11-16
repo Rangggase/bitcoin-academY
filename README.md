@@ -1,0 +1,48 @@
+# Bitcoin Academy
+
+Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **memahami proses di balik layar**. Alat belajar dan portofolio; **bukan** dompet dana sungguhan dan **bukan** alat investasi.
+
+## Prinsip
+- **Transparan:** tiap proses punya panel “Lihat di balik layar” (nilai antara, hex, hash).
+- **Bertahap:** 4 level per modul (Pemula, Menengah, Mahir, Expert). Level berikutnya terbuka setelah latihan, checklist “Saya sudah bisa menjelaskan…”, dan kuis (≥ 70%) pada level sebelumnya selesai.
+- **Progres lokal:** disimpan di `localStorage` browser. Tanpa akun, tanpa server.
+- **Hanya jaringan uji.** Kunci/seed hanya di memori tab browser: tidak dikirim ke server, tidak di URL, tidak di log.
+
+## Arsitektur
+- `frontend\` — TypeScript + Vite (tanpa framework). Seluruh operasi kunci privat dan seed akan dijalankan di sini.
+- `backend\` — FastAPI. Hanya proxy explorer, cache, histori harga, dan meneruskan transaksi yang **sudah ditandatangani** di browser. Tidak ada endpoint yang menerima kunci (dijaga tes).
+- Jaringan uji tidak ditetapkan di kode: dibaca dari konfigurasi `ACADEMY_NETWORK` (`signet`, `testnet4`, atau `regtest`; mainnet ditolak). Pilihan akan direkomendasikan di awal Modul 3 setelah memeriksa dokumentasi dan status explorer/faucet.
+- Kode referensi lama: `..\bitcoin-lab` (tidak diubah).
+
+## Status
+| Modul | Pemula | Menengah | Mahir | Expert |
+|---|---|---|---|---|
+| 1 Edukasi | ✅ (lihat batas verifikasi) | – | – | – |
+| 2 Dompet & kripto | – | – | – | – |
+| 3 Simulasi transaksi | – | – | – | – |
+| 4 Harga & DCA | – | – | – | – |
+
+Kerangka (navigasi level, penguncian level, kuis, checklist, glosarium, penyimpanan progres) sudah ada.
+
+## Menjalankan (PowerShell)
+Prasyarat: Node.js dan Python sudah terpasang (tidak ada instalasi global oleh proyek ini).
+```powershell
+cd "D:\new another projecte\bitcoin-academy\frontend"
+npm.cmd install          # pakai npm.cmd bila npm.ps1 diblokir execution policy
+npm.cmd run dev          # buka http://127.0.0.1:5173
+npm.cmd test             # tes frontend (Vitest)
+npm.cmd run build        # typecheck + build
+
+cd "D:\new another projecte\bitcoin-academy\backend"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install fastapi uvicorn httpx pytest
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+## Batas verifikasi
+- **Sudah diuji:** logika progres/penguncian, penilaian kuis, validasi konten, SHA-256 dengan vektor FIPS 180-4, konfigurasi jaringan backend. Antarmuka dicek manual di browser (desktop dan lebar ponsel 375 px, tanpa luapan horizontal).
+- **Belum diverifikasi:** semua yang butuh jaringan atau node sungguhan (explorer, faucet, penyiaran, Bitcoin Core). Belum ada fitur seperti itu di kerangka ini.
+- Audit aksesibilitas formal (pembaca layar) belum dilakukan; baru praktik dasar (landmark, label, fokus terlihat, kontras dua tema).
+
+Dokumen terkait: `CATATAN.md`.

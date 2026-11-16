@@ -1,0 +1,7 @@
+# CATATAN
+
+1. **Jaringan uji belum ditetapkan.** Diputuskan di awal Modul 3 setelah memeriksa dokumentasi dan status explorer/faucet signet vs testnet4. Dari lingkungan pengembangan, explorer testnet sebelumnya tidak terjangkau, jadi pemeriksaan itu butuh koneksi yang berfungsi atau pengecekan manual Anda.
+2. **`bitcoin-lab\stage3-pemantau\app.py`** punya perubahan belum di-commit (bukan dari saya). Menunjukkan tautan explorer `.../testnet/...` yang masih mengasumsikan testnet3. Perlu ditinjau sebelum dipakai ulang. Tidak diubah.
+3. **Versi dependensi frontend** sangat baru (TypeScript 7, Vite 8, Vitest 5). Dikunci oleh `package-lock.json`.
+4. **Dev server** `npm run dev` hanya mendengarkan di `127.0.0.1`. Preview Browser pane memerlukan `.claude\launch.json` di `D:\new another projecte` (di luar proyek), jadi saya menjalankan Vite langsung.
+5. Level Menengah/Mahir/Expert Modul 1 dan seluruh Modul 2–4 belum dibuat; kerangka menampilkannya “Belum tersedia” dan tetap terkunci.
