@@ -15,7 +15,7 @@ const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.
 
 describe("penjaga keamanan kunci", () => {
   it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
-    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd)Widgets/.test(f));
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc)Widgets/.test(f));
     expect(guarded.length).toBeGreaterThan(3);
     const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
     for (const f of guarded) {

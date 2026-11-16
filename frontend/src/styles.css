@@ -87,3 +87,9 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .blk .row button { font-size: .8rem; padding: .35rem .6rem; }
 
 .table-scroll { overflow-x: auto; }
+
+.toywrap { display: grid; grid-template-columns: minmax(200px, 340px) 1fr; gap: 1rem; align-items: start; } @media (max-width: 640px) { .toywrap { grid-template-columns: 1fr; } }
+.toysvg { width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; } .tgrid { stroke: var(--line); stroke-width: .04; } .tpt { fill: var(--mut); } .tp { fill: var(--acc); } .tq { fill: var(--warn); } .tr { fill: var(--ok); } .tlabel { font: 0.6px sans-serif; fill: var(--txt); font-weight: 700; }
+.hex { white-space: pre-wrap; }
+
+p:empty { display: none; }

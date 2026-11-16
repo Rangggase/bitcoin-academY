@@ -24,6 +24,13 @@ export function trusted(html: string): HTMLElement {
   const d = document.createElement("div");
   d.className = "prose";
   d.innerHTML = html;
+  // Tabel lebar dibungkus agar bisa digulir horizontal di ponsel, tanpa membuat halaman melebar.
+  d.querySelectorAll("table").forEach((t) => {
+    const wrap = document.createElement("div");
+    wrap.className = "table-scroll";
+    t.replaceWith(wrap);
+    wrap.append(t);
+  });
   return d;
 }
 
