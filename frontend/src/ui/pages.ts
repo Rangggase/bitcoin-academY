@@ -1,0 +1,179 @@
+import { getLevel, GLOSSARY, MODULES, requirementsOf } from "../content/registry";
+import { gradeQuiz } from "../content/quiz";
+import type { LevelContent } from "../content/types";
+import { LEVEL_LABEL, LEVELS, PASS_MARK, type LevelId, type ModuleId, type ProgressStore } from "../progress/store";
+import { behind, h, trusted } from "./dom";
+import { blockWidget, hashWidget } from "./widgets";
+
+const pct = (f: number) => `${Math.round(f * 100)}%`;
+const bar = (f: number) =>
+  h("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(f * 100)) }, h("span", { style: `width:${pct(f)}` }));
+
+export function homePage(store: ProgressStore): HTMLElement {
+  return h(
+    "div",
+    {},
+    h("h1", {}, "Bitcoin Academy"),
+    h("p", { class: "lead" }, "Belajar Bitcoin dari dasar sampai expert, dengan melihat proses di balik layar. Hanya jaringan uji; bukan dompet dana nyata dan bukan alat investasi."),
+    h(
+      "div",
+      { class: "cards" },
+      ...MODULES.map((m) => {
+        const done = LEVELS.filter((l) => store.isComplete(m.id, l, requirementsOf(m.id, l))).length;
+        return h(
+          "a",
+          { class: "card", href: `#/modul/${m.id}` },
+          h("h2", {}, m.title),
+          h("p", {}, m.goal),
+          bar(done / LEVELS.length),
+          h("small", {}, `${done} dari ${LEVELS.length} level selesai`),
+        );
+      }),
+    ),
+    h("p", { class: "note" }, "Progres belajar tersimpan hanya di browser ini (localStorage). Tanpa akun, tanpa server."),
+  );
+}
+
+export function modulePage(store: ProgressStore, id: ModuleId): HTMLElement {
+  const meta = MODULES.find((m) => m.id === id);
+  if (!meta) return notFound();
+  const reqOf = (l: LevelId) => requirementsOf(id, l);
+  return h(
+    "div",
+    {},
+    h("nav", { "aria-label": "Jejak halaman", class: "crumb" }, h("a", { href: "#/" }, "Beranda"), " / ", meta.title),
+    h("h1", {}, meta.title),
+    h("p", { class: "lead" }, meta.goal),
+    h(
+      "ol",
+      { class: "levels" },
+      ...LEVELS.map((l) => {
+        const content = getLevel(id, l);
+        const unlocked = store.isUnlocked(id, l, reqOf);
+        const frac = store.fraction(id, l, reqOf(l));
+        const done = store.isComplete(id, l, reqOf(l));
+        const status = !content ? "Belum tersedia" : !unlocked ? "🔒 Terkunci: selesaikan level sebelumnya" : done ? "✅ Selesai" : "Terbuka";
+        const inner = [h("strong", {}, LEVEL_LABEL[l]), h("span", { class: "status" }, status), content && unlocked ? bar(frac) : null];
+        return h("li", { class: unlocked && content ? "lv open" : "lv locked" }, content && unlocked ? h("a", { href: `#/modul/${id}/${l}` }, ...inner) : h("div", {}, ...inner));
+      }),
+    ),
+  );
+}
+
+export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerender: () => void): HTMLElement {
+  const c = getLevel(m, l);
+  if (!c) return notFound("Level ini belum dibuat.");
+  if (!store.isUnlocked(m, l, (x) => requirementsOf(m, x))) {
+    return h("div", {}, h("h1", {}, "Level terkunci"), h("p", {}, "Selesaikan level sebelumnya (latihan, checklist, dan kuis lulus) untuk membuka level ini."), h("a", { href: `#/modul/${m}` }, "Kembali ke modul"));
+  }
+  const req = requirementsOf(m, l);
+  const prog = store.get(m, l);
+  const frac = store.fraction(m, l, req);
+
+  return h(
+    "div",
+    {},
+    h("nav", { "aria-label": "Jejak halaman", class: "crumb" }, h("a", { href: "#/" }, "Beranda"), " / ", h("a", { href: `#/modul/${m}` }, "Modul"), " / ", LEVEL_LABEL[l]),
+    h("h1", {}, c.title),
+    h("p", { class: "lead" }, c.intro),
+    bar(frac),
+    h("small", {}, `Kemajuan level: ${pct(frac)}${store.isComplete(m, l, req) ? " · level selesai ✅" : ""}`),
+    ...c.sections.map(sectionEl),
+    h("section", { "aria-labelledby": "latihan" }, h("h2", { id: "latihan" }, "Latihan"), ...c.exercises.map((x) => checkItem(x.text, !!prog.exercises[x.id], (v) => { store.setExercise(m, l, x.id, v); rerender(); }, "Sudah saya kerjakan"))),
+    h("section", { "aria-labelledby": "cek" }, h("h2", { id: "cek" }, "Saya sudah bisa menjelaskan…"), h("p", { class: "note" }, "Centang hanya jika Anda benar-benar bisa menjelaskannya dengan kata-kata sendiri, tanpa melihat teks."), ...c.checklist.map((x) => checkItem(x.text, !!prog.checklist[x.id], (v) => { store.setChecklist(m, l, x.id, v); rerender(); }))),
+    quizEl(store, c),
+    h("section", {}, h("h2", {}, "Sumber primer"), h("ul", {}, ...c.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label))))),
+  );
+}
+
+function sectionEl(s: LevelContent["sections"][number]): HTMLElement {
+  return h(
+    "section",
+    { id: s.id },
+    h("h2", {}, s.title),
+    trusted(s.html),
+    s.widget === "hash" ? hashWidget() : s.widget === "block" ? blockWidget() : null,
+    s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null,
+  );
+}
+
+function checkItem(text: string, checked: boolean, onChange: (v: boolean) => void, label?: string): HTMLElement {
+  const input = h("input", { type: "checkbox", checked }) as HTMLInputElement;
+  input.checked = checked;
+  input.addEventListener("change", () => onChange(input.checked));
+  return h("label", { class: "check" }, input, h("span", {}, text, label ? h("em", {}, ` — ${label}`) : null));
+}
+
+function quizEl(store: ProgressStore, c: LevelContent): HTMLElement {
+  const best = store.get(c.module, c.level).quizBest;
+  const result = h("div", { "aria-live": "polite" });
+  const form = h("form", { class: "quiz" });
+  for (const q of c.quiz) {
+    form.append(
+      h(
+        "fieldset",
+        { id: `fs-${q.id}` },
+        h("legend", {}, q.q),
+        ...q.options.map((o, i) => h("label", { class: "opt" }, h("input", { type: "radio", name: q.id, value: String(i) }), h("span", {}, o))),
+        h("p", { class: "why", id: `why-${q.id}`, hidden: true }),
+      ),
+    );
+  }
+  form.append(h("button", { type: "submit" }, "Periksa jawaban"));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const answers: Record<string, number | undefined> = {};
+    for (const q of c.quiz) {
+      const sel = form.querySelector<HTMLInputElement>(`input[name="${q.id}"]:checked`);
+      answers[q.id] = sel ? Number(sel.value) : undefined;
+    }
+    const r = gradeQuiz(c.quiz, answers);
+    store.recordQuiz(c.module, c.level, r.score);
+    for (const q of c.quiz) {
+      const why = form.querySelector<HTMLElement>(`#why-${q.id}`)!;
+      why.hidden = false;
+      why.className = r.perQuestion[q.id] ? "why ok" : "why bad";
+      why.textContent = (r.perQuestion[q.id] ? "Benar. " : `Kurang tepat. Jawaban benar: “${q.options[q.answer]}”. `) + q.why;
+    }
+    result.replaceChildren(h("p", { class: r.score >= PASS_MARK ? "result ok" : "result bad" }, `Skor ${r.correct}/${r.total} (${pct(r.score)}). ${r.score >= PASS_MARK ? "Lulus." : `Belum lulus (minimal ${pct(PASS_MARK)}). Baca penjelasannya lalu coba lagi.`}`));
+    // Penjelasan dibiarkan terlihat; centang latihan/checklist berikutnya menyegarkan halaman dan status level.
+    if (r.score >= PASS_MARK) result.append(h("p", { class: "note" }, "Kuis lulus. Pastikan latihan dan checklist juga lengkap agar level berikutnya terbuka."));
+  });
+  return h("section", { "aria-labelledby": "kuis" }, h("h2", { id: "kuis" }, "Kuis"), h("p", { class: "note" }, `Lulus bila ≥ ${pct(PASS_MARK)}. Skor terbaik Anda: ${pct(best)}.`), form, result);
+}
+
+export function glossaryPage(): HTMLElement {
+  const input = h("input", { type: "search", id: "cari", placeholder: "Cari istilah…", autocomplete: "off" }) as HTMLInputElement;
+  const list = h("dl", { class: "gloss" });
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    list.replaceChildren(
+      ...GLOSSARY.filter((g) => !q || g.term.toLowerCase().includes(q) || g.definition.toLowerCase().includes(q)).flatMap((g) => [h("dt", {}, g.term), h("dd", {}, g.definition)]),
+    );
+  };
+  input.addEventListener("input", draw);
+  draw();
+  return h("div", {}, h("h1", {}, "Glosarium"), h("label", { for: "cari" }, "Cari", input), list);
+}
+
+export function securityPage(store: ProgressStore): HTMLElement {
+  return h(
+    "div",
+    {},
+    h("h1", {}, "Keamanan dan batasan"),
+    trusted(`
+      <ul>
+        <li><b>Hanya jaringan uji</b> (testnet4/signet/regtest). Tidak ada mainnet dan tidak ada dana nyata.</li>
+        <li><b>Kunci dan seed hanya ada di memori tab Anda.</b> Tidak dikirim ke server, tidak ditulis ke log, tidak ditaruh di URL.</li>
+        <li><b>Progres belajar</b> disimpan di localStorage browser ini. Menghapus data situs menghapus progres.</li>
+        <li><b>Bukan saran investasi.</b> Semua simulasi harga bersifat edukatif.</li>
+        <li><b>Kode kripto di sini untuk belajar</b> dan belum diaudit sebagai produk dompet.</li>
+      </ul>`),
+    h("h2", {}, "Data progres"),
+    h("button", { type: "button", class: "ghost", onclick: () => { if (confirm("Hapus semua progres belajar di browser ini?")) { store.reset(); location.hash = "#/"; location.reload(); } } }, "Hapus semua progres"),
+  );
+}
+
+export function notFound(msg = "Halaman tidak ditemukan."): HTMLElement {
+  return h("div", {}, h("h1", {}, msg), h("a", { href: "#/" }, "Kembali ke beranda"));
+}

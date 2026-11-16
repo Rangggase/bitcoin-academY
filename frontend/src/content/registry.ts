@@ -1,0 +1,49 @@
+import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
+import { m1Pemula } from "./m1-pemula";
+import type { GlossaryEntry, LevelContent, ModuleMeta } from "./types";
+
+export const MODULES: ModuleMeta[] = [
+  { id: "m1", title: "Modul 1 · Edukasi dan pemahaman dasar", goal: "Memahami logika dan struktur data Bitcoin sebelum menulis kode transaksi." },
+  { id: "m2", title: "Modul 2 · Dompet dan kriptografi", goal: "Memahami kriptografi kunci publik dan bagaimana dompet mengamankan akses secara matematis." },
+  { id: "m3", title: "Modul 3 · Simulasi transaksi di jaringan uji", goal: "Mempraktikkan UTXO, fee, dan konfirmasi blok tanpa risiko uang sungguhan." },
+  { id: "m4", title: "Modul 4 · Pemantauan harga dan simulasi DCA", goal: "Memahami data pasar dan dampak fluktuasi harga. Simulasi edukatif, bukan saran investasi." },
+];
+
+// Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
+const CONTENT: LevelContent[] = [m1Pemula];
+
+export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
+  return CONTENT.find((c) => c.module === m && c.level === l);
+}
+
+/** Level tanpa konten tidak bisa diselesaikan, sehingga rantai level di atasnya tetap terkunci. */
+export function requirementsOf(m: ModuleId, l: LevelId): LevelRequirements {
+  const c = getLevel(m, l);
+  if (!c) return { checklistIds: ["__belum-dibuat"], exerciseIds: [] };
+  return { checklistIds: c.checklist.map((x) => x.id), exerciseIds: c.exercises.map((x) => x.id) };
+}
+
+export function allLevels(): { m: ModuleId; l: LevelId }[] {
+  return MODULES.flatMap((mod) => LEVELS.map((l) => ({ m: mod.id, l })));
+}
+
+export const GLOSSARY: GlossaryEntry[] = [
+  { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
+  { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
+  { term: "Blockchain", definition: "Rantai blok yang terikat lewat hash, disimpan dan diperiksa oleh banyak node." },
+  { term: "Double spend", definition: "Upaya membelanjakan output yang sama lebih dari sekali. Node menolaknya." },
+  { term: "Fee", definition: "Selisih total input dan total output transaksi, yang diambil penambang." },
+  { term: "Hash", definition: "Sidik jari digital berukuran tetap dari data. Satu arah dan deterministik. Bitcoin memakai SHA-256." },
+  { term: "Konfirmasi", definition: "Jumlah blok yang sudah menimpa blok tempat transaksi berada (termasuk blok itu sendiri)." },
+  { term: "Kunci privat", definition: "Angka acak 256-bit yang rahasia; pemegangnya bisa membuat tanda tangan sah." },
+  { term: "Kunci publik", definition: "Titik pada kurva eliptik yang dihitung dari kunci privat. Aman dibagikan." },
+  { term: "Mempool", definition: "Antrean transaksi valid yang belum masuk blok di sebuah node." },
+  { term: "Node", definition: "Komputer yang menjalankan perangkat lunak Bitcoin, menyimpan salinan rantai, dan memeriksa aturan." },
+  { term: "Penambang", definition: "Pihak yang menyusun blok dan mengerjakan proof of work agar blok diterima jaringan." },
+  { term: "Peer-to-peer", definition: "Jaringan tanpa server pusat; antar-peserta saling bertukar data langsung." },
+  { term: "Proof of work", definition: "Bukti bahwa kerja komputasi telah dikeluarkan untuk menemukan hash blok di bawah target tertentu." },
+  { term: "Satoshi (sat)", definition: "Satuan terkecil Bitcoin. 1 BTC = 100.000.000 sat." },
+  { term: "Tanda tangan digital", definition: "Bukti matematis bahwa pemilik kunci privat menyetujui pesan/transaksi tertentu." },
+  { term: "Testnet / signet / regtest", definition: "Jaringan uji dengan koin tak bernilai untuk berlatih. Regtest adalah jaringan lokal pribadi." },
+  { term: "UTXO", definition: "Unspent transaction output: “koin” terpisah yang belum dibelanjakan; saldo = jumlah UTXO milik Anda." },
+];

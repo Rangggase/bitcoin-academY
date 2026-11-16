@@ -1,0 +1,48 @@
+import type { LevelId, ModuleId } from "../progress/store";
+
+export interface QuizQuestion {
+  id: string;
+  q: string;
+  options: string[];
+  answer: number; // indeks opsi benar
+  why: string; // penjelasan, ditampilkan setelah menjawab
+}
+
+export interface Source {
+  label: string;
+  url: string;
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  /** HTML statis tepercaya (ditulis di repo, bukan dari pengguna). */
+  html: string;
+  /** Widget interaktif yang ditempel setelah teks. */
+  widget?: "hash" | "block";
+  /** Isi panel "Lihat di balik layar" (HTML statis tepercaya). */
+  behindTheScenes?: string;
+}
+
+export interface LevelContent {
+  module: ModuleId;
+  level: LevelId;
+  title: string;
+  intro: string;
+  sections: Section[];
+  exercises: { id: string; text: string }[];
+  checklist: { id: string; text: string }[]; // "Saya sudah bisa menjelaskan..."
+  quiz: QuizQuestion[];
+  sources: Source[];
+}
+
+export interface ModuleMeta {
+  id: ModuleId;
+  title: string;
+  goal: string;
+}
+
+export interface GlossaryEntry {
+  term: string;
+  definition: string;
+}
