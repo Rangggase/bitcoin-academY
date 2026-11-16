@@ -1,6 +1,7 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
+import { m2Mahir } from "./m2-mahir";
 import { m2Menengah } from "./m2-menengah";
 import { m2Pemula } from "./m2-pemula";
 import type { GlossaryEntry, LevelContent, ModuleMeta } from "./types";
@@ -13,7 +14,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -39,6 +40,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Seed (BIP39)", definition: "64 byte hasil PBKDF2 dari mnemonic (dan passphrase); akar semua kunci dompet." },
   { term: "Watch-only", definition: "Dompet dengan hanya kunci publik/xpub: bisa melihat dan menerima, tidak bisa membelanjakan." },
   { term: "xpub", definition: "Kunci publik extended: kunci publik + chain code. Di jaringan uji berawalan tpub/upub/vpub." },
+  { term: "ECDSA", definition: "Algoritma tanda tangan Bitcoin (kunci ganda): (r, s) dari hash, nonce k, dan kunci privat d; diverifikasi dengan kunci publik." },
+  { term: "Logaritma diskret", definition: "Masalah mencari k dari Q = k·G; tidak punya algoritma efisien yang diketahui pada secp256k1." },
+  { term: "Low-S", definition: "Aturan agar s ≤ n/2 sehingga tanda tangan tidak bisa “dimutasi” menjadi (r, n−s)." },
+  { term: "Nonce ECDSA (k)", definition: "Bilangan rahasia sekali pakai saat menandatangani. Pemakaian ulang membocorkan kunci privat." },
+  { term: "RFC 6979", definition: "Cara menurunkan nonce secara deterministik dari kunci privat dan hash pesan (HMAC-DRBG)." },
+  { term: "Bech32 / Bech32m", definition: "Pengodean alamat SegWit (huruf kecil, checksum BCH). v0 memakai Bech32, v1+ (Taproot) memakai Bech32m." },
+  { term: "Base58Check", definition: "Pengodean basis-58 dengan checksum 4 byte (SHA-256 ganda), dipakai alamat legacy dan WIF." },
+  { term: "WIF", definition: "Wallet import format: kunci privat + versi + penanda terkompresi, dalam Base58Check." },
+  { term: "Passphrase BIP39", definition: "Teks tambahan dalam salt PBKDF2 yang mengubah seed total; tidak ada checksum." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },
