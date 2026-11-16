@@ -30,3 +30,8 @@ export function trusted(html: string): HTMLElement {
 export function behind(title: string, ...content: Child[]): HTMLElement {
   return h("details", { class: "behind" }, h("summary", {}, `🔍 Lihat di balik layar: ${title}`), ...content);
 }
+
+/** Ganti isi elemen; nilai kosong (null/false) dilewati. */
+export function fill(el: HTMLElement, ...children: Child[]): void {
+  el.replaceChildren(...(children.filter(Boolean) as (Node | string)[]));
+}

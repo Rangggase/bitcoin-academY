@@ -145,6 +145,13 @@ describe("watch-only dengan xpub", () => {
     const recovered = recoverParentPrivate(neuter(acct), child.key, 0);
     expect(bytesToHex(recovered)).toBe(bytesToHex(acct.key));
   });
+  it("kebocoran dua tingkat: kunci alamat (…/0/0) + xpub akun => kunci privat akun", () => {
+    const acct = derivePath(rootAbout, "m/84'/1'/0'");
+    const addrPriv = derivePath(acct, "m/0/0").key;
+    const chainPriv = recoverParentPrivate(deriveChildPub(neuter(acct), 0), addrPriv, 0);
+    expect(bytesToHex(chainPriv)).toBe(bytesToHex(derivePath(acct, "m/0").key));
+    expect(bytesToHex(recoverParentPrivate(neuter(acct), chainPriv, 0))).toBe(bytesToHex(acct.key));
+  });
   it("kebocoran tidak mungkin untuk anak hardened", () => {
     const acct = derivePath(rootAbout, "m/84'/1'/0'");
     expect(() => recoverParentPrivate(neuter(acct), acct.key, 0x80000000)).toThrow(HardenedFromPublicError);
