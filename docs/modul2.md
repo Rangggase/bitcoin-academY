@@ -20,7 +20,7 @@
 - Diuji di browser: tidak ada permintaan jaringan, mnemonic tidak masuk localStorage atau URL, dan dihapus saat “Hapus dari layar”.
 
 ## Batasan
-- Belum ada: derivasi publik/xpub (Menengah), kurva langkah demi langkah dan ECDSA (Mahir), multisig/Taproot/PSBT (Expert).
+- Belum ada: kurva langkah demi langkah dan ECDSA (Mahir), multisig/Taproot/PSBT (Expert).
 - Alamat “bc” muncul hanya di satu tes vektor resmi BIP173; UI hanya memakai “tb”.
 - Pustaka noble teraudit, tetapi logika BIP39/32 di sini belum diaudit; jangan dipakai untuk dana nyata.
 - Daftar kata hanya bahasa Inggris.
