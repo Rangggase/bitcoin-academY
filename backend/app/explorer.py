@@ -143,3 +143,76 @@ async def address_summary(client: EsploraClient, address: str) -> dict:
         "history_truncated": len(txs) >= HISTORY_PAGE,
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+
+
+def _num(x, default: float = 0.0) -> float:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else default
+
+
+async def fees_summary(client: EsploraClient) -> dict:
+    """Estimasi fee dan keadaan mempool. Memakai API mempool.space bila ada, dengan cadangan /fee-estimates (Esplora)."""
+    rec = blocks = est = None
+    try:
+        rec = await client._get("/v1/fees/recommended", ttl=20.0)
+    except ExplorerError as e:
+        if e.status in (429, 504):
+            raise
+    try:
+        blocks = await client._get("/v1/fees/mempool-blocks", ttl=20.0)
+    except ExplorerError as e:
+        if e.status in (429, 504):
+            raise
+    try:
+        est = await client._get("/fee-estimates", ttl=30.0)
+    except ExplorerError:
+        est = None
+    if isinstance(rec, dict) and "fastestFee" in rec:
+        recommended = {"fastest": _num(rec.get("fastestFee")), "half_hour": _num(rec.get("halfHourFee")), "hour": _num(rec.get("hourFee")),
+                       "economy": _num(rec.get("economyFee")), "minimum": _num(rec.get("minimumFee"))}
+        source = "recommended"
+    elif isinstance(est, dict) and est:
+        pick = lambda k: _num(est.get(k), _num(next(iter(est.values()))))
+        recommended = {"fastest": pick("1"), "half_hour": pick("3"), "hour": pick("6"), "economy": pick("144"), "minimum": min(_num(v) for v in est.values())}
+        source = "fee-estimates"
+    else:
+        raise ExplorerError(502, "Explorer tidak menyediakan data estimasi fee.")
+    mb = []
+    if isinstance(blocks, list):
+        for b in blocks[:8]:
+            rng = [_num(x) for x in b.get("feeRange", [])] if isinstance(b, dict) else []
+            mb.append({"n_tx": int(_num(b.get("nTx"))), "vsize": _num(b.get("blockVSize")), "total_fees": int(_num(b.get("totalFees"))),
+                       "fee_min": rng[0] if rng else 0.0, "fee_max": rng[-1] if rng else 0.0, "fee_range": rng})
+    targets = {k: _num(v) for k, v in (est or {}).items() if str(k).isdigit()} if isinstance(est, dict) else {}
+    return {"recommended": recommended, "recommended_source": source, "mempool_blocks": mb, "estimates_by_target": targets,
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+async def tx_status(client: EsploraClient, txid: str) -> dict:
+    """Status transaksi: tidak ada / di mempool / terkonfirmasi (dengan jumlah konfirmasi), plus ukuran, fee, dan sinyal RBF."""
+    tx, tip = await asyncio.gather(client._get(f"/tx/{txid}", ttl=10.0), client.tip_height())
+    if not isinstance(tx, dict):
+        raise ExplorerError(502, "Bentuk data transaksi tidak sesuai harapan.")
+    st = tx.get("status", {}) or {}
+    weight = int(_num(tx.get("weight")))
+    vsize = -(-weight // 4) if weight else int(_num(tx.get("size")))
+    fee = tx.get("fee")
+    vin = tx.get("vin", []) or []
+    out = {
+        "txid": tx.get("txid", txid), "confirmed": bool(st.get("confirmed")), "block_height": st.get("block_height"), "block_time": st.get("block_time"),
+        "confirmations": (tip - int(st["block_height"]) + 1) if st.get("confirmed") and "block_height" in st else 0,
+        "tip_height": tip, "size": int(_num(tx.get("size"))), "weight": weight, "vsize": vsize,
+        "fee": int(fee) if isinstance(fee, (int, float)) else None, "fee_rate": (float(fee) / vsize) if isinstance(fee, (int, float)) and vsize else None,
+        "rbf_signaled": any(int(_num(i.get("sequence"), 0xFFFFFFFF)) < 0xFFFFFFFE for i in vin if isinstance(i, dict)),
+        "n_in": len(vin), "n_out": len(tx.get("vout", []) or []),
+        "inputs": [{"txid": i.get("txid"), "vout": i.get("vout"), "value": (i.get("prevout") or {}).get("value"), "sequence": i.get("sequence")} for i in vin if isinstance(i, dict)][:20],
+        "outputs": [{"address": o.get("scriptpubkey_address"), "value": o.get("value"), "type": o.get("scriptpubkey_type")} for o in (tx.get("vout") or []) if isinstance(o, dict)][:20],
+        "package": None,
+    }
+    try:  # CPFP/paket: opsional, abaikan bila explorer tidak mendukung
+        c = await client._get(f"/v1/cpfp/{txid}", ttl=10.0)
+        if isinstance(c, dict):
+            out["package"] = {"ancestors": len(c.get("ancestors", []) or []), "descendants": len(c.get("descendants", []) or []),
+                              "effective_fee_per_vsize": c.get("effectiveFeePerVsize")}
+    except ExplorerError:
+        pass
+    return out

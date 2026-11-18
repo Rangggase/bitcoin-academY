@@ -4,6 +4,7 @@ Aturan keras: tidak ada endpoint yang menerima kunci privat/seed; tidak ada log 
 """
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 
 import httpx
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 
 from .addrcheck import AddressError, validate_address
 from .config import NetworkNotAllowed, load_config, resolve_network
-from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary
+from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, tx_status
 from .txcheck import TxError, explain_reject, parse_hex
 
 CONFIRM_WORD = "SIARKAN"
@@ -95,6 +96,54 @@ async def address(address: str, request: Request, network: str | None = None) ->
         raise HTTPException(status_code=e.status if e.status in (404, 429, 504) else 502, detail=e.message) from e
     return {"network": net_id, "network_label": net.label, "address": info.address, "kind": info.kind,
             "explorer_url": f"{net.explorer_web}/address/{info.address}" if net.explorer_web else None, **data}
+
+
+def _network_with_explorer(network: str | None):
+    try:
+        cfg = load_config()
+        net_id = resolve_network(network, cfg)
+    except NetworkNotAllowed as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    net = cfg.networks[net_id]
+    if net.explorer_api is None:
+        raise HTTPException(status_code=501, detail=f"Jaringan {net.label} tidak punya explorer publik. Gunakan node lokal (level Expert).")
+    return net_id, net
+
+
+def _map_explorer_error(e: ExplorerError) -> HTTPException:
+    return HTTPException(status_code=e.status if e.status in (404, 429, 504) else 502, detail=e.message)
+
+
+@app.get("/api/fees")
+async def fees(request: Request, network: str | None = None) -> dict:
+    """Estimasi fee dan keadaan mempool (baca-saja)."""
+    net_id, net = _network_with_explorer(network)
+    try:
+        async with _http_client(request) as http:
+            data = await fees_summary(EsploraClient(net.explorer_api, http, _cache(request)))
+    except ExplorerError as e:
+        raise _map_explorer_error(e) from e
+    return {"network": net_id, "network_label": net.label, **data}
+
+
+TXID_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+@app.get("/api/tx/{txid}")
+async def tx_info(txid: str, request: Request, network: str | None = None) -> dict:
+    """Status transaksi: mempool atau terkonfirmasi (baca-saja)."""
+    t = txid.strip().lower()
+    if not TXID_RE.match(t):
+        raise HTTPException(status_code=400, detail="txid harus 64 karakter heksadesimal.")
+    net_id, net = _network_with_explorer(network)
+    try:
+        async with _http_client(request) as http:
+            data = await tx_status(EsploraClient(net.explorer_api, http, _cache(request)), t)
+    except ExplorerError as e:
+        if e.status == 404:
+            raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan di explorer jaringan ini: belum disiarkan, sudah dibuang dari mempool, atau jaringan salah (signet vs testnet4).") from e
+        raise _map_explorer_error(e) from e
+    return {"network": net_id, "network_label": net.label, "explorer_url": f"{net.explorer_web}/tx/{t}" if net.explorer_web else None, **data}
 
 
 class BroadcastRequest(BaseModel):
