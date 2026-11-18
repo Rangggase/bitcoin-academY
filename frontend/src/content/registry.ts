@@ -1,6 +1,7 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
+import { m2Expert } from "./m2-expert";
 import { m2Mahir } from "./m2-mahir";
 import { m2Menengah } from "./m2-menengah";
 import { m2Pemula } from "./m2-pemula";
@@ -14,7 +15,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -49,6 +50,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Base58Check", definition: "Pengodean basis-58 dengan checksum 4 byte (SHA-256 ganda), dipakai alamat legacy dan WIF." },
   { term: "WIF", definition: "Wallet import format: kunci privat + versi + penanda terkompresi, dalam Base58Check." },
   { term: "Passphrase BIP39", definition: "Teks tambahan dalam salt PBKDF2 yang mengubah seed total; tidak ada checksum." },
+  { term: "Control block", definition: "Bukti jalur skrip Taproot: versi daun + paritas, kunci internal, dan hash saudara jalur Merkle." },
+  { term: "Finalizer (PSBT)", definition: "Peran yang mengubah tanda tangan sebagian menjadi witness akhir; gagal bila tanda tangan belum cukup." },
+  { term: "MuSig2", definition: "Skema agregasi kunci dan tanda tangan Schnorr (BIP327) sehingga n peserta tampak sebagai satu kunci." },
+  { term: "Multisig", definition: "Dana yang butuh m tanda tangan dari n kunci. Di SegWit biasanya P2WSH dengan OP_CHECKMULTISIG." },
+  { term: "Output descriptor", definition: "Teks yang menuliskan skrip, kunci, jalur, dan checksum (BIP380) untuk mengimpor dompet secara tak ambigu." },
+  { term: "PSBT", definition: "Partially Signed Bitcoin Transaction (BIP174): format untuk menyusun dan menandatangani transaksi lintas perangkat." },
+  { term: "Schnorr (BIP340)", definition: "Tanda tangan 64 byte dengan kunci x-only; persamaan linear yang memungkinkan agregasi dan verifikasi batch." },
+  { term: "Taproot", definition: "Soft fork (BIP340/341/342): output P2TR dengan jalur kunci dan pohon skrip (MAST) yang terkomit dalam satu kunci." },
+  { term: "x-only", definition: "Kunci publik 32 byte yang hanya berisi koordinat x; y diasumsikan genap." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },

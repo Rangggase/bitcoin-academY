@@ -1,7 +1,7 @@
 # Modul 2 — Dompet dan kriptografi
 
 ## Status level
-- **Pemula, Menengah, Mahir:** tersedia (lihat bawah). Expert: belum dibuat.
+- **Pemula, Menengah, Mahir, Expert:** semua tersedia (lihat bawah). Modul 2 lengkap.
 
 ## Isi Pemula
 5 bagian (dompet = kunci, entropi, mnemonic + checksum, alur seed→kunci→alamat, keamanan), 2 widget (alur dompet testnet; laboratorium validasi mnemonic), 4 latihan, 5 checklist, kuis 8 soal, 5 sumber (BIP39/32/84/173, Mastering Bitcoin).
@@ -20,7 +20,7 @@
 - Diuji di browser: tidak ada permintaan jaringan, mnemonic tidak masuk localStorage atau URL, dan dihapus saat “Hapus dari layar”.
 
 ## Batasan
-- Belum ada: multisig/Taproot/PSBT (Expert).
+- Pada level Pemula: belum ada derivasi publik, ECDSA, multisig, Taproot (ada di level berikutnya).
 - Alamat “bc” muncul hanya di satu tes vektor resmi BIP173; UI hanya memakai “tb”.
 - Pustaka noble teraudit, tetapi logika BIP39/32 di sini belum diaudit; jangan dipakai untuk dana nyata.
 - Daftar kata hanya bahasa Inggris.
@@ -42,3 +42,17 @@
 - **Diuji di browser:** kurva mainan (20 titik tergambar), k·G sama dengan noble, k di luar rentang ditolak, tanda tangan valid lalu gagal untuk pesan/s/kunci diubah, nonce reuse berhasil dan RFC 6979 gagal, 10 contoh encoding dengan alasan benar, passphrase mengubah alamat, tidak ada kunci di localStorage.
 - **Temuan koreksi:** tabel statis di konten membuat halaman melebar di ponsel (409 px pada layar 375 px); `trusted()` kini membungkus tabel agar bisa digulir.
 - **Batasan:** implementasi kurva tidak konstan-waktu dan hanya untuk belajar; sighash transaksi nyata (BIP143/341) belum dipakai (Modul 3); Schnorr/BIP340, MuSig, multisig, dan descriptor ada di Expert; ukuran input dalam tabel adalah perkiraan umum; tautan sumber belum dicek satu per satu; pembaca layar belum diaudit.
+
+## Level Expert (tersedia) — Modul 2 lengkap
+- **Bagian:** multisig P2WSH 2-dari-3, PSBT (BIP174, enam peran), tanda tangan Schnorr (BIP340), Taproot (BIP341/342: jalur kunci dan jalur skrip), output descriptor (BIP380–386). 4 widget (multisig+PSBT, Schnorr, Taproot, descriptor), 5 latihan, 6 checklist, kuis 8 soal, 9 sumber, 9 istilah baru di glosarium.
+- **Kode:** `src\core\tx.ts` (serialisasi, txid, vsize, sighash BIP143 lengkap), `schnorr.ts` (BIP340, tweak/pohon/control block BIP341), `multisig.ts` (BIP67, P2WSH), `descriptor.ts` (checksum BIP380, subset pkh/wpkh/sh(wpkh)/tr/wsh(multi, sortedmulti)), `psbt.ts` (parser/validator/serializer dan peran Creator…Extractor), widget `expertWidgets.ts`, konten `m2-expert.ts`. `tx.ts` juga menjadi fondasi Modul 3.
+- **Bukti kebenaran (semua dari teks resmi BIP, disimpan di `src\core\fixtures\`):**
+  - BIP340: seluruh **19 vektor CSV** (tanda tangan identik byte-per-byte, kunci publik, dan hasil verifikasi valid/tidak valid).
+  - BIP341: **7 kasus scriptPubKey** (kunci internal, pohon skrip bertingkat, hash daun, Merkle root, tweak, kunci output, alamat Bech32m, semua control block).
+  - BIP174: **14 PSBT valid** (urai lalu serialisasi ulang = byte sama persis) dan **20 PSBT tidak valid** (semua ditolak).
+  - BIP143: sighash P2WPKH dan P2WSH (SIGHASH_SINGLE di luar rentang, OP_CODESEPARATOR). BIP67: 4 vektor. BIP173: alamat P2WSH testnet. BIP380: vektor checksum.
+  - Alur 2-dari-3 end-to-end (Creator→Updater→Signer×2 pada salinan terpisah→Combiner→Finalizer→Extractor), tanda tangan sebagian diverifikasi dengan noble atas sighash; urutan witness mengikuti urutan skrip; finalisasi gagal dengan 1 tanda tangan; kunci asing ditolak; PSBT tidak memuat byte kunci privat.
+- **Aturan keras:** tidak ada broadcast; descriptor menolak kunci privat dan xpub mainnet; UTXO pendanaan di demo PSBT adalah data tiruan; tes penjaga mencakup `expertWidgets.ts`. Alamat/hrp mainnet hanya di tes vektor resmi.
+- **Diuji di browser:** alur PSBT penuh (hasil 338 byte / 146 vbyte), pesan "Belum cukup tanda tangan: ada 1, butuh 2 dari 3", mengubah output membatalkan semua tanda tangan sebagian, Schnorr valid lalu gagal untuk pesan/tanda tangan/kunci diubah, Taproot dua jalur ✔ dan alamat berbeda dengan/tanpa pohon, 8 contoh descriptor (valid dan ditolak), tidak ada kunci di localStorage.
+- **Temuan koreksi:** alamat P2WSH 62 karakter membuat halaman melebar di ponsel (574 px); widget kini memecah string panjang. Beberapa kesalahan asumsi tes saya sendiri (urutan kunci acak, set karakter checksum, data yang dibuang saat finalisasi) ditemukan dan diperbaiki; tidak ada bug pada kode inti.
+- **Batasan:** MuSig2/FROST, tapscript lanjutan (OP_CHECKSIGADD), pohon skrip di `tr()`, dan miniscript tidak diimplementasi; sighash Taproot (BIP341) untuk transaksi nyata dan penyiaran dibahas di Modul 3; PSBT hanya versi 0 dan input witness v0; tautan sumber belum dicek satu per satu; pembaca layar belum diaudit.
