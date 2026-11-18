@@ -5,7 +5,7 @@ import { p2wpkh } from "../core/address";
 import { type ExtPrivKey, derivePath, masterFromSeed, pubKey } from "../core/bip32";
 import { checkMnemonic, entropyToMnemonic, generateEntropy, mnemonicToSeed } from "../core/bip39";
 import { broadcastGate } from "../core/broadcastgate";
-import { serializeTx } from "../core/tx";
+import { serializeTx, txid as txidOf, wtxid as wtxidOf } from "../core/tx";
 import { type BuildResult, BuildError, LEGACY_MIN_RELAY_FEE_RATE, MIN_RELAY_FEE_RATE, type SpendCoin, addressToScript, buildPayment, selectCoins, tamperSignature, verifyInputs } from "../core/txbuild";
 import { fmtSat, satToBtc } from "../core/utxo";
 import { behind, fill, h } from "./dom";
@@ -243,7 +243,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     const tamper = h("button", { type: "button", class: "ghost", ...(r.tampered ? { disabled: true } : {}) }, "Eksperimen: rusak 1 byte tanda tangan");
     tamper.addEventListener("click", () => {
       const t = tamperSignature(r.tx, 0);
-      result = { ...r, tx: t, hex: bytesToHex(serializeTx(t, true)), tampered: true };
+      result = { ...r, tx: t, hex: bytesToHex(serializeTx(t, true)), txid: txidOf(t), wtxid: wtxidOf(t), tampered: true };
       drawResult();
     });
     const copy = h("button", { type: "button", class: "ghost" }, "Salin hex");
