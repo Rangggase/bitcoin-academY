@@ -2,6 +2,7 @@ import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m3Mahir } from "./m3-mahir";
 import { m3Menengah } from "./m3-menengah";
 import { m3Pemula } from "./m3-pemula";
 import { m2Mahir } from "./m2-mahir";
@@ -17,7 +18,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -75,6 +76,14 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Sighash", definition: "Hash ringkasan transaksi yang benar-benar ditandatangani; mengikat input, output, nilai koin, dan locktime." },
   { term: "txid / wtxid", definition: "txid: hash serialisasi tanpa witness. wtxid: hash serialisasi lengkap termasuk witness." },
   { term: "vsize / weight", definition: "weight = 3 × ukuran tanpa witness + ukuran penuh; vsize = ceil(weight/4), dasar perhitungan fee." },
+  { term: "Blok proyeksi", definition: "Susunan mempool saat ini menjadi blok-blok masa depan menurut fee rate; batas bawah fee blok itu adalah tarif minimum agar masuk." },
+  { term: "Branch-and-Bound (BnB)", definition: "Algoritma pemilihan koin yang mencari kombinasi PAS tanpa kembalian dengan waste terkecil." },
+  { term: "CPFP", definition: "Child Pays For Parent: transaksi anak berfee tinggi mendorong induk yang macet masuk blok bersama." },
+  { term: "Full-RBF", definition: "Node menerima penggantian transaksi meski transaksi asli tidak memberi sinyal RBF (bawaan Bitcoin Core 28+)." },
+  { term: "Mempool (blok proyeksi)", definition: "Antrean transaksi valid; penambang memilih fee rate tertinggi terlebih dahulu." },
+  { term: "Nilai efektif", definition: "Nilai koin dikurangi fee untuk membelanjakannya pada fee rate saat ini." },
+  { term: "RBF (BIP125)", definition: "Replace-By-Fee: mengganti transaksi di mempool dengan yang membelanjakan koin sama dan fee lebih tinggi." },
+  { term: "Waste (coin selection)", definition: "Ukuran pemborosan sebuah pilihan koin: biaya input relatif fee jangka panjang plus biaya kembalian atau kelebihan." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },
