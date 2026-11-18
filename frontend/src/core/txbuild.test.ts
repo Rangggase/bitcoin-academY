@@ -6,7 +6,7 @@ import { pubKey } from "./bip32";
 import { decompress, pubFromPriv } from "./ec";
 import { annotateTx } from "./txannotate";
 import {
-  BuildError, MIN_RELAY_FEE_RATE, addressToScript, buildPayment, dustLimit, estimateVsize, p2wpkhSignature, selectCoins, tamperSignature, verifyInputs,
+  BuildError, LEGACY_MIN_RELAY_FEE_RATE, MIN_RELAY_FEE_RATE, addressToScript, buildPayment, dustLimit, estimateVsize, p2wpkhSignature, selectCoins, tamperSignature, verifyInputs,
 } from "./txbuild";
 import { parseTx, serializeTx, sighashSegwitV0, p2pkhScript, sizes } from "./tx";
 
@@ -141,6 +141,14 @@ describe("buildPayment: kembalian, debu, dan error yang dijelaskan", () => {
     expect(r.belowMinRelay).toBe(true);
     expect(r.feeRate).toBeLessThan(MIN_RELAY_FEE_RATE);
     expect(r.fee).toBe(0);
+  });
+  it("0,5 sat/vB: lolos batas baru (Core 30, 0,1) tetapi ditandai ditolak node lama (1)", () => {
+    const r = build({ feeRate: 0.5 });
+    expect(r.belowMinRelay).toBe(false);
+    expect(r.belowLegacyMinRelay).toBe(true);
+    expect(r.fee).toBeGreaterThanOrEqual(Math.ceil(0.5 * r.vsize));
+    expect(build({ feeRate: 2 }).belowLegacyMinRelay).toBe(false);
+    expect(LEGACY_MIN_RELAY_FEE_RATE).toBe(1);
   });
   it("beberapa output (dua penerima) dan beberapa input", () => {
     const coins = [{ ...COIN, value: 40_000 }, { txid: "cd".repeat(32), vout: 0, value: 40_000 }, { txid: "ef".repeat(32), vout: 2, value: 40_000 }];

@@ -15,7 +15,7 @@ const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.
 
 describe("penjaga keamanan kunci", () => {
   it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
-    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets/.test(f));
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets/.test(f));
     expect(guarded.length).toBeGreaterThan(3);
     const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
     for (const f of guarded) {
@@ -36,7 +36,7 @@ describe("penjaga keamanan kunci", () => {
 
   it("modul jaringan (net/ dan txWidgets) tidak mengimpor kode kunci atau seed", () => {
     const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "hdWidgets", "walletWidgets", "ecWidgets", "expertWidgets", "descriptor", "multisig"];
-    const netFiles = files.filter((f) => posix(f).startsWith("src/net/") || f.includes("txWidgets"));
+    const netFiles = files.filter((f) => posix(f).startsWith("src/net/") || f.includes("txWidgets") || f.includes("txview"));
     expect(netFiles.length).toBeGreaterThanOrEqual(2);
     for (const f of netFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
@@ -44,8 +44,19 @@ describe("penjaga keamanan kunci", () => {
     }
   });
 
+  it("penyiaran: broadcastTx hanya dirujuk oleh klien API dan akar komposisi; widget memanggil ports.broadcast tepat sekali, di balik gerbang", () => {
+    for (const f of files) {
+      const p = posix(f);
+      if (src(f).includes("broadcastTx")) expect(["src/net/api.ts", "src/ui/portsImpl.ts"], `${p} merujuk broadcastTx`).toContain(p);
+    }
+    const w = src("src/ui/txBuilderWidgets.ts");
+    expect(w.split("ports.broadcast(").length - 1).toBe(1);
+    expect(w).toContain("if (!currentGate().allowed) return;");
+    expect(w.indexOf("if (!currentGate().allowed) return;")).toBeLessThan(w.indexOf("ports.broadcast("));
+  });
+
   it("kode kunci tidak mengimpor modul jaringan", () => {
-    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets/.test(f));
+    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets/.test(f));
     for (const f of keyFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
       expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets")), `${f} mengimpor modul jaringan`).toBe(false);

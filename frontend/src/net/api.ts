@@ -19,22 +19,30 @@ export interface AppConfig {
   checked_on: string;
   networks: Record<string, NetworkInfo>;
   mainnet_allowed: false;
+  broadcast_enabled: boolean;
+  broadcast_confirm_word: string;
+}
+
+export interface RejectDetail {
+  reason: string;
+  explanation: string;
+  node_message: string;
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public detail?: RejectDetail) {
     super(message);
   }
 }
 
 type Fetch = typeof fetch;
 
-async function getJson<T>(url: string, f: Fetch, timeoutMs = 25000): Promise<T> {
+async function getJson<T>(url: string, f: Fetch, timeoutMs = 25000, init: RequestInit = {}): Promise<T> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await f(url, { signal: ctl.signal, headers: { Accept: "application/json" } });
+    res = await f(url, { ...init, signal: ctl.signal, headers: { Accept: "application/json", ...(init.headers as Record<string, string> | undefined) } });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw new ApiError(504, "Permintaan terlalu lama (timeout). Coba lagi.");
     throw new ApiError(0, "Backend tidak terjangkau. Pastikan backend FastAPI berjalan (lihat README) lalu coba lagi.");
@@ -48,7 +56,12 @@ async function getJson<T>(url: string, f: Fetch, timeoutMs = 25000): Promise<T> 
     /* badan bukan JSON */
   }
   if (!res.ok) {
-    const detail = body && typeof body === "object" && "detail" in body ? String((body as { detail: unknown }).detail) : "";
+    const raw = body && typeof body === "object" && "detail" in body ? (body as { detail: unknown }).detail : "";
+    if (raw && typeof raw === "object" && "explanation" in raw) {
+      const d = raw as RejectDetail;
+      throw new ApiError(res.status, d.explanation, d);
+    }
+    const detail = typeof raw === "string" ? raw : "";
     const fallback: Record<number, string> = { 429: "Explorer membatasi permintaan. Tunggu sebentar.", 500: "Backend bermasalah. Pastikan backend FastAPI berjalan (lihat README).", 502: "Backend atau explorer sedang bermasalah (proxy tidak mendapat jawaban). Pastikan backend FastAPI berjalan.", 504: "Explorer tidak menjawab tepat waktu." };
     throw new ApiError(res.status, detail || fallback[res.status] || `Kesalahan HTTP ${res.status}.`);
   }
@@ -61,3 +74,20 @@ export const fetchConfig = (f: Fetch = fetch): Promise<AppConfig> => getJson<App
 /** Alamat dan nama jaringan dikodekan di URL; keduanya publik. Kunci tidak pernah lewat sini. */
 export const fetchAddress = (address: string, network: string, f: Fetch = fetch): Promise<AddressData> =>
   getJson<AddressData>(`/api/address/${encodeURIComponent(address)}?network=${encodeURIComponent(network)}`, f);
+
+export interface BroadcastRequest {
+  network: string;
+  hex: string;
+  txid: string;
+  confirm: string;
+}
+export interface BroadcastResult {
+  network: string;
+  network_label: string;
+  txid: string;
+  explorer_url: string | null;
+}
+
+/** Mengirim transaksi YANG SUDAH DITANDATANGANI (hex publik). Hanya dipanggil setelah konfirmasi eksplisit pengguna di UI. */
+export const broadcastTx = (req: BroadcastRequest, f: Fetch = fetch): Promise<BroadcastResult> =>
+  getJson<BroadcastResult>("/api/broadcast", f, 30000, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });

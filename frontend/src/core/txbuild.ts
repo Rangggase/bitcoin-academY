@@ -57,12 +57,15 @@ export const outputVsize = (script: Uint8Array): number => 8 + compactSize(scrip
 /** Perkiraan vsize awal: 10,5 + 68 per input P2WPKH + ukuran output (dibulatkan ke atas). */
 export const estimateVsize = (nInputs: number, scripts: Uint8Array[]): number => Math.ceil(10.5 + 68 * nInputs + scripts.reduce((a, s) => a + outputVsize(s), 0));
 
-export const MIN_RELAY_FEE_RATE = 1; // sat/vB (default node)
+// Bitcoin Core 30 menurunkan minrelaytxfee bawaan dari 1 ke 0,1 sat/vB. Node lama (atau yang disetel manual) masih meminta 1 sat/vB.
+export const MIN_RELAY_FEE_RATE = 0.1; // sat/vB: di bawah ini ditolak oleh node bawaan mana pun
+export const LEGACY_MIN_RELAY_FEE_RATE = 1; // sat/vB: batas lama; node berversi lama menolak di bawah ini
 
 export interface SpendCoin {
   txid: string;
   vout: number;
   value: number;
+  key?: number; // indeks kunci pemilik koin di BuildParams.keys (bawaan 0)
 }
 export interface PaymentOutput {
   address: string;
@@ -70,7 +73,8 @@ export interface PaymentOutput {
 }
 
 export interface BuildParams {
-  priv: Uint8Array;
+  priv: Uint8Array; // kunci bawaan; gunakan keys bila koin berasal dari beberapa alamat
+  keys?: Uint8Array[];
   coins: SpendCoin[];
   outputs: PaymentOutput[];
   changeAddress: string;
@@ -94,7 +98,8 @@ export interface BuildResult {
   change: number; // 0 bila tidak ada output kembalian
   changeAbsorbed: number; // kembalian debu yang dijadikan fee
   sighashes: string[];
-  belowMinRelay: boolean;
+  belowMinRelay: boolean; // < 0,1 sat/vB
+  belowLegacyMinRelay: boolean; // < 1 sat/vB (ditolak node berversi lama)
 }
 
 /** Tanda tangan ECDSA (DER + byte sighash) atas hash 32 byte, nonce deterministik RFC 6979, low-S. */
@@ -104,11 +109,13 @@ export function p2wpkhSignature(sighash: Uint8Array, priv: Uint8Array): Uint8Arr
   return concatBytes(derEncode(t.r, t.s), Uint8Array.of(SIGHASH_ALL));
 }
 
-function signAll(tx: Tx, coins: SpendCoin[], priv: Uint8Array, pub: Uint8Array): string[] {
-  const scriptCode = p2pkhScript(hash160(pub));
+function signAll(tx: Tx, coins: SpendCoin[], keys: Uint8Array[]): string[] {
   const hashes: string[] = [];
   tx.inputs.forEach((inp, i) => {
-    const h = sighashSegwitV0(tx, i, scriptCode, BigInt(coins[i].value), SIGHASH_ALL);
+    const priv = keys[coins[i].key ?? 0];
+    if (!priv) throw new BuildError("kunci", "Koin merujuk kunci yang tidak tersedia.");
+    const pub = pubKey(priv);
+    const h = sighashSegwitV0(tx, i, p2pkhScript(hash160(pub)), BigInt(coins[i].value), SIGHASH_ALL);
     hashes.push(bytesToHex(h));
     inp.witness = [p2wpkhSignature(h, priv), pub];
   });
@@ -119,7 +126,7 @@ export function buildPayment(p: BuildParams): BuildResult {
   if (p.outputs.length === 0) throw new BuildError("tanpa-output", "Tambahkan minimal satu output (penerima).");
   if (p.coins.length === 0) throw new BuildError("tanpa-koin", "Pilih minimal satu koin (UTXO) sebagai input.");
   if (!Number.isFinite(p.feeRate) || p.feeRate < 0) throw new BuildError("fee-rate", "Fee rate harus bilangan ≥ 0 (sat/vbyte).");
-  const pub = pubKey(p.priv);
+  const keys = p.keys ?? [p.priv];
   const dests = p.outputs.map((o) => {
     if (!Number.isInteger(o.value) || o.value <= 0) throw new BuildError("jumlah", "Jumlah output harus bilangan bulat positif (satoshi).");
     const { script, kind } = addressToScript(o.address, p.hrp);
@@ -140,7 +147,7 @@ export function buildPayment(p: BuildParams): BuildResult {
       inputs: p.coins.map((c) => ({ txid: c.txid, vout: c.vout, scriptSig: new Uint8Array(0), sequence, witness: [] })),
       outputs: [...dests.map((d) => ({ value: BigInt(d.value), script: d.script })), ...(changeValue > 0 ? [{ value: BigInt(changeValue), script: change.script }] : [])],
     };
-    return { tx, hashes: signAll(tx, p.coins, p.priv, pub) };
+    return { tx, hashes: signAll(tx, p.coins, keys) };
   };
 
   let fee = Math.ceil(p.feeRate * estimateVsize(p.coins.length, [...dests.map((d) => d.script), change.script]));
@@ -162,7 +169,7 @@ export function buildPayment(p: BuildParams): BuildResult {
       return {
         tx, hex: bytesToHex(serializeTx(tx, true)), txid: txid(tx), wtxid: wtxid(tx), fee: effFee, feeRate: sz.vsize ? effFee / sz.vsize : 0,
         vsize: sz.vsize, weight: sz.weight, size: sz.total, inputTotal, outputTotal, change: changeValue, changeAbsorbed: absorbed, sighashes: hashes,
-        belowMinRelay: effFee / sz.vsize < MIN_RELAY_FEE_RATE,
+        belowMinRelay: effFee / sz.vsize < MIN_RELAY_FEE_RATE, belowLegacyMinRelay: effFee / sz.vsize < LEGACY_MIN_RELAY_FEE_RATE,
       };
     }
     fee = need; // ukuran sebenarnya lebih besar dari perkiraan: naikkan fee lalu susun ulang
@@ -171,11 +178,13 @@ export function buildPayment(p: BuildParams): BuildResult {
 }
 
 /** Verifikasi lokal tiap tanda tangan P2WPKH terhadap sighash (tanpa jaringan). */
-export function verifyInputs(tx: Tx, coins: SpendCoin[], pub: Uint8Array): boolean[] {
-  const scriptCode = p2pkhScript(hash160(pub));
-  const Q = decompress(pub);
+export function verifyInputs(tx: Tx, coins: SpendCoin[], pubs: Uint8Array | Uint8Array[]): boolean[] {
+  const list = Array.isArray(pubs) ? pubs : [pubs];
   return tx.inputs.map((inp, i) => {
     try {
+      const pub = list[coins[i].key ?? 0];
+      const scriptCode = p2pkhScript(hash160(pub));
+      const Q = decompress(pub);
       const [sig, key] = inp.witness;
       if (!sig || !key || bytesToHex(key) !== bytesToHex(pub) || sig[sig.length - 1] !== SIGHASH_ALL) return false;
       const der = sig.slice(0, -1);
