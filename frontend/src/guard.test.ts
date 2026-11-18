@@ -33,4 +33,22 @@ describe("penjaga keamanan kunci", () => {
     const s = src("src/progress/store.ts").toLowerCase();
     for (const w of ["mnemonic", "seed", "privatekey", "wif"]) expect(s.includes(w)).toBe(false);
   });
+
+  it("modul jaringan (net/ dan txWidgets) tidak mengimpor kode kunci atau seed", () => {
+    const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "hdWidgets", "walletWidgets", "ecWidgets", "expertWidgets", "descriptor", "multisig"];
+    const netFiles = files.filter((f) => posix(f).startsWith("src/net/") || f.includes("txWidgets"));
+    expect(netFiles.length).toBeGreaterThanOrEqual(2);
+    for (const f of netFiles) {
+      const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      for (const m of larangan) expect(imports.some((i) => i.includes(m)), `${f} mengimpor ${m}`).toBe(false);
+    }
+  });
+
+  it("kode kunci tidak mengimpor modul jaringan", () => {
+    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets/.test(f));
+    for (const f of keyFiles) {
+      const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets")), `${f} mengimpor modul jaringan`).toBe(false);
+    }
+  });
 });
