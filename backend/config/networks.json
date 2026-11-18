@@ -1,0 +1,35 @@
+{
+  "default": "signet",
+  "checked_on": "2026-11-19",
+  "networks": {
+    "signet": {
+      "label": "Signet (BIP325)",
+      "address_hrp": "tb",
+      "explorer_api": "https://mempool.space/signet/api",
+      "explorer_web": "https://mempool.space/signet",
+      "faucets": [
+        {"name": "Bitcoin Signet Faucet", "url": "https://bitcoinsignetfaucet.com/", "note": "1.000-10.000 sat per permintaan, batas 5 permintaan per IP dan alamat per 24 jam; tanpa login dan captcha saat diperiksa."}
+      ],
+      "note": "Blok ditandatangani sekelompok penanda tangan sehingga jaraknya teratur (~10 menit). Direkomendasikan untuk belajar."
+    },
+    "testnet4": {
+      "label": "Testnet4 (BIP94)",
+      "address_hrp": "tb",
+      "explorer_api": "https://mempool.space/testnet4/api",
+      "explorer_web": "https://mempool.space/testnet4",
+      "faucets": [
+        {"name": "coinfaucet.eu (testnet4)", "url": "https://coinfaucet.eu/en/btc-testnet4/", "note": "Memakai hCaptcha."},
+        {"name": "testnet.help", "url": "https://testnet.help/en/btcfaucet/testnet", "note": "Memakai reCAPTCHA; sampai 0,0001 BTC per 24 jam."}
+      ],
+      "note": "Ditambang dengan proof of work; jarak blok bisa tidak teratur (aturan 20 menit). Alamat berawalan sama dengan signet (tb1…)."
+    },
+    "regtest": {
+      "label": "Regtest (lokal)",
+      "address_hrp": "bcrt",
+      "explorer_api": null,
+      "explorer_web": null,
+      "faucets": [],
+      "note": "Jaringan pribadi di komputer Anda (Bitcoin Core). Tidak ada explorer publik; dipakai di level Expert Modul 3."
+    }
+  }
+}
