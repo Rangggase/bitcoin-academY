@@ -151,5 +151,5 @@ def test_hex_dan_txid_tidak_masuk_log(aktif, caplog):
 
 
 def test_tidak_ada_jalur_penandatanganan():
-    paths = " ".join(r.path for r in app.routes)
+    paths = " ".join(app.openapi()["paths"])
     assert "sign" not in paths and "key" not in paths

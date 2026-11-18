@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from .addrcheck import AddressError, validate_address
 from .config import NetworkNotAllowed, load_config, resolve_network
 from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, tx_status
+from .noderoutes import router as node_router
 from .txcheck import TxError, explain_reject, parse_hex
 
 CONFIRM_WORD = "SIARKAN"
@@ -29,6 +30,7 @@ for _name in ("uvicorn.access", "httpx", "httpcore"):
     logging.getLogger(_name).disabled = True
 
 app = FastAPI(title="Bitcoin Academy API", docs_url=None, redoc_url=None)
+app.include_router(node_router)
 
 
 @asynccontextmanager

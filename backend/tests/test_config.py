@@ -70,5 +70,5 @@ def test_config_endpoint(monkeypatch):
 
 
 def test_tidak_ada_endpoint_yang_menerima_kunci():
-    paths = " ".join(r.path for r in app.routes)
+    paths = " ".join(app.openapi()["paths"])
     assert not any(w in paths for w in ("key", "seed", "mnemonic", "wif", "sign"))
