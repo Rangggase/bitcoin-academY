@@ -3,14 +3,24 @@
 Aturan keras: tidak ada endpoint yang menerima kunci privat/seed; tidak ada log isi permintaan; tidak ada mainnet.
 """
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel
 
 from .addrcheck import AddressError, validate_address
 from .config import NetworkNotAllowed, load_config, resolve_network
 from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary
+from .txcheck import TxError, explain_reject, parse_hex
+
+CONFIRM_WORD = "SIARKAN"
+
+
+def broadcast_enabled() -> bool:
+    """Penyiaran dimatikan secara bawaan. Pengguna mengaktifkannya sendiri dengan ACADEMY_ALLOW_BROADCAST=1."""
+    return os.environ.get("ACADEMY_ALLOW_BROADCAST", "") == "1"
 
 # Matikan access log uvicorn bawaan agar URL (yang memuat alamat) tidak tercatat.
 for _name in ("uvicorn.access", "httpx", "httpcore"):
@@ -53,6 +63,8 @@ def config() -> dict:
         "network": default,
         "network_decided": True,
         "mainnet_allowed": False,
+        "broadcast_enabled": broadcast_enabled(),
+        "broadcast_confirm_word": CONFIRM_WORD,
         "checked_on": cfg.checked_on,
         "networks": {
             n.id: {"label": n.label, "address_hrp": n.address_hrp, "explorer_web": n.explorer_web, "has_explorer": n.explorer_api is not None,
@@ -83,3 +95,45 @@ async def address(address: str, request: Request, network: str | None = None) ->
         raise HTTPException(status_code=e.status if e.status in (404, 429, 504) else 502, detail=e.message) from e
     return {"network": net_id, "network_label": net.label, "address": info.address, "kind": info.kind,
             "explorer_url": f"{net.explorer_web}/address/{info.address}" if net.explorer_web else None, **data}
+
+
+class BroadcastRequest(BaseModel):
+    network: str
+    hex: str
+    txid: str  # txid yang dilihat dan dikonfirmasi pengguna; harus sama dengan hasil hitung ulang
+    confirm: str
+
+
+@app.post("/api/broadcast")
+async def broadcast(req: BroadcastRequest, request: Request) -> dict:
+    """Menyiarkan transaksi yang SUDAH ditandatangani di browser, hanya ke jaringan uji, hanya setelah konfirmasi eksplisit.
+
+    Dimatikan secara bawaan. Isi hex tidak pernah dicatat di log.
+    """
+    if not broadcast_enabled():
+        raise HTTPException(status_code=403, detail="Penyiaran dimatikan secara bawaan. Untuk mengaktifkannya, jalankan backend dengan variabel lingkungan ACADEMY_ALLOW_BROADCAST=1 (keputusan ada pada Anda).")
+    try:
+        cfg = load_config()
+        net_id = resolve_network(req.network, cfg)
+    except NetworkNotAllowed as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    net = cfg.networks[net_id]
+    if net.explorer_api is None:
+        raise HTTPException(status_code=501, detail=f"Jaringan {net.label} tidak punya explorer publik; siarkan lewat node lokal (Expert).")
+    if req.confirm != CONFIRM_WORD:
+        raise HTTPException(status_code=400, detail=f"Konfirmasi eksplisit diperlukan: kirim kata {CONFIRM_WORD}.")
+    try:
+        info = parse_hex(req.hex)
+    except TxError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if info.txid != req.txid.strip().lower():
+        raise HTTPException(status_code=400, detail="txid yang Anda konfirmasi tidak sama dengan txid transaksi yang dikirim. Penyiaran dibatalkan.")
+    try:
+        async with _http_client(request) as http:
+            txid = await EsploraClient(net.explorer_api, http, _cache(request)).post_tx(req.hex.strip().lower())
+    except ExplorerError as e:
+        if 400 <= e.status < 500 and e.status not in (404, 429):
+            rid, why = explain_reject(e.message)
+            raise HTTPException(status_code=422, detail={"reason": rid, "explanation": why, "node_message": e.message}) from e
+        raise HTTPException(status_code=e.status if e.status in (404, 429, 504) else 502, detail=e.message) from e
+    return {"network": net_id, "network_label": net.label, "txid": txid, "explorer_url": f"{net.explorer_web}/tx/{txid}" if net.explorer_web else None}

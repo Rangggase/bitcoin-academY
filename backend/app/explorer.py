@@ -79,6 +79,23 @@ class EsploraClient:
             return data
         raise ExplorerError(502, "Gagal mengambil data.")  # pragma: no cover
 
+    async def post_tx(self, raw_hex: str) -> str:
+        """Siarkan transaksi bertanda tangan (POST /tx). Tidak diulang otomatis. Mengembalikan txid dari explorer."""
+        try:
+            r = await self.http.post(f"{self.base}/tx", content=raw_hex.encode(), headers={"Content-Type": "text/plain"}, timeout=15.0)
+        except httpx.TimeoutException as e:
+            raise ExplorerError(504, "Explorer tidak menjawab tepat waktu saat menyiarkan (status transaksi tidak diketahui; periksa explorer sebelum mencoba lagi).") from e
+        except httpx.HTTPError as e:
+            raise ExplorerError(502, f"Tidak bisa menghubungi explorer ({type(e).__name__}).") from e
+        text = (r.text or "").strip()[:500]
+        if r.status_code == 200:
+            return text
+        if r.status_code == 429:
+            raise ExplorerError(429, "Explorer membatasi permintaan (rate limit).")
+        if 400 <= r.status_code < 500:
+            raise ExplorerError(r.status_code, text or f"Ditolak (HTTP {r.status_code}).")
+        raise ExplorerError(502, f"Explorer bermasalah (HTTP {r.status_code}).")
+
     async def tip_height(self) -> int:
         t = await self._get("/blocks/tip/height", ttl=15.0, as_text=True)
         if not str(t).isdigit():
