@@ -91,3 +91,49 @@ export interface BroadcastResult {
 /** Mengirim transaksi YANG SUDAH DITANDATANGANI (hex publik). Hanya dipanggil setelah konfirmasi eksplisit pengguna di UI. */
 export const broadcastTx = (req: BroadcastRequest, f: Fetch = fetch): Promise<BroadcastResult> =>
   getJson<BroadcastResult>("/api/broadcast", f, 30000, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
+
+export interface MempoolBlockInfo {
+  n_tx: number;
+  vsize: number;
+  total_fees: number;
+  fee_min: number;
+  fee_max: number;
+  fee_range: number[];
+}
+export interface FeesData {
+  network: string;
+  network_label: string;
+  recommended: { fastest: number; half_hour: number; hour: number; economy: number; minimum: number };
+  recommended_source: string;
+  mempool_blocks: MempoolBlockInfo[];
+  estimates_by_target: Record<string, number>;
+  fetched_at: string;
+  simulated?: boolean;
+}
+export const fetchFees = (network: string, f: Fetch = fetch): Promise<FeesData> => getJson<FeesData>(`/api/fees?network=${encodeURIComponent(network)}`, f);
+
+export interface TxStatus {
+  network: string;
+  network_label: string;
+  explorer_url: string | null;
+  txid: string;
+  confirmed: boolean;
+  block_height: number | null;
+  block_time: number | null;
+  confirmations: number;
+  tip_height: number;
+  size: number;
+  weight: number;
+  vsize: number;
+  fee: number | null;
+  fee_rate: number | null;
+  rbf_signaled: boolean;
+  n_in: number;
+  n_out: number;
+  inputs: { txid: string; vout: number; value: number | null; sequence: number }[];
+  outputs: { address: string | null; value: number; type: string | null }[];
+  package: { ancestors: number; descendants: number; effective_fee_per_vsize: number | null } | null;
+}
+/** Status transaksi (baca-saja): hanya txid dan jaringan yang dikirim. */
+export const fetchTxStatus = (txid: string, network: string, f: Fetch = fetch): Promise<TxStatus> =>
+  getJson<TxStatus>(`/api/tx/${encodeURIComponent(txid)}?network=${encodeURIComponent(network)}`, f);

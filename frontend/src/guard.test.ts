@@ -15,7 +15,7 @@ const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.
 
 describe("penjaga keamanan kunci", () => {
   it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
-    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets/.test(f));
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets/.test(f));
     expect(guarded.length).toBeGreaterThan(3);
     const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
     for (const f of guarded) {
@@ -36,7 +36,7 @@ describe("penjaga keamanan kunci", () => {
 
   it("modul jaringan (net/ dan txWidgets) tidak mengimpor kode kunci atau seed", () => {
     const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "hdWidgets", "walletWidgets", "ecWidgets", "expertWidgets", "descriptor", "multisig"];
-    const netFiles = files.filter((f) => posix(f).startsWith("src/net/") || f.includes("txWidgets") || f.includes("txview"));
+    const netFiles = files.filter((f) => posix(f).startsWith("src/net/") || f.includes("txWidgets") || f.includes("txview") || f.includes("feeWidgets"));
     expect(netFiles.length).toBeGreaterThanOrEqual(2);
     for (const f of netFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
@@ -56,10 +56,10 @@ describe("penjaga keamanan kunci", () => {
   });
 
   it("kode kunci tidak mengimpor modul jaringan", () => {
-    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets/.test(f));
+    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets/.test(f));
     for (const f of keyFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-      expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets")), `${f} mengimpor modul jaringan`).toBe(false);
+      expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets") || i.includes("feeWidgets")), `${f} mengimpor modul jaringan`).toBe(false);
     }
   });
 });
