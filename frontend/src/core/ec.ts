@@ -232,3 +232,21 @@ export const pubFromPriv = (d: bigint): Pt => mulG(SECP256K1, d);
 export const pointToCompressed = (p: NonNullable<Pt>): Uint8Array => concatBytes(Uint8Array.of(p.y % 2n === 0n ? 2 : 3), be32(p.x));
 export const toBytes32 = be32;
 export const fromBytes = bi;
+
+/** Pulihkan titik dari kunci publik terkompresi (33 byte): y dihitung dari persamaan kurva, paritas dari byte pertama. */
+export function decompress(pub: Uint8Array): NonNullable<Pt> {
+  if (pub.length !== 33 || (pub[0] !== 2 && pub[0] !== 3)) throw new Error("kunci publik terkompresi harus 33 byte berawalan 02/03");
+  const { p } = SECP256K1;
+  const x = bi(pub.slice(1));
+  const c = mod(x ** 3n + 7n, p);
+  let r = 1n;
+  let b = c;
+  let e = (p + 1n) / 4n;
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % p;
+    b = (b * b) % p;
+    e >>= 1n;
+  }
+  if (mod(r * r, p) !== c) throw new Error("titik tidak ada di kurva");
+  return { x, y: Number(r & 1n) === (pub[0] & 1) ? r : p - r };
+}
