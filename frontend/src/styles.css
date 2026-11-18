@@ -93,3 +93,5 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .hex { white-space: pre-wrap; }
 
 p:empty { display: none; }
+
+.widget p, .widget td, .widget li { overflow-wrap: anywhere; }
