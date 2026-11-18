@@ -5,7 +5,9 @@ import { sampleAddressData } from "../core/sample";
 import {
   type AddressData, autoSelect, coinScale, confirmationLabel, fmtSat, planPayment, satToBtc, sumCoins, validateTestAddress,
 } from "../core/utxo";
+import samples from "../core/fixtures/tx-samples.json";
 import { behind, fill, h } from "./dom";
+import { annotatedView, txSummary } from "./txview";
 
 const hex = (s: string) => h("code", { class: "hex" }, s);
 const shortId = (t: string) => `${t.slice(0, 8)}…${t.slice(-6)}`;
@@ -172,4 +174,35 @@ export function utxoPlayWidget(): HTMLElement {
     h("p", { class: "note" }, "Anda punya tiga koin. Koin selalu dibelanjakan UTUH, seperti membayar dengan uang kertas: sisanya kembali sebagai kembalian (koin baru)."),
     h("div", { class: "grid2" }, h("label", { for: "up-pay" }, "Bayar (sat)", pay), h("label", { for: "up-fee" }, "Fee (sat)", fee)),
     out);
+}
+
+// ---------- Decoder transaksi (data publik; semua lokal) ----------
+export function txDecoderWidget(): HTMLElement {
+  const ta = h("textarea", { id: "td-hex", rows: "4", autocomplete: "off", spellcheck: false, placeholder: "Tempel hex transaksi mentah (data publik)" }) as HTMLTextAreaElement;
+  const out = h("div", { "aria-live": "polite" });
+  const decode = () => {
+    const t = ta.value.trim().toLowerCase();
+    if (!t) { fill(out); return; }
+    try {
+      if (!/^[0-9a-f]+$/.test(t) || t.length % 2) throw new Error("Hex tidak valid: harus heksadesimal dan berpanjang genap.");
+      const s = txSummary(t);
+      fill(out,
+        h("table", { class: "kv" }, h("tbody", {},
+          h("tr", {}, h("th", {}, "txid"), h("td", {}, hex(s.txid))),
+          h("tr", {}, h("th", {}, "wtxid"), h("td", {}, hex(s.wtxid))),
+          h("tr", {}, h("th", {}, "Ukuran"), h("td", {}, `${s.size} byte · bobot ${s.weight} WU · ${s.vsize} vbyte · ${s.inputs} input, ${s.outputs} output`)))),
+        annotatedView(t));
+    } catch (e) {
+      fill(out, h("p", { class: "result bad" }, `Gagal mengurai: ${(e as Error).message}`));
+    }
+  };
+  ta.addEventListener("input", decode);
+  const chips: [string, string][] = [
+    ["SegWit P2WPKH (BIP143, bertanda tangan)", samples.bip143_p2wpkh_signed], ["SegWit P2WSH (BIP143)", samples.bip143_p2wsh_signed],
+    ["Tanpa tanda tangan (BIP143)", samples.bip143_p2wpkh_unsigned], ["Rusak: terpotong", samples.bip143_p2wpkh_unsigned.slice(0, 120)],
+  ];
+  const btns = chips.map(([n, v]) => { const b = h("button", { type: "button", class: "ghost" }, n); b.addEventListener("click", () => { ta.value = v; decode(); }); return b; });
+  return h("div", { class: "widget", role: "group", "aria-label": "Decoder transaksi mentah" },
+    h("p", { class: "note" }, "Transaksi mentah adalah data publik. Tempel hex apa pun (mis. dari explorer) untuk melihat arti tiap byte. Contoh di bawah berasal dari dokumen BIP143."),
+    h("label", { for: "td-hex" }, "Hex transaksi", ta), h("div", { class: "row" }, ...btns), out);
 }

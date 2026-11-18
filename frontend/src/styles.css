@@ -105,3 +105,15 @@ p:empty { display: none; }
 .coinpick { display: flex; gap: .5rem; align-items: center; font-weight: 400; border: 2px solid var(--line); border-radius: 12px; padding: .5rem .8rem; cursor: pointer; background: var(--bg); }
 .coinpick.on { border-color: var(--acc); background: var(--chip); }
 .plus { color: var(--ok); font-weight: 600; } .minus { color: var(--bad); font-weight: 600; }
+
+.hexblock { font: .85rem/1.9 ui-monospace, Consolas, monospace; word-break: break-all; background: var(--code); padding: .6rem .8rem; border-radius: 8px; }
+.seg { border-bottom: 3px solid var(--mut); padding: 1px 0; cursor: help; margin-right: 1px; }
+.lg { display: inline-block; font-size: .78rem; border-bottom: 3px solid var(--mut); padding: 0 .3rem; margin: .15rem .4rem .15rem 0; }
+.seg-version, .seg-marker, .seg-locktime { border-color: #8b95a7; }
+.seg-count { border-color: #a974d8; } .seg-input { border-color: #4f8cff; } .seg-output { border-color: #3fb27f; } .seg-witness { border-color: #e59a2f; }
+.outhead, .outrow { display: grid; grid-template-columns: 1fr 9rem auto; gap: .5rem; align-items: center; margin: .3rem 0; }
+.outhead { font-size: .85rem; color: var(--mut); }
+@media (max-width: 560px) { .outhead { display: none; } .outrow { grid-template-columns: 1fr; } }
+.reasons { color: var(--warn); font-size: .9rem; padding-left: 1.2rem; }
+table.confirm th { width: 10rem; }
+.coinpick code { background: none; padding: 0; font-size: .78rem; color: var(--mut); }

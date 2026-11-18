@@ -2,6 +2,7 @@ import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m3Menengah } from "./m3-menengah";
 import { m3Pemula } from "./m3-pemula";
 import { m2Mahir } from "./m2-mahir";
 import { m2Menengah } from "./m2-menengah";
@@ -16,7 +17,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -66,6 +67,14 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Regtest", definition: "Jaringan lokal pribadi untuk eksperimen; Anda menambang blok sendiri." },
   { term: "Signet", definition: "Jaringan uji (BIP325) dengan blok yang ditandatangani penanda tangan sehingga jaraknya teratur." },
   { term: "Testnet4", definition: "Jaringan uji berbasis proof of work (BIP94) pengganti testnet3." },
+  { term: "Anotasi hex", definition: "Pewarnaan dan penjelasan tiap potongan byte transaksi mentah." },
+  { term: "Batas debu (dust)", definition: "Nilai minimum output yang dianggap ekonomis; di bawahnya node menolak (P2WPKH 294 sat, P2PKH 546 sat)." },
+  { term: "Fee rate", definition: "Fee per vbyte (sat/vB). Fee = fee rate × vsize." },
+  { term: "Minimum relay fee", definition: "Fee rate terendah yang diteruskan node: 0,1 sat/vB di Bitcoin Core 30+, 1 sat/vB di versi lama." },
+  { term: "Raw transaction", definition: "Transaksi dalam bentuk byte (hex) yang siap disiarkan atau diurai." },
+  { term: "Sighash", definition: "Hash ringkasan transaksi yang benar-benar ditandatangani; mengikat input, output, nilai koin, dan locktime." },
+  { term: "txid / wtxid", definition: "txid: hash serialisasi tanpa witness. wtxid: hash serialisasi lengkap termasuk witness." },
+  { term: "vsize / weight", definition: "weight = 3 × ukuran tanpa witness + ukuran penuh; vsize = ceil(weight/4), dasar perhitungan fee." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },
