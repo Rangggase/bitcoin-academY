@@ -115,7 +115,7 @@ def parse_hex(text: str) -> TxInfo:
 
 # (potongan teks penolakan dari node/explorer, id, penjelasan Indonesia)
 _REJECTS = [
-    ("min relay fee not met", "fee-terlalu-kecil", "Fee terlalu kecil: node menolak transaksi di bawah fee minimum relay (umumnya 1 sat/vbyte). Naikkan fee rate."),
+    ("min relay fee not met", "fee-terlalu-kecil", "Fee terlalu kecil: node menolak transaksi di bawah fee minimum relay (0,1 sat/vbyte di Bitcoin Core 30 ke atas; 1 sat/vbyte di versi lama atau yang disetel manual). Naikkan fee rate."),
     ("mempool min fee not met", "fee-terlalu-kecil", "Fee lebih rendah daripada batas terendah mempool saat ini (mempool sedang penuh). Naikkan fee rate."),
     ("insufficient fee", "fee-terlalu-kecil", "Fee tidak cukup (untuk transaksi pengganti, fee harus lebih tinggi dari yang diganti). Naikkan fee."),
     ("bad-txns-inputs-missingorspent", "input-hilang", "Input tidak ditemukan atau sudah dibelanjakan. Biasanya karena jaringan salah (signet vs testnet4), koin belum ada, atau sudah dipakai."),
