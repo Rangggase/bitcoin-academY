@@ -95,3 +95,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 p:empty { display: none; }
 
 .widget p, .widget td, .widget li { overflow-wrap: anywhere; }
+
+.statgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .7rem; margin: .8rem 0; }
+.card.stat { padding: .6rem .8rem; } .statval { font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.coins { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0; }
+.coin { flex: 0 0 auto; display: grid; gap: .1rem; width: calc(110px + 150px * var(--s, .5)); padding: .5rem .6rem; border-radius: 12px; background: var(--chip); border: 2px solid var(--acc); }
+.coin.unconf { border-style: dashed; border-color: var(--warn); } .coin span, .coin code { font-size: .78rem; color: var(--mut); background: none; padding: 0; }
+.coinrow { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+.coinpick { display: flex; gap: .5rem; align-items: center; font-weight: 400; border: 2px solid var(--line); border-radius: 12px; padding: .5rem .8rem; cursor: pointer; background: var(--bg); }
+.coinpick.on { border-color: var(--acc); background: var(--chip); }
+.plus { color: var(--ok); font-weight: 600; } .minus { color: var(--bad); font-weight: 600; }

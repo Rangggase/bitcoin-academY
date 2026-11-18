@@ -2,6 +2,7 @@ import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m3Pemula } from "./m3-pemula";
 import { m2Mahir } from "./m2-mahir";
 import { m2Menengah } from "./m2-menengah";
 import { m2Pemula } from "./m2-pemula";
@@ -15,7 +16,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -59,6 +60,12 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Schnorr (BIP340)", definition: "Tanda tangan 64 byte dengan kunci x-only; persamaan linear yang memungkinkan agregasi dan verifikasi batch." },
   { term: "Taproot", definition: "Soft fork (BIP340/341/342): output P2TR dengan jalur kunci dan pohon skrip (MAST) yang terkomit dalam satu kunci." },
   { term: "x-only", definition: "Kunci publik 32 byte yang hanya berisi koordinat x; y diasumsikan genap." },
+  { term: "Faucet", definition: "Layanan yang mengirim sedikit koin uji gratis ke alamat Anda. Hanya alamat yang boleh diberikan." },
+  { term: "Explorer", definition: "Situs/API publik yang membaca blockchain: blok, transaksi, alamat, saldo, mempool." },
+  { term: "Kembalian (change)", definition: "Output yang mengembalikan selisih input ke alamat milik Anda sendiri setelah pembayaran." },
+  { term: "Regtest", definition: "Jaringan lokal pribadi untuk eksperimen; Anda menambang blok sendiri." },
+  { term: "Signet", definition: "Jaringan uji (BIP325) dengan blok yang ditandatangani penanda tangan sehingga jaraknya teratur." },
+  { term: "Testnet4", definition: "Jaringan uji berbasis proof of work (BIP94) pengganti testnet3." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },
