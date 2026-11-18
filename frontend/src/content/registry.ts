@@ -2,6 +2,7 @@ import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m3Expert } from "./m3-expert";
 import { m3Mahir } from "./m3-mahir";
 import { m3Menengah } from "./m3-menengah";
 import { m3Pemula } from "./m3-pemula";
@@ -18,7 +19,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -84,6 +85,12 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Nilai efektif", definition: "Nilai koin dikurangi fee untuk membelanjakannya pada fee rate saat ini." },
   { term: "RBF (BIP125)", definition: "Replace-By-Fee: mengganti transaksi di mempool dengan yang membelanjakan koin sama dan fee lebih tinggi." },
   { term: "Waste (coin selection)", definition: "Ukuran pemborosan sebuah pilihan koin: biaya input relatif fee jangka panjang plus biaya kembalian atau kelebihan." },
+  { term: "Combiner (PSBT)", definition: "Peran yang menggabungkan beberapa salinan PSBT (tiap penanda tangan punya tanda tangan sendiri) menjadi satu." },
+  { term: "ANYONECANPAY", definition: "Penanda sighash yang hanya mengunci input ini sehingga pihak lain boleh menambah input." },
+  { term: "BIP143", definition: "Aturan sighash SegWit v0: mengikat nilai koin yang dibelanjakan dan memakai hash antara (hashPrevouts, hashSequence, hashOutputs)." },
+  { term: "Coinbase maturity", definition: "Hadiah blok baru bisa dibelanjakan setelah 100 konfirmasi." },
+  { term: "Full node", definition: "Node yang memverifikasi sendiri semua blok dan transaksi menurut aturan konsensus." },
+  { term: "Jenis sighash", definition: "ALL, NONE, SINGLE (opsional + ANYONECANPAY): menentukan bagian transaksi mana yang terkunci oleh tanda tangan." },
   { term: "Alamat", definition: "Teks yang diturunkan dari kunci publik (lewat hash dan pengodean) untuk menerima dana. Aman dibagikan." },
   { term: "Blok", definition: "Sekumpulan transaksi yang dibungkus bersama header yang memuat hash blok sebelumnya." },
   { term: "Bits (compact)", definition: "Pengodean 4 byte untuk target: 1 byte eksponen dan 3 byte mantisa. target = mantisa × 256^(eksponen−3)." },

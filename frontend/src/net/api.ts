@@ -137,3 +137,19 @@ export interface TxStatus {
 /** Status transaksi (baca-saja): hanya txid dan jaringan yang dikirim. */
 export const fetchTxStatus = (txid: string, network: string, f: Fetch = fetch): Promise<TxStatus> =>
   getJson<TxStatus>(`/api/tx/${encodeURIComponent(txid)}?network=${encodeURIComponent(network)}`, f);
+
+// ---------- Node regtest lokal (opsional, Modul 3 Expert). Hanya data publik: alamat, hex bertanda tangan, tinggi blok. ----------
+export interface NodeStatus { chain: string; blocks: number; headers: number | null; bestblockhash: string }
+export interface NodeCoin { txid: string; vout: number; value: number; height: number | null; coinbase: boolean }
+export interface NodeBlock { height: number; hash: string; header_hex: string; txids: string[]; merkleroot: string }
+
+const jsonPost = { method: "POST", headers: { "Content-Type": "application/json" } };
+export const nodeStatus = (f: Fetch = fetch): Promise<NodeStatus> => getJson<NodeStatus>("/api/node/status", f);
+export const nodeBlock = (height: number, f: Fetch = fetch): Promise<NodeBlock> => getJson<NodeBlock>(`/api/node/block/${height}`, f);
+export const nodeUtxos = (address: string, f: Fetch = fetch): Promise<{ address: string; tip: number | null; coins: NodeCoin[]; total: number }> =>
+  getJson(`/api/node/utxos/${encodeURIComponent(address)}`, f, 60000);
+export const nodeMine = (req: { address: string; blocks: number; confirm: string }, f: Fetch = fetch): Promise<{ mined: number; last: string | null }> =>
+  getJson("/api/node/mine", f, 120000, { ...jsonPost, body: JSON.stringify(req) });
+/** Siarkan ke node regtest LOKAL. Hanya dipanggil setelah konfirmasi eksplisit pengguna di UI. */
+export const nodeBroadcastTx = (req: { hex: string; txid: string; confirm: string }, f: Fetch = fetch): Promise<{ txid: string; network: string }> =>
+  getJson("/api/node/broadcast", f, 30000, { ...jsonPost, body: JSON.stringify(req) });

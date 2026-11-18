@@ -1,7 +1,7 @@
 # Modul 3 — Simulasi transaksi di jaringan uji
 
 ## Status level
-- **Pemula, Menengah, Mahir:** tersedia. Expert: belum dibuat.
+- **Pemula, Menengah, Mahir, Expert:** tersedia.
 - Keputusan jaringan uji: lihat `jaringan-uji.md` (default signet).
 
 ## Level Pemula
@@ -31,3 +31,12 @@
 - **Temuan koreksi:** (1) selisih pembulatan vsize membuat fee hasil seleksi 5 sat di bawah tarif × vsize bulat; evaluasi kini memakai vsize bulat seperti node. (2) eksperimen "fee naik terlalu kecil" tidak gagal pada incremental relay 0,1 sat/vB; kini memilih 1 sat/vB agar aturan bandwidth terlihat gagal. (3) port 8000 di mesin Anda dipakai proyek lain (AetherERP); backend Academy saya jalankan di 8010 dan proksi Vite dapat diatur lewat `ACADEMY_API` tanpa menyentuh proses lain.
 - **Belum diverifikasi:** RBF/CPFP sungguhan di jaringan (lab ini simulasi; mengganti transaksi nyata adalah tindakan Anda, dengan alur penyiaran Menengah); estimasi fee mainnet (tidak dipakai); ketepatan proyeksi blok (perkiraan); perilaku node versi lain terhadap incremental relay dan full-RBF; paket relay dan transaksi v3 (TRUC) tidak dibahas; pembaca layar; tautan sumber belum dicek satu per satu.
 - **Menjalankan bila port 8000 terpakai:** `uvicorn app.main:app --port 8010` dan, di PowerShell yang sama dengan Vite, `$env:ACADEMY_API = "http://127.0.0.1:8010"` sebelum `npm.cmd run dev`.
+
+## Level Expert
+- **Bagian:** alur PSBT lengkap (Creator/Updater/Signer/Combiner/Finalizer/Extractor) dengan studio multisig 2-dari-3, sighash dan BIP143 (lab matriks mutasi), biaya/ukuran transaksi multisig, node sendiri dan regtest (verifikasi blok di browser). 4 widget, 6 latihan (satu opsional dengan node sungguhan), 6 checklist, kuis 8 soal.
+- **Inti frontend (murni):** `core/msbuild.ts` (menyusun PSBT multisig dari koin, fee dari bobot maksimal tanda tangan, kembalian ke skrip multisig sama, batas debu), `core/sighashlab.ts` (6 jenis sighash x 7 mutasi). Widget: `ui/msStudioWidgets.ts` (berkunci, hanya lewat port), `ui/sighashWidgets.ts`, `ui/nodeWidgets.ts` (tanpa kunci; menghitung ulang hash header, PoW, akar Merkle).
+- **Backend:** `node.py` + `noderoutes.py`: `/api/node/status|block|utxos|tx` (baca) dan `/api/node/mine|broadcast` (tulis, dimatikan bawaan: `ACADEMY_ALLOW_BROADCAST=1` + kata `SIARKAN`). URL RPC wajib loopback, chain harus `regtest` (diperiksa sebelum tiap operasi), kredensial dari env/cookie dan tidak pernah dikembalikan atau dicatat, hanya RPC rantai/`scantxoutset`/`generatetoaddress`/`sendrawtransaction`.
+- **Bukti kebenaran:** alur 2-dari-3 (tanda tangan di salinan terpisah, gabung, finalisasi, ekstrak): semua tanda tangan valid (diverifikasi juga dengan noble), ukuran nyata <= perkiraan (selisih <= 8 WU), fee rate efektif >= yang diminta; matriks sighash sama dengan definisi BIP143; header genesis regtest sungguhan (hash 0f9188f1...) lolos verifikasi hash/PoW/Merkle dan 3 jenis kecurangan terdeteksi; backend: 14 tes node (chain selain regtest ditolak di semua rute, URL non-loopback ditolak, tulis dimatikan bawaan tanpa satu pun panggilan RPC, kata konfirmasi, txid harus cocok, kredensial tidak bocor, alamat mainnet/tb ditolak).
+- **Tes penjaga baru:** `nodeBroadcastTx` hanya di klien API dan akar komposisi; studio memanggil `node.broadcast` sekali di balik `gate().allowed` dan `node.mine` sekali; widget node tidak mengimpor kode kunci.
+- **Belum diverifikasi:** semuanya terhadap **Bitcoin Core sungguhan** (tidak terpasang; node diuji dengan transport tiruan). Detail seperti bidang `coinbase`/`height` pada `scantxoutset` mengikuti dokumentasi RPC tetapi belum dicoba. Panduan pasang dan jalankan ada di `regtest-windows.md`; mode simulasi studio tidak butuh node.
+- **Catatan tes:** pada FastAPI versi baru `app.routes` membungkus router tersemat, jadi tes "tidak ada endpoint kunci" kini membaca daftar path dari `app.openapi()`.

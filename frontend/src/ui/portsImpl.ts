@@ -1,7 +1,7 @@
 // Akar komposisi: menghubungkan widget berkunci (yang tidak boleh mengimpor jaringan) ke klien /api.
 // Hanya data publik yang melewati fungsi-fungsi ini: alamat, nama jaringan, dan hex transaksi yang SUDAH ditandatangani.
-import { ApiError, broadcastTx, fetchAddress, fetchConfig } from "../net/api";
-import { PortError, type WalletPorts } from "./ports";
+import { ApiError, broadcastTx, fetchAddress, fetchConfig, nodeBlock, nodeBroadcastTx, nodeMine, nodeStatus, nodeUtxos } from "../net/api";
+import { type NodePorts, PortError, type WalletPorts } from "./ports";
 
 const wrap = async <T>(f: () => Promise<T>): Promise<T> => {
   try {
@@ -24,4 +24,12 @@ export const walletPorts: WalletPorts = {
       const r = await broadcastTx(req);
       return { txid: r.txid, explorerUrl: r.explorer_url };
     }),
+};
+
+export const nodePorts: NodePorts = {
+  status: () => wrap(() => nodeStatus()),
+  utxos: (address) => wrap(() => nodeUtxos(address)),
+  mine: (req) => wrap(() => nodeMine(req)),
+  block: (height) => wrap(() => nodeBlock(height)),
+  broadcast: (req) => wrap(() => nodeBroadcastTx(req)),
 };

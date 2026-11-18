@@ -19,7 +19,7 @@ const DEST = p2wpkh(pubKey(hexToBytes("00".repeat(31) + "07")), "tb").address;
 const DEST_REG = p2wpkh(pubKey(hexToBytes("00".repeat(31) + "07")), "bcrt").address;
 
 describe("bobot input multisig", () => {
-  it("2-dari-3: witness 254 byte, bobot 418, ±104,5 vB (angka umum P2WSH 2-of-3)", () => {
+  it("2-dari-3: witness 256 byte (batas atas), bobot 420 = 105 vB", () => {
     const w = multisigInputWeight(2, 3);
     expect(w.nonWitness).toBe(41);
     expect(w.witness).toBe(1 + 1 + 2 * 74 + 1 + 105); // 256: memakai batas atas tanda tangan 73 byte
@@ -126,5 +126,23 @@ describe("lab sighash BIP143: apa yang dikunci tiap jenis", () => {
   it("kunci publik cocok dengan noble", () => {
     expect(fromBytes(priv) > 0n).toBe(true);
     expect(bytesToHex(pubKey(priv))).toBe(bytesToHex(secp256k1.getPublicKey(priv, true)));
+  });
+});
+
+import { verifyBlock } from "../ui/nodeWidgets";
+import { serializeHeader } from "./pow";
+
+describe("verifikasi blok dari node (genesis regtest)", () => {
+  const header = { version: 1, prevHash: "00".repeat(32), merkleRoot: "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b", time: 1296688602, bits: 0x207fffff, nonce: 2 };
+  const b = { hash: "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206", header_hex: bytesToHex(serializeHeader(header)), txids: [header.merkleRoot], merkleroot: header.merkleRoot };
+  it("hash, PoW, dan akar Merkle cocok", () => {
+    const v = verifyBlock(b);
+    expect(v.hashOk && v.powOk && v.merkleOk && v.merkleHeaderOk).toBe(true);
+  });
+  it("deteksi kecurangan: hash palsu, txid diganti, nonce diubah", () => {
+    expect(verifyBlock({ ...b, hash: "00".repeat(32) }).hashOk).toBe(false);
+    expect(verifyBlock({ ...b, txids: ["11".repeat(32)] }).merkleOk).toBe(false);
+    const bad = { ...b, header_hex: bytesToHex(serializeHeader({ ...header, nonce: 3 })) };
+    expect(verifyBlock(bad).hashOk).toBe(false);
   });
 });

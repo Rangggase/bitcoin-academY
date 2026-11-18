@@ -19,7 +19,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 |---|---|---|---|---|
 | 1 Edukasi | ✅ | ✅ | – | – |
 | 2 Dompet & kripto | ✅ | ✅ | ✅ | ✅ |
-| 3 Simulasi transaksi | ✅ | ✅ | ✅ | – |
+| 3 Simulasi transaksi | ✅ | ✅ | ✅ | ✅ |
 | 4 Harga & DCA | – | – | – | – |
 
 Kerangka (navigasi level, penguncian level, kuis, checklist, glosarium, penyimpanan progres) sudah ada.
@@ -45,4 +45,4 @@ python -m venv .venv
 - **Belum diverifikasi:** semua yang butuh jaringan atau node sungguhan (explorer, faucet, penyiaran, Bitcoin Core). Belum ada fitur seperti itu di kerangka ini.
 - Audit aksesibilitas formal (pembaca layar) belum dilakukan; baru praktik dasar (landmark, label, fokus terlihat, kontras dua tema).
 
-Dokumen terkait: `CATATAN.md`.
+Dokumen terkait: `CATATAN.md`, `docs\regtest-windows.md` (node regtest opsional).

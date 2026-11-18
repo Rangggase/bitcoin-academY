@@ -34,3 +34,12 @@ export interface WalletPorts {
   loadCoins(address: string, network: string): Promise<{ coins: PortCoin[]; tip: number; explorerUrl: string | null }>;
   broadcast(req: { network: string; hex: string; txid: string; confirm: string }): Promise<{ txid: string; explorerUrl: string | null }>;
 }
+
+// Port ke node regtest lokal (opsional). Sama seperti WalletPorts: hanya data publik.
+export interface NodePorts {
+  status(): Promise<{ chain: string; blocks: number; bestblockhash: string }>;
+  utxos(address: string): Promise<{ tip: number | null; coins: { txid: string; vout: number; value: number; height: number | null; coinbase: boolean }[]; total: number }>;
+  mine(req: { address: string; blocks: number; confirm: string }): Promise<{ mined: number; last: string | null }>;
+  block(height: number): Promise<{ height: number; hash: string; header_hex: string; txids: string[]; merkleroot: string }>;
+  broadcast(req: { hex: string; txid: string; confirm: string }): Promise<{ txid: string }>;
+}

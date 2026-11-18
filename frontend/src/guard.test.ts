@@ -15,7 +15,7 @@ const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.
 
 describe("penjaga keamanan kunci", () => {
   it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
-    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets/.test(f));
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets/.test(f));
     expect(guarded.length).toBeGreaterThan(3);
     const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
     for (const f of guarded) {
@@ -55,8 +55,25 @@ describe("penjaga keamanan kunci", () => {
     expect(w.indexOf("if (!currentGate().allowed) return;")).toBeLessThan(w.indexOf("ports.broadcast("));
   });
 
+  it("penyiaran ke node regtest: nodeBroadcastTx hanya di klien API dan akar komposisi; studio memanggil node.broadcast tepat sekali, di balik gerbang", () => {
+    for (const f of files) {
+      const p = posix(f);
+      if (src(f).includes("nodeBroadcastTx")) expect(["src/net/api.ts", "src/ui/portsImpl.ts"], `${p} merujuk nodeBroadcastTx`).toContain(p);
+    }
+    const w = src("src/ui/msStudioWidgets.ts");
+    expect(w.split("node.broadcast(").length - 1).toBe(1);
+    expect(w).toContain("if (!gate().allowed) return;");
+    expect(w.indexOf("if (!gate().allowed) return;")).toBeLessThan(w.indexOf("node.broadcast("));
+    expect(w.split("node.mine(").length - 1).toBe(1);
+  });
+
+  it("widget node tidak memegang kunci", () => {
+    const imports = [...readFileSync("src/ui/nodeWidgets.ts", "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+    for (const m of ["bip32", "bip39", "wallet", "psbt", "schnorr", "core/ec", "multisig", "msbuild"]) expect(imports.some((i) => i.includes(m)), `nodeWidgets mengimpor ${m}`).toBe(false);
+  });
+
   it("kode kunci tidak mengimpor modul jaringan", () => {
-    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets/.test(f));
+    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets/.test(f));
     for (const f of keyFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
       expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets") || i.includes("feeWidgets")), `${f} mengimpor modul jaringan`).toBe(false);

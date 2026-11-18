@@ -83,8 +83,8 @@ async def utxos(address: str, request: Request) -> dict:
     async def go(n: NodeClient) -> dict:
         await n.require_regtest()
         r = await n.call("scantxoutset", ["start", [f"addr({info.address})"]])
-        coins = [{"txid": u["txid"], "vout": u["vout"], "value": round(float(u["amount"]) * 1e8), "height": u.get("height")} for u in r.get("unspents", [])]
-        return {"address": info.address, "coins": coins, "total": sum(c["value"] for c in coins)}
+        coins = [{"txid": u["txid"], "vout": u["vout"], "value": round(float(u["amount"]) * 1e8), "height": u.get("height"), "coinbase": bool(u.get("coinbase", False))} for u in r.get("unspents", [])]
+        return {"address": info.address, "tip": r.get("height"), "coins": coins, "total": sum(c["value"] for c in coins)}
 
     return await _run(request, go)
 
