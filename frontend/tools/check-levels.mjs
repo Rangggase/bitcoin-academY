@@ -43,6 +43,14 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
   const bad = await page.locator("#lr-data .status-badge.st-danger").count();
   const badTags = await page.locator(".lr-tag.bad").count();
   ok("M1: ubah data → blok #1 dan rantai di belakangnya rusak (Data + label 3D)", bad === 3, `${bad} blok rusak di Data, ${badTags} label merah`);
+  // Mencentang latihan menggambar ulang halaman; rantai yang sedang diubah tidak boleh hilang.
+  await page.locator("#lr-materi input[type=checkbox]").first().check();
+  await page.waitForTimeout(600);
+  const badAfter = await page.locator("#lr-data .status-badge.st-danger").count();
+  const dataAfter = await page.locator("#m1v-data").inputValue();
+  ok("M1: centang latihan tidak me-reset rantai yang sedang diubah", badAfter === 3 && dataAfter === "Alice kirim 100 ke Bob", `${badAfter} rusak, data="${dataAfter}"`);
+  await page.locator("#lr-materi input[type=checkbox]").first().uncheck();
+  await page.waitForTimeout(400);
   await page.getByRole("button", { name: "Blok #1" }).click(); // tutup agar seluruh rantai terlihat
   await page.waitForTimeout(1500);
   if (shots) await page.screenshot({ path: `${shots}/1440-m1-rantai-retak.jpg`, type: "jpeg", quality: 75 });
@@ -63,6 +71,12 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
   const addrData = await page.locator("#lr-data").textContent();
   const addrMateri = await page.locator(".address b").first().textContent().catch(() => "");
   ok("M2: satu dompet untuk Visual, Data, dan widget Materi", !!addrMateri && addrMateri.startsWith("tb1q"), addrMateri ?? "");
+  await page.locator("#lr-materi input[type=checkbox]").first().check();
+  await page.waitForTimeout(600);
+  const addrAfter = await page.locator(".address b").first().textContent().catch(() => "");
+  ok("M2: centang latihan tidak menghapus dompet yang sedang dipelajari", addrAfter === addrMateri, addrAfter ?? "");
+  await page.locator("#lr-materi input[type=checkbox]").first().uncheck();
+  await page.waitForTimeout(400);
   // Ke tahap mnemonic (3), tampilkan untuk membaca nilainya, lalu tutup dan pastikan hilang dari DOM.
   for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Tahap berikutnya →" }).click();
   await page.waitForTimeout(300);
@@ -113,6 +127,26 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
   ok("Ponsel: tanpa luapan horizontal", over === 0, `${over}px`);
   const v = await axe(page);
   ok("Ponsel: axe tanpa pelanggaran", v.length === 0, v.join(", "));
+  await ctx.close();
+}
+
+// ---------- Regresi: satu loop render saja (bug tahap 4: invalidate() di tengah frame menggandakan loop) ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem("bitcoin-academy:visual:v1", JSON.stringify({ quality: "medium", motion: "normal" }));
+    const orig = window.requestAnimationFrame.bind(window);
+    window.__n = 0;
+    window.requestAnimationFrame = (f) => orig((t) => { window.__n++; f(t); });
+  });
+  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula"]) {
+    await page.goto(BASE + hsh);
+    await page.waitForTimeout(4000);
+    if (hsh.endsWith("pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }
+    const n = await page.evaluate(async () => { window.__n = 0; await new Promise((r) => setTimeout(r, 2000)); return window.__n; });
+    ok(`Satu loop render: ${hsh} (≤ 75 callback/detik)`, n / 2 <= 75, `${Math.round(n / 2)}/detik`);
+  }
   await ctx.close();
 }
 
