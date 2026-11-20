@@ -12,6 +12,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     if (v === undefined || v === false) continue;
     if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
     else if (k === "class") el.className = String(v);
+    else if (k === "style") {
+      // Lewat CSSOM, bukan atribut style: CSP `style-src 'self'` memblokir atribut style tetapi mengizinkan CSSOM.
+      for (const decl of String(v).split(";")) {
+        const i = decl.indexOf(":");
+        if (i > 0) el.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim());
+      }
+    }
     else if (v === true) el.setAttribute(k, "");
     else el.setAttribute(k, String(v));
   }

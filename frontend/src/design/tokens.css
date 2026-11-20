@@ -1,0 +1,46 @@
+/* DIHASILKAN dari src/design/tokens.ts oleh tools/gen-tokens.ts. Jangan diedit langsung. */
+:root {
+  --bg-void: #07060B;
+  --bg-deep: #120A10;
+  --bg-panel: rgba(20, 14, 22, 0.62);
+  --bg-panel-solid: #150E17;
+  --grid-line: rgba(95, 245, 232, 0.06);
+  --line-panel: rgba(95, 245, 232, 0.15);
+  --cyan-core: #5FF5E8;
+  --cyan-mid: #22D3EE;
+  --teal-dim: #2A8C8A;
+  --btc-orange: #F7931A;
+  --text-high: #E8F6F5;
+  --text-mid: #9FB8B6;
+  --danger: #FF4D6D;
+  --warning: #FFC857;
+  --success: #4ADE80;
+  --on-accent: #07060B;
+  --scrim: rgba(7, 6, 11, 0.72);
+  --glow-1: 0 0 6px rgba(95, 245, 232, 0.25);
+  --glow-2: 0 0 14px rgba(95, 245, 232, 0.4);
+  --glow-3: 0 0 28px rgba(95, 245, 232, 0.6);
+  --glow-orange: 0 0 14px rgba(247, 147, 26, 0.45);
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-32: 32px;
+  --fs-48: 48px;
+  --fs-64: 64px;
+  --dur-micro: 160ms;
+  --dur-comp: 320ms;
+  --dur-room: 1500ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --radius-chip: 4px;
+  --radius-input: 8px;
+  --radius-panel: 16px;
+  --chamfer-panel: 12px;
+  --chamfer-chip: 6px;
+  --space: 4px;
+}

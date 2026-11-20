@@ -1,0 +1,89 @@
+/* Landing: canvas penuh di belakang, cerita gulir di depan, rel waktu kanan, HUD kiri-bawah, callout di atas scene. */
+
+body.on-landing main { max-width: none; padding: 0; }
+body.on-landing footer { position: relative; z-index: 2; }
+.landing { position: relative; }
+
+.scene, .scene-fallback { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; transition: opacity var(--dur-comp) var(--ease-out); }
+.scene-fallback { display: grid; place-items: center; pointer-events: none; }
+.scene-fallback:empty { display: none; }
+.landing.is-2d .scene, .landing.is-2d .hud-btn { display: none; }
+.landing.past-story .scene, .landing.past-story .scene-fallback { opacity: 0.25; }
+.fallback-svg { width: min(92vw, 900px); height: auto; opacity: .8; }
+.fb-globe { fill: rgba(42, 140, 138, 0.08); stroke: var(--teal-dim); stroke-width: 1; }
+.fb-lat { fill: none; stroke: rgba(42, 140, 138, 0.35); stroke-width: .6; }
+.fb-arc { fill: none; stroke: var(--cyan-mid); stroke-width: .8; opacity: .6; }
+.fb-node { fill: var(--cyan-core); }
+.fb-block { fill: rgba(95, 245, 232, 0.12); stroke: var(--cyan-mid); }
+.fb-new { stroke: var(--btc-orange); }
+.fb-link { stroke: var(--teal-dim); }
+
+.story { position: relative; z-index: 2; min-height: 100vh; padding: 12vh max(16px, 4vw); display: flex; align-items: center; }
+.story.tall { min-height: 260vh; align-items: flex-start; }
+.story.map { min-height: auto; padding-bottom: 8vh; }
+.story .panel { max-width: 460px; }
+.story.map .panel { max-width: 1040px; width: 100%; margin: 0 auto; }
+/* Panel besar di atas scene yang terus bergerak: tanpa backdrop-filter (blur dihitung ulang tiap frame = mahal), latar hampir padat. */
+.sticky-panel { position: sticky; top: 84px; max-height: calc(100vh - 110px); overflow: auto; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(21, 14, 23, 0.94); }
+.hero { min-height: calc(100vh - 64px); }
+.hero-copy { max-width: 620px; }
+.hero h1 { margin: .2rem 0 .8rem; }
+.hero .lead { color: var(--text-mid); font-size: var(--fs-20); }
+.scroll-hint { margin-top: 2rem; }
+
+/* Rel waktu (ciri B3) */
+.rail { position: fixed; right: max(12px, 1.5vw); top: 50%; transform: translateY(-50%); z-index: 6; display: flex; gap: .6rem; align-items: stretch; }
+.rail ol { list-style: none; margin: 0; padding: .5rem .4rem; background: rgba(7, 6, 11, 0.6); backdrop-filter: blur(6px); display: flex; flex-direction: column; justify-content: space-between; gap: 1.6rem; text-align: right; }
+.rail-item { background: none; border: 0; color: var(--text-mid); font: 600 var(--fs-12)/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; padding: .3rem .2rem; min-height: 32px; }
+.rail-item[aria-current] { color: var(--cyan-core); }
+.rail-item:hover { box-shadow: none; color: var(--text-high); }
+.rail-track { position: relative; width: 2px; background: var(--line-panel); }
+.rail-marker { position: absolute; left: -5px; width: 12px; height: 12px; margin-top: -6px; border: 2px solid var(--cyan-core); background: var(--bg-void); transform: rotate(45deg); box-shadow: var(--glow-2); }
+.rail-tick { position: absolute; left: -4px; width: 10px; height: 1px; background: var(--teal-dim); }
+
+/* HUD status (kiri bawah) */
+.hud { position: fixed; right: max(12px, 1.5vw); bottom: 12px; z-index: 6; padding: .6rem .8rem; max-width: 330px; background: rgba(7, 6, 11, 0.74); border: 1px solid var(--line-panel); backdrop-filter: blur(10px); font-size: var(--fs-12); color: var(--text-mid); }
+.hud-legend { list-style: none; margin: 0 0 .4rem; padding: 0; display: grid; gap: .1rem; }
+.chip-status { font: 600 var(--fs-12)/1.4 var(--font-display); letter-spacing: .12em; }
+.chip-status.live { color: var(--success); } .chip-status.sim { color: var(--warning); }
+.hud-row { display: flex; gap: .6rem; align-items: center; }
+.hud-fps { font-family: var(--font-mono); color: var(--cyan-mid); }
+
+/* Callout garis tunjuk (ciri B2) */
+.callouts { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.callout-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.callout-lines polyline { fill: none; stroke: var(--cyan-mid); stroke-width: 1; }
+.callout-lines circle { fill: none; stroke: var(--cyan-core); stroke-width: 1.2; }
+.callout { position: absolute; transform: translateY(-50%); background: rgba(7, 6, 11, 0.82); border: 1px solid var(--line-panel); padding: .2rem .5rem; font-size: var(--fs-12); white-space: nowrap; color: var(--text-high); }
+.callout code { background: none; padding: 0; color: var(--cyan-core); }
+.callout-num { position: absolute; transform: translate(10px, -50%); width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-void); border: 1px solid var(--cyan-mid); font: 600 var(--fs-12)/1 var(--font-mono); color: var(--cyan-core); }
+
+/* Kartu blok + glif (ciri C1) */
+.block-head { display: flex; gap: .9rem; align-items: center; }
+.block-head > div { min-width: 0; }
+.block-title { font: 700 var(--fs-24)/1.1 var(--font-display); margin: 0 0 .3rem; }
+.glyph { flex: none; }
+.glyph-ring { fill: none; stroke: var(--line-panel); }
+.glyph-shape { fill: rgba(95, 245, 232, 0.08); stroke: var(--cyan-core); stroke-width: 1.4; stroke-linejoin: round; }
+.layer-list { padding-left: 1.2rem; } .layer-list li { margin: .3rem 0; overflow-wrap: anywhere; }
+.landing table.grid td { vertical-align: middle; }
+
+/* Blok baru (data nyata) tiba: satu kilatan oranye singkat pada bingkai, tanpa kedipan berulang */
+.landing.new-block .sticky-panel { box-shadow: var(--glow-orange); }
+
+@media (max-width: 767px) {
+  .story { padding: 10vh 16px 72px; align-items: flex-end; }
+  .hero { align-items: flex-end; padding-top: 42vh; }
+  .story.tall { min-height: 240vh; }
+  .story .panel { max-width: none; width: 100%; }
+  .story.tall { align-items: flex-start; }
+  .sticky-panel { top: 44vh; max-height: calc(56vh - 64px); }
+  .rail ol { display: none; }
+  .rail { right: 6px; height: 40vh; }
+  .hud { left: 8px; right: 8px; max-width: none; bottom: 8px; padding: .35rem .6rem; }
+  .hud-legend li:not(.chip-status) { display: none; }
+  .hud-legend { margin: 0; }
+  .hud-row { display: none; }
+  .hero .lead { font-size: var(--fs-16); }
+  .site-header { gap: .4rem .8rem; }
+}

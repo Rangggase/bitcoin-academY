@@ -1,0 +1,77 @@
+/* Fondasi visual: panel kaca, bingkai HUD bersudut potong (chamfer), header, badge jaringan uji, tombol, dialog. */
+
+body { font-size: var(--fs-16); }
+h1 { font-size: clamp(var(--fs-32), 5vw, var(--fs-48)); font-weight: 700; line-height: 1.12; }
+h2 { font-weight: 600; }
+.mono, code, .hex { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Label HUD: kapital kecil dengan jarak huruf lebar */
+.hud-label { font: 600 var(--fs-12)/1.4 var(--font-display); text-transform: uppercase; letter-spacing: 0.12em; color: var(--cyan-mid); margin: 0 0 .4rem; }
+
+/* Panel kaca */
+.card, .widget, .lv a, .lv > div, fieldset, details.behind, .panel {
+  background: var(--card);
+  border: 1px solid var(--line-panel);
+  border-radius: var(--radius-panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(95, 245, 232, 0.12);
+}
+.panel { padding: 1.2rem 1.4rem; }
+.panel.solid { background: var(--bg-panel-solid); }
+.card:hover, .lv a:hover { border-color: var(--cyan-mid); box-shadow: inset 0 1px 0 rgba(95, 245, 232, 0.2), var(--glow-1); transform: translateY(-1px); }
+.card, .lv a { transition: transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
+
+/* Bingkai HUD: sudut kanan-atas dan kiri-bawah dipotong diagonal (ciri khas), dibuat dengan clip-path. */
+.hud-frame {
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - var(--chamfer-panel)) 0, 100% var(--chamfer-panel), 100% 100%, var(--chamfer-panel) 100%, 0 calc(100% - var(--chamfer-panel)));
+}
+
+/* Header + badge jaringan uji (selalu terlihat, tidak bisa disembunyikan) */
+.site-header { position: sticky; top: 0; z-index: 20; max-width: none; padding: .6rem 1rem; background: rgba(7, 6, 11, 0.78); border-bottom: 1px solid var(--line-panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.brand { font: 700 var(--fs-20)/1 var(--font-display); color: var(--text-high); }
+.brand-mark { color: var(--btc-orange); }
+.net-badge { font: 600 var(--fs-12)/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-accent); background: var(--warning); padding: .45rem .6rem; clip-path: polygon(0 0, calc(100% - var(--chamfer-chip)) 0, 100% var(--chamfer-chip), 100% 100%, var(--chamfer-chip) 100%, 0 calc(100% - var(--chamfer-chip))); white-space: nowrap; }
+.site-header nav { align-items: center; flex-wrap: wrap; }
+.site-header nav a { color: var(--text-mid); text-decoration: none; padding: .5rem .2rem; }
+.site-header nav a:hover { color: var(--text-high); }
+.banner { position: relative; z-index: 21; font-family: var(--font-display); letter-spacing: .02em; }
+
+/* Tombol */
+button, .btn { min-height: 44px; border-radius: var(--radius-input); transition: box-shadow var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+button:not(:disabled):hover, .btn:hover { box-shadow: var(--glow-2); }
+.btn { display: inline-flex; align-items: center; padding: .6rem 1.2rem; font-weight: 600; text-decoration: none; }
+.btn.primary { background: var(--cyan-core); color: var(--on-accent); }
+.btn.ghost, button.ghost { background: rgba(95, 245, 232, 0.06); color: var(--text-high); border: 1px solid var(--line-panel); }
+.hud-btn { min-height: 36px; padding: .35rem .8rem; font-size: var(--fs-14); }
+@media (pointer: coarse) { .hud-btn { min-height: 44px; } }
+
+/* Dialog pengaturan */
+dialog.settings { max-width: min(560px, calc(100vw - 32px)); width: 100%; background: var(--bg-panel-solid); color: var(--text-high); border: 1px solid var(--line-panel); border-radius: var(--radius-panel); padding: 1.2rem 1.4rem; }
+dialog.settings::backdrop { background: var(--scrim); }
+dialog.settings h2 { margin-top: 0; }
+
+/* Status tidak hanya warna: selalu ada ikon/teks */
+.checks { list-style: none; padding: 0; margin: .6rem 0; display: grid; gap: .25rem; }
+.checks .ok { color: var(--success); } .checks .bad { color: var(--danger); }
+
+/* Mode baca: panel padat, tanpa blur dan glow */
+:root[data-reading] .card, :root[data-reading] .widget, :root[data-reading] .panel, :root[data-reading] fieldset, :root[data-reading] details.behind, :root[data-reading] .lv a, :root[data-reading] .lv > div { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+:root[data-reading] button:hover, :root[data-reading] .btn:hover { box-shadow: none; }
+
+/* Gerakan dikurangi (pengaturan atau preferensi sistem) */
+:root[data-reduced] *, :root[data-reduced] *::before, :root[data-reduced] *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; scroll-behavior: auto !important; }
+}
+
+@media (max-width: 767px) {
+  .site-header { padding: .45rem 12px; gap: .35rem .6rem; }
+  .brand { font-size: var(--fs-16); }
+  .net-badge { font-size: 10px; letter-spacing: .08em; padding: .35rem .45rem; }
+  .site-header nav { gap: .2rem .7rem; width: 100%; font-size: var(--fs-14); }
+  .site-header nav a { padding: .55rem 0; }
+  .site-header .hud-btn { min-height: 40px; padding: .3rem .6rem; margin-left: auto; }
+  .banner { font-size: 11px; padding: 4px 10px; }
+}

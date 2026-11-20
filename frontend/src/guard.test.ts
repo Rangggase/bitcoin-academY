@@ -24,9 +24,25 @@ describe("penjaga keamanan kunci", () => {
     }
   });
 
-  it("localStorage hanya dipakai di penyimpanan progres", () => {
-    const pakai = /window.localStorage|globalThis.localStorage|localStorage.(get|set|remove|clear)/;
-    for (const f of files) if (pakai.test(src(f))) expect(posix(f)).toBe("src/progress/store.ts");
+  it("localStorage hanya dipakai di penyimpanan progres dan pengaturan visual", () => {
+    const pakai = /window.localStorage|globalThis.localStorage|\blocalStorage.(get|set|remove|clear)/;
+    for (const f of files) if (pakai.test(src(f))) expect(["src/progress/store.ts", "src/settings/store.ts"]).toContain(posix(f));
+  });
+
+  it("pengaturan visual tidak berisi konsep kunci/seed", () => {
+    const s = src("src/settings/store.ts").toLowerCase();
+    for (const w of ["mnemonic", "seed", "privatekey", "wif", "xprv", "tprv"]) expect(s.includes(w), w).toBe(false);
+  });
+
+  it("lapisan visual 3D dan landing tidak mengimpor kode kunci, dan tidak menulis judul tab", () => {
+    const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "multisig", "msbuild", "Widgets"];
+    const visual = files.filter((f) => /^src\/(three|modules|design|settings|components)\//.test(posix(f)));
+    expect(visual.length).toBeGreaterThan(5);
+    for (const f of visual) {
+      const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      for (const m of larangan) expect(imports.some((i) => i.includes(m)), `${f} mengimpor ${m}`).toBe(false);
+      expect(src(f).includes("document.title"), `${f} menulis document.title`).toBe(false);
+    }
   });
 
   it("penyimpanan progres tidak berisi konsep kunci/seed", () => {

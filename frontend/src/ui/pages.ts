@@ -21,7 +21,26 @@ import { blockWidget, hashWidget } from "./widgets";
 
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 const bar = (f: number) =>
-  h("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(f * 100)) }, h("span", { style: `width:${pct(f)}` }));
+  h("div", { class: "bar", role: "progressbar", "aria-label": "Progres level selesai", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(f * 100)) }, h("span", { style: `width:${pct(f)}` }));
+
+/** Kartu empat modul dengan progres level (dipakai di landing dan beranda). */
+export function moduleCards(store: ProgressStore): HTMLElement {
+  return h(
+    "div",
+    { class: "cards" },
+    ...MODULES.map((m) => {
+      const done = LEVELS.filter((l) => store.isComplete(m.id, l, requirementsOf(m.id, l))).length;
+      return h(
+        "a",
+        { class: "card", href: `#/modul/${m.id}` },
+        h("h2", {}, m.title),
+        h("p", {}, m.goal),
+        bar(done / LEVELS.length),
+        h("small", {}, `${done} dari ${LEVELS.length} level selesai`),
+      );
+    }),
+  );
+}
 
 export function homePage(store: ProgressStore): HTMLElement {
   return h(
@@ -29,21 +48,7 @@ export function homePage(store: ProgressStore): HTMLElement {
     {},
     h("h1", {}, "Bitcoin Academy"),
     h("p", { class: "lead" }, "Belajar Bitcoin dari dasar sampai expert, dengan melihat proses di balik layar. Hanya jaringan uji; bukan dompet dana nyata dan bukan alat investasi."),
-    h(
-      "div",
-      { class: "cards" },
-      ...MODULES.map((m) => {
-        const done = LEVELS.filter((l) => store.isComplete(m.id, l, requirementsOf(m.id, l))).length;
-        return h(
-          "a",
-          { class: "card", href: `#/modul/${m.id}` },
-          h("h2", {}, m.title),
-          h("p", {}, m.goal),
-          bar(done / LEVELS.length),
-          h("small", {}, `${done} dari ${LEVELS.length} level selesai`),
-        );
-      }),
-    ),
+    moduleCards(store),
     h("p", { class: "note" }, "Progres belajar tersimpan hanya di browser ini (localStorage). Tanpa akun, tanpa server."),
   );
 }
