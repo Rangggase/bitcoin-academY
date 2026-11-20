@@ -16,6 +16,7 @@ export interface RoomContext {
   portrait: () => boolean;
   invalidate: () => void;
   compile: () => void; // kompilasi shader baru di latar
+  retarget?: (roomId: string) => void; // pose ruang berubah: terbang ke pose baru bila ruang itu aktif
 }
 export interface RoomPose { pos: Vector3; target: Vector3 }
 export interface Room {
@@ -88,6 +89,7 @@ export class Director {
       portrait: () => (canvas.clientWidth || innerWidth) < (canvas.clientHeight || innerHeight),
       invalidate: () => this.invalidate(),
       compile: () => void r.compileAsync(this.scene, this.camera).then(() => this.invalidate()),
+      retarget: (id) => { if (this.active?.id === id) this.retarget(); },
     };
 
     this.composer = new EffectComposer(r, { frameBufferType: HalfFloatType });
@@ -189,13 +191,27 @@ export class Director {
     }
   }
 
+  private viewRect: { x: number; w: number } | null = null;
+  /** Pusatkan gambar di zona tertentu (mis. kolom Visual di ruang level) tanpa mengecilkan canvas. null = tengah layar. */
+  setViewRect(r: { x: number; w: number } | null): void {
+    this.viewRect = r;
+    this.applyViewOffset();
+    this.invalidate();
+  }
+  private applyViewOffset() {
+    const W = this.canvas.clientWidth || innerWidth, H = this.canvas.clientHeight || innerHeight;
+    if (!this.viewRect) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(W, H, W / 2 - (this.viewRect.x + this.viewRect.w / 2), 0, W, H);
+    this.camera.updateProjectionMatrix();
+  }
+
   private resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 58 : 42;
-    this.camera.updateProjectionMatrix();
+    this.applyViewOffset();
     this.invalidate();
   }
 

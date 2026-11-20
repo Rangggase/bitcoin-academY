@@ -1,0 +1,93 @@
+// Data tampilan untuk ruang 3D level. Objek di sini adalah SATU-SATUNYA yang boleh dikirim ke canvas.
+// Aturan: tidak pernah berisi nilai rahasia (entropi, mnemonic, seed, kunci privat, WIF). Hanya struktur
+// (jumlah bit/byte/kata) dan nilai publik (hash blok, SHA-256 kunci publik untuk glif).
+
+// ---------- Modul 1 Pemula: rantai blok ----------
+export interface ChainBlockView {
+  index: number;
+  time: number; // detik unix
+  data: string;
+  prevHash: string;
+  nonce: number;
+  hash: string;
+  powOk: boolean;
+  linkOk: boolean;
+}
+export interface ChainView {
+  kind: "chain";
+  blocks: ChainBlockView[];
+  open: number | null; // blok yang sedang dibuka (exploded view)
+}
+
+/** Field yang tampil saat blok dibuka, urut dari bawah ke atas kubus. */
+export const BLOCK_FIELDS = [
+  { key: "index", label: "Indeks" },
+  { key: "time", label: "Waktu" },
+  { key: "data", label: "Data" },
+  { key: "prev", label: "Hash sebelumnya" },
+  { key: "nonce", label: "Nonce" },
+  { key: "hash", label: "Hash blok ini" },
+] as const;
+
+export type BlockState = "valid" | "rusak-data" | "rusak-sambungan" | "rusak-leluhur";
+
+/** Status satu blok saja: PoW tidak memenuhi target, atau sambungan ke blok sebelumnya putus. */
+export function blockState(b: ChainBlockView): Exclude<BlockState, "rusak-leluhur"> {
+  if (!b.powOk) return "rusak-data";
+  if (!b.linkOk) return "rusak-sambungan";
+  return "valid";
+}
+
+/**
+ * Status di dalam rantai: blok yang sendirinya benar tetapi berada di belakang blok rusak juga tidak sah ("rusak karena
+ * leluhur"), karena node menolak seluruh cabang mulai dari blok rusak pertama.
+ */
+export function chainStates(blocks: ChainBlockView[]): BlockState[] {
+  let broken = false;
+  return blocks.map((b) => {
+    const own = blockState(b);
+    if (own !== "valid") { broken = true; return own; }
+    return broken ? "rusak-leluhur" : "valid";
+  });
+}
+
+// ---------- Modul 2 Pemula: pipa entropi → alamat ----------
+export interface PipeStage {
+  id: string;
+  label: string;
+  size: number; // jumlah sel yang digambar (bit, kata, atau byte)
+  unit: "bit" | "kata" | "byte" | "karakter";
+  secret: boolean; // RAHASIA: canvas hanya memperlihatkan bentuk, tanpa nilai
+}
+
+/** Struktur pipa untuk entropi `entBits` (128..256). Checksum = ENT/32, kata = (ENT+CS)/11 (BIP39). */
+export function pipeStages(entBits = 128, addressChars = 42): PipeStage[] {
+  if (![128, 160, 192, 224, 256].includes(entBits)) throw new Error("Entropi BIP39 harus 128–256 bit, kelipatan 32.");
+  const cs = entBits / 32;
+  return [
+    { id: "entropi", label: "Entropi", size: entBits, unit: "bit", secret: true },
+    { id: "checksum", label: "Checksum", size: cs, unit: "bit", secret: true },
+    { id: "mnemonic", label: "Mnemonic", size: (entBits + cs) / 11, unit: "kata", secret: true },
+    { id: "seed", label: "Seed", size: 512, unit: "bit", secret: true },
+    { id: "master", label: "Kunci master + chain code", size: 512, unit: "bit", secret: true },
+    { id: "privat", label: "Kunci privat anak", size: 256, unit: "bit", secret: true },
+    { id: "publik", label: "Kunci publik", size: 33, unit: "byte", secret: false },
+    { id: "hash160", label: "hash160", size: 20, unit: "byte", secret: false },
+    { id: "alamat", label: "Alamat tb1…", size: addressChars, unit: "karakter", secret: false },
+  ];
+}
+
+export interface PipeView {
+  kind: "pipe";
+  stages: PipeStage[];
+  current: number; // indeks tahap yang disorot (0..stages.length-1)
+  hasWallet: boolean;
+  /** SHA-256 dari kunci publik (64 hex, PUBLIK) untuk glif di ruang kunci publik; null bila belum ada dompet. */
+  publicGlyphHash: string | null;
+}
+
+/** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
+export function assertPublicView(v: ChainView | PipeView, forbidden: string[]): void {
+  const s = JSON.stringify(v);
+  for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
+}

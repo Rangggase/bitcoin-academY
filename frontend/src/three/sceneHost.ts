@@ -5,6 +5,12 @@ import type { StationData } from "./data/orbit";
 import { type Anchor, Director } from "./engine/director";
 import { type CoreRoom, createCoreRoom } from "./rooms/coreRoom";
 import { type OrbitRoom, createOrbitRoom } from "./rooms/orbitRoom";
+import type { ChainView, PipeView } from "./data/levelViews";
+import { type ChainRoom, createChainRoom } from "./rooms/chainRoom";
+import { type PipeRoom, createPipeRoom } from "./rooms/pipeRoom";
+
+export type LevelView = ChainView | PipeView;
+export const LEVEL_ROOMS = ["lv-m1-pemula", "lv-m2-pemula"] as const;
 
 export interface HostOptions {
   quality: Exclude<QualityLevel, "off">;
@@ -22,7 +28,8 @@ export interface Host {
   director: Director;
   ensureCore(onLoaded: () => void): Promise<CoreRoom>;
   orbit(): OrbitRoom;
-  go(room: "core" | "orbit", instant: boolean): void;
+  go(room: string, instant: boolean): void;
+  levelRoom(id: string): ChainRoom | PipeRoom | null;
   setBlocks(b: ChainBlock[]): void;
   setStations(s: StationData[]): void;
   dispose(): void;
@@ -41,6 +48,13 @@ export function createHost(canvas: HTMLCanvasElement, landUrl: string, o: HostOp
     orbit() {
       if (!orbit) { orbit = createOrbitRoom(director.ctx); director.addRoom(orbit); }
       return orbit;
+    },
+    levelRoom(id) {
+      const existing = director.room<ChainRoom | PipeRoom>(id);
+      if (existing) return existing;
+      const r = id === "lv-m1-pemula" ? createChainRoom(director.ctx) : id === "lv-m2-pemula" ? createPipeRoom(director.ctx) : null;
+      if (r) director.addRoom(r);
+      return r;
     },
     go(room, instant) {
       director.go(room, instant);

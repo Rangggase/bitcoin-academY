@@ -18,7 +18,7 @@ import { SettingsStore, settingsStorage } from "./settings/store";
 import { leavePage } from "./ui/lifecycle";
 import { LEVELS, type LevelId, type ModuleId, ProgressStore, browserStorage } from "./progress/store";
 import { h } from "./ui/dom";
-import { glossaryPage, levelPage, notFound, securityPage } from "./ui/pages";
+import { glossaryPage, levelPage, levelSceneId, notFound, securityPage } from "./ui/pages";
 
 const store = new ProgressStore(browserStorage());
 const settings = new SettingsStore(settingsStorage());
@@ -71,7 +71,13 @@ function route(): HTMLElement {
     const m = parts[1] as ModuleId;
     if (!["m1", "m2", "m3", "m4"].includes(m)) return notFound();
     if (!parts[2]) { nextScene = { room: "orbit", focus: m }; return moduleRoomPage(store, stage, m) ?? notFound(); }
-    if (LEVELS.includes(parts[2] as LevelId)) return levelPage(store, m, parts[2] as LevelId, render);
+    if (LEVELS.includes(parts[2] as LevelId)) {
+      const l = parts[2] as LevelId;
+      const page = levelPage(store, m, l, render, stage);
+      const sid = levelSceneId(m, l);
+      if (sid && page.classList.contains("level-room")) nextScene = { room: "level", id: sid };
+      return page;
+    }
   }
   return notFound();
 }

@@ -11,9 +11,10 @@ import type { ChainBlock } from "./data/blocks";
 import type { StationData } from "./data/orbit";
 import { networkSvg } from "./fallback/networkSvg";
 import { orbitSvg } from "./fallback/orbitSvg";
-import type { Host } from "./sceneHost";
+import type { Host, LevelView } from "./sceneHost";
 
-export type SceneSpec = { room: "core" } | { room: "orbit"; focus: string | null };
+export type SceneSpec = { room: "core" } | { room: "orbit"; focus: string | null } | { room: "level"; id: string };
+const roomId = (s: SceneSpec) => (s.room === "level" ? s.id : s.room);
 export type Anchors = Map<string, { x: number; y: number; visible: boolean }>;
 export interface StageStatus { level: QualityLevel; note: string; fps: string; flying: boolean; room: string | null }
 
@@ -23,6 +24,10 @@ export interface Stage {
   setBlocks(b: ChainBlock[]): void;
   setStations(s: StationData[]): void;
   highlight(id: string | null, level?: number | null): void;
+  /** Kirim data tampilan ke ruang level (hanya struktur/nilai publik, lihat data/levelViews.ts). */
+  levelView(id: string, v: LevelView): void;
+  /** Pusatkan gambar 3D di zona Visual (koordinat layar), atau null untuk tengah layar. */
+  setViewRect(r: { x: number; w: number } | null): void;
   onAnchors(cb: ((a: Anchors) => void) | null): void;
   onPick(cb: ((key: string) => void) | null): void;
   subscribe(cb: (s: StageStatus) => void): () => void;
@@ -61,10 +66,14 @@ export function createStage(settings: SettingsStore): Stage {
   const fpsAcc = { n: 0, since: performance.now() };
 
   const status = (): StageStatus => ({ level, note, fps, flying, room: spec?.room ?? null });
-  const emit = () => { const s = status(); for (const f of subs) f(s); canvas.dataset.room = spec?.room ?? ""; canvas.dataset.flying = String(flying); };
+  const levelViews = new Map<string, LevelView>();
+  let viewRect: { x: number; w: number } | null = null;
+  const emit = () => { const s = status(); for (const f of subs) f(s); canvas.dataset.room = spec ? roomId(spec) : ""; canvas.dataset.flying = String(flying); };
 
   function drawFallback() {
     if (!spec) { fallback.replaceChildren(); return; }
+    // Ruang level menggambar ilustrasi 2D-nya sendiri di zona Visual halaman.
+    if (spec.room === "level") { fallback.replaceChildren(); return; }
     fallback.replaceChildren(spec.room === "core" ? networkSvg(blocks.length || 6) : orbitSvg(stations, spec.focus));
   }
 
@@ -149,26 +158,31 @@ export function createStage(settings: SettingsStore): Stage {
       if (my !== gen || spec !== target) return;
       core.setScroll(scroll);
       if (blocks.length) core.setBlocks(blocks);
-    } else {
+    } else if (target.room === "orbit") {
       const orb = hst.orbit();
       if (stations.length) orb.setStations(stations);
       orb.setFocus(target.focus);
+    } else {
+      const lr = hst.levelRoom(target.id);
+      const v = levelViews.get(target.id);
+      if (lr && v) (lr.apply as (x: LevelView) => void)(v);
     }
+    hst.director.setViewRect(viewRect);
     hst.director.setPaused(false);
     canvas.hidden = false;
     prewarm(hst);
     fallback.replaceChildren();
     const instant = !prev;
-    const same = prev?.room === target.room;
+    const same = !!prev && roomId(prev) === roomId(target);
     if (reduced() && !instant) {
       // Gerakan dikurangi: transisi ruang menjadi fade singkat, kamera melompat tanpa terbang.
       canvas.classList.add("scene-fade");
       await new Promise((r) => setTimeout(r, 180));
       if (my !== gen || spec !== target) return;
-      hst.go(target.room, true);
+      hst.go(roomId(target), true);
       canvas.classList.remove("scene-fade");
     } else if (same) hst.director.retarget();
-    else hst.go(target.room, instant);
+    else hst.go(roomId(target), instant);
     shownSpec = target;
     emit();
   }
@@ -245,6 +259,17 @@ export function createStage(settings: SettingsStore): Stage {
     },
     highlight(id, lvl = null) {
       if (host && spec?.room === "orbit") host.orbit().highlight(id, lvl);
+    },
+    levelView(id, v) {
+      levelViews.set(id, v);
+      if (host && spec?.room === "level" && spec.id === id) {
+        const lr = host.levelRoom(id);
+        if (lr) (lr.apply as (x: LevelView) => void)(v);
+      }
+    },
+    setViewRect(r) {
+      viewRect = r;
+      host?.director.setViewRect(r);
     },
     onAnchors(cb) { anchorsCb = cb; },
     onPick(cb) { pickCb = cb; },

@@ -1,4 +1,8 @@
 import { getLevel, GLOSSARY, MODULES, requirementsOf } from "../content/registry";
+import { levelRoom } from "../modules/level/levelRoom";
+import { m1Visual } from "../modules/level/m1Visual";
+import type { Stage } from "../three/stage";
+import { m2Visual } from "./walletWidgets";
 import { gradeQuiz } from "../content/quiz";
 import type { LevelContent } from "../content/types";
 import { LEVEL_LABEL, LEVELS, PASS_MARK, type LevelId, type ModuleId, type ProgressStore } from "../progress/store";
@@ -79,7 +83,13 @@ export function modulePage(store: ProgressStore, id: ModuleId): HTMLElement {
   );
 }
 
-export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerender: () => void): HTMLElement {
+/** Level yang sudah punya visual 3D sendiri (ruang level tiga zona). Level lain memakai tata letak teks biasa. */
+export function levelSceneId(m: ModuleId, l: LevelId): string | null {
+  const id = `lv-${m}-${l}`;
+  return id === "lv-m1-pemula" || id === "lv-m2-pemula" ? id : null;
+}
+
+export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerender: () => void, stage?: Stage): HTMLElement {
   const c = getLevel(m, l);
   if (!c) return notFound("Level ini belum dibuat.");
   if (!store.isUnlocked(m, l, (x) => requirementsOf(m, x))) {
@@ -88,8 +98,11 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
   const req = requirementsOf(m, l);
   const prog = store.get(m, l);
   const frac = store.fraction(m, l, req);
+  // Visual dibuat lebih dulu: widget Materi (mis. dompet M2) memakai sesi yang sama dengan visual dan zona Data.
+  const sceneId = stage ? levelSceneId(m, l) : null;
+  const visual = !stage || !sceneId ? null : sceneId === "lv-m1-pemula" ? m1Visual(stage) : m2Visual(stage);
 
-  return h(
+  const materi = h(
     "div",
     {},
     h("nav", { "aria-label": "Jejak halaman", class: "crumb" }, h("a", { href: "#/" }, "Beranda"), " / ", h("a", { href: `#/modul/${m}` }, "Modul"), " / ", LEVEL_LABEL[l]),
@@ -103,6 +116,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
     quizEl(store, c),
     h("section", {}, h("h2", {}, "Sumber primer"), h("ul", {}, ...c.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label))))),
   );
+  return stage && visual ? levelRoom(stage, materi, visual) : materi;
 }
 
 function sectionEl(s: LevelContent["sections"][number]): HTMLElement {
