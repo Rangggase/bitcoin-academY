@@ -7,6 +7,9 @@ import "./design/tokens.css";
 import "./styles.css";
 import "./design/base.css";
 import "./design/landing.css";
+import "./design/components.css";
+import { installCommandPalette } from "./components/commandPalette";
+import { icon } from "./components/icon";
 import { applyDocumentSettings, settingsButton } from "./components/settingsDialog";
 import { landingPage } from "./modules/landing/landing";
 import { SettingsStore, settingsStorage } from "./settings/store";
@@ -19,6 +22,7 @@ const store = new ProgressStore(browserStorage());
 const settings = new SettingsStore(settingsStorage());
 applyDocumentSettings(settings.get());
 settings.subscribe(applyDocumentSettings);
+const palette = installCommandPalette(store);
 const root = document.getElementById("app")!;
 
 function layout(content: HTMLElement): HTMLElement {
@@ -31,17 +35,30 @@ function layout(content: HTMLElement): HTMLElement {
       { class: "site-header" },
       h("a", { href: "#/", class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" }, "₿"), " Bitcoin Academy"),
       h("span", { class: "net-badge", role: "status" }, "TESTNET • TANPA UANG SUNGGUHAN"),
-      h("nav", { "aria-label": "Menu utama" }, h("a", { href: "#/" }, "Beranda"), h("a", { href: "#/glosarium" }, "Glosarium"), h("a", { href: "#/keamanan" }, "Keamanan"), settingsButton(settings)),
+      h("nav", { "aria-label": "Menu utama" }, h("a", { href: "#/" }, "Beranda"), h("a", { href: "#/glosarium" }, "Glosarium"), h("a", { href: "#/keamanan" }, "Keamanan"),
+        (() => { const b = h("button", { type: "button", class: "ghost hud-btn", "aria-keyshortcuts": "Control+K" }, icon("search"), h("span", { class: "btn-text" }, " Cari"), h("span", { class: "kbd-hint", "aria-hidden": "true" }, "Ctrl K")); b.addEventListener("click", palette.open); return b; })(),
+        settingsButton(settings)),
     ),
     h("main", { id: "konten", tabindex: "-1" }, content),
-    h("footer", {}, "Bitcoin Academy · proyek belajar · sumber primer: BIP dan dokumentasi Bitcoin Core"),
+    h("footer", {}, "Bitcoin Academy · proyek belajar · sumber primer: BIP dan dokumentasi Bitcoin Core · ", h("a", { href: "#/katalog" }, "Katalog komponen")),
   );
 }
 
 function route(): HTMLElement {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts.length === 0) return landingPage(store, settings);
-  if (parts[0] === "glosarium") return glossaryPage();
+  if (parts[0] === "glosarium") return glossaryPage(parts[1] ? decodeURIComponent(parts[1]) : "");
+  if (parts[0] === "katalog") {
+    // Katalog dimuat malas: tidak masuk bundle awal.
+    const slot = h("div", { "aria-busy": "true" }, h("p", { class: "note" }, "Memuat katalog komponen…"));
+    void import("./modules/catalog/catalog").then(({ catalogPage, wireCatalogToc }) => {
+      const c = catalogPage();
+      wireCatalogToc(c);
+      slot.replaceChildren(c);
+      slot.removeAttribute("aria-busy");
+    });
+    return slot;
+  }
   if (parts[0] === "keamanan") return securityPage(store);
   if (parts[0] === "modul" && parts[1]) {
     const m = parts[1] as ModuleId;

@@ -161,8 +161,8 @@ function quizEl(store: ProgressStore, c: LevelContent): HTMLElement {
   return h("section", { "aria-labelledby": "kuis" }, h("h2", { id: "kuis" }, "Kuis"), h("p", { class: "note" }, `Lulus bila ≥ ${pct(PASS_MARK)}. Skor terbaik Anda: ${pct(best)}.`), form, result);
 }
 
-export function glossaryPage(): HTMLElement {
-  const input = h("input", { type: "search", id: "cari", placeholder: "Cari istilah…", autocomplete: "off" }) as HTMLInputElement;
+export function glossaryPage(prefill = ""): HTMLElement {
+  const input = h("input", { type: "search", id: "cari", placeholder: "Cari istilah…", autocomplete: "off", value: prefill }) as HTMLInputElement;
   const list = h("dl", { class: "gloss" });
   const draw = () => {
     const q = input.value.trim().toLowerCase();
