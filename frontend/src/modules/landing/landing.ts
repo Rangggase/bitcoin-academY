@@ -2,6 +2,7 @@
 // Ciri visual: bidang pindai (B1), callout DOM (B2), rel waktu (B3), glif hash (C1). Semua teks di DOM.
 // three.js dimuat malas; tanpa WebGL atau kualitas "Mati" → ilustrasi 2D, fungsi tetap lengkap.
 import landUrl from "../../three/data/land.bin?url";
+import { miningLoader } from "../../components/feedback";
 import { glyphFromHash } from "../../design/glyph";
 import { ApiError, fetchConfig, fetchRecentBlocks } from "../../net/api";
 import type { ProgressStore } from "../../progress/store";
@@ -218,9 +219,13 @@ export function landingPage(store: ProgressStore, settings: SettingsStore): HTML
     page.classList.toggle("is-2d", level === "off");
     if (level === "off") { fill(fallback, networkSvg(blocks.length || 6)); drawData(); return; }
     fill(fallback, networkSvg(blocks.length || 6)); // tampil sampai scene siap (konten teks tidak menunggu WebGL)
+    const loader = miningLoader({ label: "Menyiapkan scene 3D", steps: ["Memuat modul 3D", "Memuat data peta", "Menyusun scene"] });
+    page.append(loader.el);
+    const doneLoading = () => { loader.stop(); loader.el.remove(); };
     try {
       const { createNetworkCore } = await import("../../three/networkCore");
-      if (id !== building || left) return;
+      loader.step(1);
+      if (id !== building || left) { doneLoading(); return; }
       const handle = await createNetworkCore(canvas, landUrl, {
         quality: level, reduced, bloom: s.bloom, grain: s.grain, parallax: s.parallax,
         onFrame: (dt, now) => {
@@ -240,7 +245,10 @@ export function landingPage(store: ProgressStore, settings: SettingsStore): HTML
           }
         },
         onAnchors: drawCallouts,
+        onProgress: (n) => loader.step(n),
       });
+      loader.step(3);
+      doneLoading();
       if (id !== building || left) { handle.dispose(); return; }
       core = handle;
       fill(fallback);
@@ -248,6 +256,7 @@ export function landingPage(store: ProgressStore, settings: SettingsStore): HTML
       core.setScroll(scroll);
       drawData();
     } catch (e) {
+      doneLoading();
       level = "off";
       autoNote = `scene 3D gagal dimuat (${e instanceof Error ? e.message.slice(0, 120) : "galat"}); mode 2D`;
       page.classList.add("is-2d");
@@ -358,7 +367,9 @@ export function landingPage(store: ProgressStore, settings: SettingsStore): HTML
 
   document.body.classList.add("on-landing");
   drawData();
-  void buildScene();
+  // Scene dibangun saat browser senggang, setelah teks tampil (LCP dan interaksi tidak menunggu WebGL).
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(() => void buildScene(), { timeout: 1200 }); else setTimeout(() => void buildScene(), 200);
   void loadBlocks();
   requestAnimationFrame(onScroll);
   return page;

@@ -6,7 +6,7 @@ import {
   AdditiveBlending, AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DirectionalLight,
   EdgesGeometry, FogExp2, Group, HalfFloatType, InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
   MeshPhysicalMaterial, MeshStandardMaterial, NoToneMapping, Object3D, Plane, PerspectiveCamera, PlaneGeometry, PointLight, Points, QuadraticBezierCurve3,
-  LinearSRGBColorSpace, Scene, ShaderMaterial, SphereGeometry, TorusGeometry, Vector2, Vector3, WebGLRenderer,
+  LinearSRGBColorSpace, Scene, ShaderMaterial, Sphere, SphereGeometry, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { BlendFunction, BloomEffect, ChromaticAberrationEffect, Effect, EffectComposer, EffectPass, NoiseEffect, RenderPass, VignetteEffect, VignetteTechnique } from "postprocessing";
 import { color as C } from "../design/tokens";
@@ -21,6 +21,7 @@ export interface CoreOptions {
   grain: boolean;
   parallax: boolean;
   onFrame?: (dtMs: number, now: number) => void;
+  onProgress?: (stepsDone: number) => void; // langkah pemuatan nyata: 2 = data peta diterima
   onAnchors?: (a: Map<string, { x: number; y: number; visible: boolean }>) => void;
 }
 
@@ -33,6 +34,8 @@ export interface CoreHandle {
 }
 
 const R = 3; // jari-jari bola
+/** Beri kesempatan browser menangani input di antara langkah pembangunan scene (memecah tugas panjang). */
+const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
 const col = (k: keyof typeof C) => new Color(C[k]);
 
 /** Generator bilangan deterministik (mulberry32) untuk tata letak ilustratif: tata letak sama setiap kali dimuat. */
@@ -96,6 +99,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
 
   // ---------- Peta titik daratan ----------
   const raw = new Int16Array(await (await fetch(landUrl)).arrayBuffer());
+  opts.onProgress?.(2);
   const nPts = Math.min(q.mapPoints, raw.length / 2);
   const land: { lat: number; lon: number }[] = [];
   const pos = new Float32Array(nPts * 3);
@@ -120,6 +124,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
     transparent: true, depthWrite: false,
   });
   world.add(new Points(dotGeo, dotMat));
+  await yieldToMain();
   // Bola gelap penutup sisi belakang + tepi atmosfer (fresnel) cyan tipis.
   world.add(new Mesh(new SphereGeometry(R * 0.985, 48, 32), new MeshBasicMaterial({ color: col("bg-void") })));
   const rim = new Mesh(new SphereGeometry(R * 1.06, 48, 32), new ShaderMaterial({
@@ -198,38 +203,41 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   world.add(new LineSegments(arcGeo, arcMat));
 
   // ---------- Paket transaksi (SIMULASI): partikel meluncur di sepanjang busur ----------
+  // Posisi dihitung di VERTEX SHADER dari titik kontrol busur (Bezier kuadrat), bukan di CPU tiap frame.
   const nPk = curves.length ? q.packets : 0;
-  const pkPos = new Float32Array(nPk * 3);
-  const pkSize = new Float32Array(nPk);
-  const pkMeta: { c: number; ph: number; sp: number }[] = [];
+  const pkP0 = new Float32Array(nPk * 3), pkP1 = new Float32Array(nPk * 3), pkP2 = new Float32Array(nPk * 3);
+  const pkSize = new Float32Array(nPk), pkPh = new Float32Array(nPk), pkSp = new Float32Array(nPk);
   const pr = rng(7);
   for (let i = 0; i < nPk; i++) {
     // Nilai simulasi berdistribusi log-normal (banyak kecil, sedikit besar), seperti transaksi pada umumnya.
     const value = Math.exp(9 + 2.2 * Math.sqrt(-2 * Math.log(pr() + 1e-9)) * Math.cos(2 * Math.PI * pr()));
     pkSize[i] = Math.min(4.5, 1.2 + Math.log10(value) * 0.45);
-    pkMeta.push({ c: Math.floor(pr() * curves.length), ph: pr(), sp: 0.05 + pr() * 0.08 });
+    const c = curves[Math.floor(pr() * curves.length)];
+    c.v0.toArray(pkP0, i * 3); c.v1.toArray(pkP1, i * 3); c.v2.toArray(pkP2, i * 3);
+    pkPh[i] = pr();
+    pkSp[i] = 0.05 + pr() * 0.08;
   }
   const pkGeo = new BufferGeometry();
-  pkGeo.setAttribute("position", new BufferAttribute(pkPos, 3));
+  pkGeo.setAttribute("position", new BufferAttribute(pkP0, 3)); // menentukan jumlah titik; posisi sebenarnya di shader
+  pkGeo.setAttribute("aP1", new BufferAttribute(pkP1, 3));
+  pkGeo.setAttribute("aP2", new BufferAttribute(pkP2, 3));
   pkGeo.setAttribute("aSize", new BufferAttribute(pkSize, 1));
+  pkGeo.setAttribute("aPh", new BufferAttribute(pkPh, 1));
+  pkGeo.setAttribute("aSp", new BufferAttribute(pkSp, 1));
+  pkGeo.boundingSphere = new Sphere(new Vector3(), R * 2); // untuk frustum culling
   const pkMat = new ShaderMaterial({
-    uniforms: { uColor: { value: col("cyan-core").multiplyScalar(1.6) }, uPx: { value: renderer.getPixelRatio() } },
-    vertexShader: `attribute float aSize; uniform float uPx; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = aSize * uPx * (9.0 / -mv.z); }`,
+    uniforms: { uColor: { value: col("cyan-core").multiplyScalar(1.6) }, uPx: { value: renderer.getPixelRatio() }, uTime: { value: 0 } },
+    vertexShader: `attribute vec3 aP1; attribute vec3 aP2; attribute float aSize; attribute float aPh; attribute float aSp; uniform float uPx; uniform float uTime;
+      void main(){ float t = fract(aPh + uTime * aSp); float u = 1.0 - t;
+        vec3 p = u*u*position + 2.0*u*t*aP1 + t*t*aP2;
+        vec4 mv = modelViewMatrix*vec4(p,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = aSize * uPx * (9.0 / -mv.z); }`,
     fragmentShader: `uniform vec3 uColor; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c,c); if (d > 0.25) discard; gl_FragColor = vec4(uColor, 1.0 - d * 3.0); }`,
     transparent: true, depthWrite: false, blending: AdditiveBlending,
   });
   const packets = new Points(pkGeo, pkMat);
   packets.visible = !opts.reduced;
   world.add(packets);
-  const tmp = new Vector3();
-  const updatePackets = (t: number) => {
-    for (let i = 0; i < nPk; i++) {
-      const m = pkMeta[i];
-      curves[m.c].getPoint((m.ph + t * m.sp) % 1, tmp);
-      tmp.toArray(pkPos, i * 3);
-    }
-    pkGeo.attributes.position.needsUpdate = true;
-  };
+  await yieldToMain();
 
   // ---------- Lantai grid yang memudar ----------
   const floor = new Mesh(new PlaneGeometry(60, 60), new ShaderMaterial({
@@ -319,7 +327,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
     });
     chain.add(blockMeshes);
     chain.updateMatrixWorld(true);
-    renderer.compile(scene, camera); // kompilasi shader sekarang, bukan saat bagian rantai pertama kali terlihat (cegah patah frame)
+    void renderer.compileAsync(scene, camera).then(invalidate); // kompilasi shader di latar (KHR_parallel_shader_compile bila ada)
     const last = blockMeshes.children.filter((c) => c instanceof Group).at(-1) as Group | undefined;
     if (last) newestCenter = last.getWorldPosition(new Vector3());
     activeLight.position.copy(newestCenter).add(new Vector3(0, 0.9, 0.8));
@@ -462,7 +470,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
       world.rotation.y = t * 0.03;
       dotMat.uniforms.uTime.value = t;
       arcMat.uniforms.uTime.value = t;
-      updatePackets(t);
+      pkMat.uniforms.uTime.value = t;
     }
     placeCamera();
     renderer.info.reset(); // hitung draw call semua pass dalam satu frame (autoReset dimatikan)
@@ -481,7 +489,8 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   document.addEventListener("visibilitychange", onVis);
 
   resize();
-  invalidate();
+  await renderer.compileAsync(scene, camera); // shader dikompilasi tanpa memblokir thread utama bila didukung
+  if (!disposed) invalidate();
 
   return {
     setScroll(p) {
