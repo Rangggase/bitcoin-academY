@@ -296,7 +296,9 @@ export class Director {
       }));
     }
     this.opts.onFrame?.(dt, now);
-    if (!this.opts.reduced || this.flight) this.raf = requestAnimationFrame((x) => this.frame(x));
+    // Jangan menjadwalkan frame kedua bila invalidate() sudah dipanggil selama frame ini (mis. animasi ruang):
+    // tanpa pemeriksaan ini loop render berlipat ganda tiap frame (terukur 288 callback/2 s, FPS turun ke ±4).
+    if (!this.raf && (!this.opts.reduced || this.flight)) this.raf = requestAnimationFrame((x) => this.frame(x));
   }
 
   dispose(): void {
