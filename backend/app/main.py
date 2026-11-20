@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from .addrcheck import AddressError, validate_address
 from .config import NetworkNotAllowed, load_config, resolve_network
-from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, tx_status
+from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, recent_blocks, tx_status
 from .noderoutes import router as node_router
 from .txcheck import TxError, explain_reject, parse_hex
 
@@ -123,6 +123,18 @@ async def fees(request: Request, network: str | None = None) -> dict:
     try:
         async with _http_client(request) as http:
             data = await fees_summary(EsploraClient(net.explorer_api, http, _cache(request)))
+    except ExplorerError as e:
+        raise _map_explorer_error(e) from e
+    return {"network": net_id, "network_label": net.label, **data}
+
+
+@app.get("/api/blocks/recent")
+async def blocks_recent(request: Request, network: str | None = None) -> dict:
+    """Blok terbaru jaringan uji (baca-saja), untuk visual rantai blok."""
+    net_id, net = _network_with_explorer(network)
+    try:
+        async with _http_client(request) as http:
+            data = await recent_blocks(EsploraClient(net.explorer_api, http, _cache(request)))
     except ExplorerError as e:
         raise _map_explorer_error(e) from e
     return {"network": net_id, "network_label": net.label, **data}

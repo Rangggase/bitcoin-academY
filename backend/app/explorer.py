@@ -4,6 +4,7 @@ Backend hanya MEMBACA data publik. Tidak ada kunci, tidak ada penyiaran di modul
 Catatan privasi: explorer pihak ketiga melihat alamat yang Anda periksa dan alamat IP server ini.
 """
 import asyncio
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
@@ -216,3 +217,37 @@ async def tx_status(client: EsploraClient, txid: str) -> dict:
     except ExplorerError:
         pass
     return out
+
+
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _block(b: dict) -> dict:
+    """Ambil field header dan statistik blok dari Esplora /blocks; validasi tipe agar data aneh tidak lolos ke browser."""
+    def i(k: str) -> int:
+        v = b.get(k)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            raise ExplorerError(502, f"Field blok '{k}' dari explorer tidak valid.")
+        return v
+
+    def h(k: str) -> str:
+        v = str(b.get(k, "")).lower()
+        if not _HEX64.match(v):
+            raise ExplorerError(502, f"Field blok '{k}' dari explorer tidak valid.")
+        return v
+
+    return {
+        "hash": h("id"), "height": i("height"), "version": i("version"), "prev_hash": h("previousblockhash") if b.get("previousblockhash") else "0" * 64,
+        "merkle_root": h("merkle_root"), "time": i("timestamp"), "bits": i("bits"), "nonce": i("nonce"),
+        "tx_count": i("tx_count"), "size": i("size"), "weight": i("weight"),
+    }
+
+
+async def recent_blocks(client: EsploraClient, limit: int = 10) -> dict:
+    """Blok terbaru (baca-saja). Header lengkap dikirim agar browser dapat menghitung ulang hash blok sendiri."""
+    data = await client._get("/blocks", ttl=30.0)
+    if not isinstance(data, list):
+        raise ExplorerError(502, "Daftar blok dari explorer tidak valid.")
+    blocks = [_block(b) for b in data[:limit] if isinstance(b, dict)]
+    blocks.sort(key=lambda b: b["height"])
+    return {"blocks": blocks, "tip_height": blocks[-1]["height"] if blocks else None}
