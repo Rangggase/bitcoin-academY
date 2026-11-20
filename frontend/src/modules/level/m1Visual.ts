@@ -7,12 +7,13 @@ import { statusBadge } from "../../components/ui";
 import { BLOCK_FIELDS, type BlockState, type ChainBlockView, type ChainView, chainStates } from "../../three/data/levelViews";
 import type { Stage } from "../../three/stage";
 import { fill, h } from "../../ui/dom";
-import { type LevelVisual, placeInVisual } from "./levelRoom";
+import { type LevelVisual, placeLabels } from "./levelRoom";
 
 const DATAS = ["Genesis: Satoshi memulai", "Alice kirim 1 ke Bob", "Bob kirim 0,5 ke Carol", "Carol kirim 0,2 ke Dave"];
 const NS = "http://www.w3.org/2000/svg";
 const short = (s: string) => `${s.slice(0, 8)}…${s.slice(-6)}`;
 const iso = (t: number) => new Date(t * 1000).toISOString().replace(".000Z", " UTC").replace("T", " ");
+const STATE_SHORT: Record<BlockState, string> = { valid: "valid", "rusak-data": "PoW", "rusak-sambungan": "putus", "rusak-leluhur": "leluhur" };
 const STATE_TEXT: Record<BlockState, string> = { valid: "Valid", "rusak-data": "Rusak: PoW", "rusak-sambungan": "Rusak: sambungan", "rusak-leluhur": "Tidak sah: leluhur rusak" };
 
 export function m1Visual(stage: Stage): LevelVisual {
@@ -125,21 +126,23 @@ export function m1Visual(stage: Stage): LevelVisual {
     next += states.join(",");
     if (next === sig) return;
     sig = next;
+    const items: { el: HTMLElement; x: number; y: number; visible: boolean }[] = [];
     v.blocks.forEach((_, i) => {
       const s = states[i];
-      blockLabels[i].textContent = `#${i} ${s === "valid" ? "✔" : "✘"} ${STATE_TEXT[s]}`;
+      // Label pendek (kolom Visual sempit); keterangan lengkap ada di zona Data.
+      blockLabels[i].textContent = `#${i} ${s === "valid" ? "✔ valid" : `✘ ${STATE_SHORT[s]}`}`;
       blockLabels[i].classList.toggle("bad", s !== "valid");
       const p = a.get(`block:${i}`);
-      placeInVisual(blockLabels[i], p?.x ?? 0, p?.y ?? 0, !!p?.visible && open !== i);
+      items.push({ el: blockLabels[i], x: p?.x ?? 0, y: (p?.y ?? 0) - (i % 2) * 26, visible: !!p?.visible && open !== i }); // bertingkat agar tidak bertumpuk
     });
     BLOCK_FIELDS.forEach((f, k) => {
       const p = a.get(`field:${f.key}`);
       const b = open !== null ? v.blocks[open] : null;
       const val = !b ? "" : f.key === "index" ? String(b.index) : f.key === "time" ? iso(b.time) : f.key === "data" ? b.data : f.key === "prev" ? short(b.prevHash) : f.key === "nonce" ? String(b.nonce) : short(b.hash);
       fieldLabels[k].textContent = `${f.label}: ${val}`;
-      if (p) { fieldLabels[k].style.left = "0"; }
-      placeInVisual(fieldLabels[k], (p?.x ?? 0) + 90, (p?.y ?? 0) + 10, !!p?.visible);
+      items.push({ el: fieldLabels[k], x: (p?.x ?? 0) + 90, y: (p?.y ?? 0) + 10, visible: !!p?.visible });
     });
+    placeLabels(items);
   });
   stage.onPick((key) => {
     if (!key.startsWith("block:")) return;

@@ -22,7 +22,14 @@ export interface LevelVisual {
 
 const TABS = [["materi", "Materi"], ["visual", "Visual"], ["data", "Data"]] as const;
 
-export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual): HTMLElement {
+/** Keadaan tata letak yang bertahan saat halaman level yang sama digambar ulang (mis. setelah mencentang latihan). */
+export interface LevelRoomMemory { tab: number | null; collapsed: boolean }
+
+/**
+ * `sameLevel()` dipanggil saat meninggalkan halaman: true = halaman level yang sama akan digambar ulang, jadi visual
+ * (rantai, dompet) dan kait stage dipertahankan; false = pindah halaman, semuanya dibersihkan.
+ */
+export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual, mem: LevelRoomMemory = { tab: null, collapsed: false }, sameLevel: () => boolean = () => false): HTMLElement {
   const zones: Record<string, HTMLElement> = {};
   const collapse = h("button", { type: "button", class: "ghost hud-btn lr-collapse", "aria-expanded": "true", "aria-controls": "lr-materi" }, "Lipat materi");
   zones.materi = h("section", { id: "lr-materi", class: "lr-zone lr-materi", "aria-label": "Materi" }, collapse, materi);
@@ -57,6 +64,7 @@ export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual): HT
   }
   function select(i: number, focus: boolean) {
     current = i;
+    mem.tab = i;
     btns.forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); b.tabIndex = j === i ? 0 : -1; });
     TABS.forEach(([id], j) => {
       zones[id].classList.toggle("lr-hidden", j !== i);
@@ -66,17 +74,25 @@ export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual): HT
     if (focus) btns[i].focus();
     syncRect();
   }
+  const applyCollapse = (c: boolean) => {
+    root.classList.toggle("lr-collapsed", c);
+    collapse.setAttribute("aria-expanded", String(!c));
+    collapse.textContent = c ? "Buka materi" : "Lipat materi";
+  };
+  applyCollapse(mem.collapsed);
   collapse.addEventListener("click", () => {
     const c = root.classList.toggle("lr-collapsed");
+    mem.collapsed = c;
     collapse.setAttribute("aria-expanded", String(!c));
     collapse.textContent = c ? "Buka materi" : "Lipat materi";
     requestAnimationFrame(syncRect);
   });
   const ro = new ResizeObserver(() => syncRect());
-  requestAnimationFrame(() => { ro.observe(zones.visual); select(tabsMode() ? 1 : 0, false); });
+  requestAnimationFrame(() => { ro.observe(zones.visual); select(mem.tab ?? (tabsMode() ? 1 : 0), false); });
   document.body.classList.add("on-level");
   onLeave(() => {
     ro.disconnect();
+    if (sameLevel()) return; // gambar ulang halaman yang sama: visual dan kait stage tetap hidup
     stage.setViewRect(null);
     stage.dim(false);
     stage.onAnchors(null);
@@ -87,13 +103,20 @@ export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual): HT
   return root;
 }
 
-/** Tempatkan label di dalam zona Visual (tidak menutupi Materi/Data); sembunyikan bila di luar. */
-export function placeInVisual(el: HTMLElement, x: number, y: number, visible: boolean): void {
+/**
+ * Tempatkan banyak label sekaligus di dalam zona Visual. Urutan baca-lalu-tulis: posisi zona dan lebar label dibaca
+ * SEKALI (satu layout), baru transform ditulis. Membaca layout di sela penulisan memicu layout berulang tiap label
+ * (terukur ±300 ms per frame di halaman level yang panjang).
+ */
+export function placeLabels(items: { el: HTMLElement; x: number; y: number; visible: boolean }[]): void {
   const zone = document.getElementById("lr-visual")?.getBoundingClientRect();
-  const w = el.offsetWidth || 140;
-  const inside = !!zone && visible && x > zone.left - 4 && x < zone.right + 4;
-  el.hidden = !inside;
-  if (!inside || !zone) return;
-  const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, x));
-  el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+  const widths = items.map((it) => it.el.offsetWidth || 140);
+  items.forEach((it, i) => {
+    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4;
+    if (it.el.hidden !== !inside) it.el.hidden = !inside;
+    if (!inside || !zone) return;
+    const w = widths[i];
+    const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, it.x));
+    it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(it.y)}px) translate(-50%, -100%)`;
+  });
 }

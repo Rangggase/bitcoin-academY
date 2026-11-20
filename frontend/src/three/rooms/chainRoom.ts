@@ -108,9 +108,9 @@ export function createChainRoom(ctx: RoomContext): ChainRoom {
     const n = view?.blocks.length ?? 4;
     if (view?.open != null) {
       const x = x0(n) + view.open * STEP;
-      return { pos: CHAIN_ORIGIN.clone().add(new Vector3(x + 1.2, 1.2, portrait ? 7.5 : 5.2)), target: CHAIN_ORIGIN.clone().add(new Vector3(x + 0.4, 0.2, 0)) };
+      return { pos: CHAIN_ORIGIN.clone().add(new Vector3(x + 1.0, 0.6, portrait ? 12.5 : 11.5)), target: CHAIN_ORIGIN.clone().add(new Vector3(x + 0.3, -1.6, 0)) };
     }
-    return { pos: CHAIN_ORIGIN.clone().add(new Vector3(0.6, 2.2, portrait ? 14 : 9)), target: CHAIN_ORIGIN.clone().add(new Vector3(0, -0.2, 0)) };
+    return { pos: CHAIN_ORIGIN.clone().add(new Vector3(0.6, 3.2, portrait ? 26 : 23)), target: CHAIN_ORIGIN.clone().add(new Vector3(0, -2.4, 0)) };
   }
 
   return {

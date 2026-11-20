@@ -29,7 +29,7 @@ h2 { font-weight: 600; }
 }
 
 /* Header + badge jaringan uji (selalu terlihat, tidak bisa disembunyikan) */
-.site-header { position: sticky; top: 0; z-index: 20; max-width: none; padding: .6rem 1rem; background: rgba(7, 6, 11, 0.78); border-bottom: 1px solid var(--line-panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.site-header { position: sticky; top: 0; z-index: 20; max-width: none; padding: .6rem 1rem; background: rgba(7, 6, 11, 0.94); border-bottom: 1px solid var(--line-panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .brand { font: 700 var(--fs-20)/1 var(--font-display); color: var(--text-high); }
 .brand-mark { color: var(--btc-orange); }
 .net-badge { font: 600 var(--fs-12)/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-accent); background: var(--warning); padding: .45rem .6rem; clip-path: polygon(0 0, calc(100% - var(--chamfer-chip)) 0, 100% var(--chamfer-chip), 100% 100%, var(--chamfer-chip) 100%, 0 calc(100% - var(--chamfer-chip))); white-space: nowrap; }

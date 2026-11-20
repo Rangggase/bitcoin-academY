@@ -119,7 +119,7 @@ export function createPipeRoom(ctx: RoomContext): PipeRoom {
     const portrait = ctx.portrait();
     const n = view?.stages.length ?? 9;
     const x = xOf(view ? view.current : 0, n);
-    return { pos: PIPE_ORIGIN.clone().add(new Vector3(x + 1.4, 1.6, portrait ? 9 : 6.4)), target: PIPE_ORIGIN.clone().add(new Vector3(x + 0.6, -0.1, 0)) };
+    return { pos: PIPE_ORIGIN.clone().add(new Vector3(x + 1.2, 1.8, portrait ? 13 : 11)), target: PIPE_ORIGIN.clone().add(new Vector3(x + 0.5, -1.4, 0)) };
   }
 
   return {
