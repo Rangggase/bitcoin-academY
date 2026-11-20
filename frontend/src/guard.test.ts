@@ -15,7 +15,7 @@ const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.
 
 describe("penjaga keamanan kunci", () => {
   it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
-    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets/.test(f));
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets|components[\\/](secretField|modal)\.ts/.test(f));
     expect(guarded.length).toBeGreaterThan(3);
     const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
     for (const f of guarded) {
@@ -89,10 +89,26 @@ describe("penjaga keamanan kunci", () => {
   });
 
   it("kode kunci tidak mengimpor modul jaringan", () => {
-    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets/.test(f));
+    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets|components[\\/](secretField|modal)\.ts/.test(f));
     for (const f of keyFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
       expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets") || i.includes("feeWidgets")), `${f} mengimpor modul jaringan`).toBe(false);
     }
+  });
+
+  it("katalog dan komponen tidak memanggil jaringan; modal siaran hanya memanggil onConfirm milik pemanggil", () => {
+    for (const f of ["src/modules/catalog/catalog.ts", "src/components/modal.ts", "src/components/ui.ts", "src/components/secretField.ts"]) {
+      const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      expect(imports.some((i) => i.includes("net/")), `${f} mengimpor net/`).toBe(false);
+      expect(src(f).includes("fetch("), `${f} memakai fetch`).toBe(false);
+    }
+    const m = src("src/components/modal.ts");
+    expect(m.indexOf("if (!ready()) return;")).toBeLessThan(m.indexOf("await onConfirm()"));
+  });
+
+  it("kolom rahasia tidak punya tombol salin dan tidak menulis rahasia ke atribut", () => {
+    const s = src("src/components/secretField.ts");
+    expect(s.includes("clipboard")).toBe(false);
+    expect(/setAttribute\([^)]*getSecret/.test(s)).toBe(false);
   });
 });

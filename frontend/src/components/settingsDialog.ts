@@ -1,5 +1,6 @@
 // Dialog pengaturan visual (elemen <dialog> bawaan: modal, fokus terkunci, Esc menutup).
 import { h } from "../ui/dom";
+import { icon } from "./icon";
 import type { SettingsStore, VisualSettings } from "../settings/store";
 
 export function settingsButton(store: SettingsStore): HTMLElement {
@@ -33,7 +34,7 @@ export function settingsButton(store: SettingsStore): HTMLElement {
       close,
     );
   };
-  const btn = h("button", { type: "button", class: "ghost hud-btn", "aria-haspopup": "dialog" }, "⚙ Pengaturan");
+  const btn = h("button", { type: "button", class: "ghost hud-btn", "aria-haspopup": "dialog" }, icon("settings"), h("span", { class: "btn-text" }, " Pengaturan"));
   btn.addEventListener("click", () => { draw(); dlg.showModal(); });
   return h("span", {}, btn, dlg);
 }
