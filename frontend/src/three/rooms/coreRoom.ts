@@ -1,42 +1,18 @@
-// Scene "Network Core" untuk landing. Dimuat malas (dynamic import) agar three.js tidak masuk bundle awal.
-// Setiap elemen membawa makna: titik = daratan (Natural Earth), kubus kecil = node (POSISI ILUSTRATIF),
-// busur = koneksi antar node, partikel = paket transaksi (SIMULASI), rantai kubus = blok (data nyata bila tersedia).
-// Teks TIDAK pernah dirender ke canvas: label adalah DOM (lihat onAnchors). Modul ini tidak menyentuh kunci/seed.
+// Ruang "Network Core" (landing): bola daratan Natural Earth, node (POSISI ILUSTRATIF), busur, paket transaksi (SIMULASI),
+// dan rantai blok (data nyata bila tersedia) dengan bidang pindai. Teks tidak pernah dirender ke canvas: label adalah DOM.
 import {
-  AdditiveBlending, AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DirectionalLight,
-  EdgesGeometry, FogExp2, Group, HalfFloatType, InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
-  MeshPhysicalMaterial, MeshStandardMaterial, NoToneMapping, Object3D, Plane, PerspectiveCamera, PlaneGeometry, PointLight, Points, QuadraticBezierCurve3,
-  LinearSRGBColorSpace, Scene, ShaderMaterial, Sphere, SphereGeometry, TorusGeometry, Vector2, Vector3, WebGLRenderer,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, EdgesGeometry, Group, InstancedMesh, LineBasicMaterial,
+  LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Plane, PlaneGeometry, PointLight, Points,
+  QuadraticBezierCurve3, ShaderMaterial, Sphere, SphereGeometry, TorusGeometry, Vector3,
 } from "three";
-import { BlendFunction, BloomEffect, ChromaticAberrationEffect, Effect, EffectComposer, EffectPass, NoiseEffect, RenderPass, VignetteEffect, VignetteTechnique } from "postprocessing";
-import { color as C } from "../design/tokens";
-import { QUALITY, type QualityLevel } from "../settings/quality";
-import { type ChainBlock, blockVisuals, headerLayers } from "./data/blocks";
-import { disposeTree } from "./engine/dispose";
-
-export interface CoreOptions {
-  quality: Exclude<QualityLevel, "off">;
-  reduced: boolean; // gerakan dikurangi: tanpa animasi berkelanjutan, kamera melompat per bagian
-  bloom: boolean;
-  grain: boolean;
-  parallax: boolean;
-  onFrame?: (dtMs: number, now: number) => void;
-  onProgress?: (stepsDone: number) => void; // langkah pemuatan nyata: 2 = data peta diterima
-  onAnchors?: (a: Map<string, { x: number; y: number; visible: boolean }>) => void;
-}
-
-export interface CoreHandle {
-  setScroll(p: number): void; // 0..1 sepanjang cerita landing
-  setBlocks(blocks: ChainBlock[]): void;
-  resetView(): void;
-  info(): { calls: number; triangles: number; geometries: number; textures: number };
-  dispose(): void;
-}
+import { type ChainBlock, blockVisuals, headerLayers } from "../data/blocks";
+import { scanFromScroll } from "../data/story";
+import { disposeTree } from "../engine/dispose";
+import { type Anchor, type Room, type RoomContext, type RoomPose, col } from "../engine/director";
 
 const R = 3; // jari-jari bola
-/** Beri kesempatan browser menangani input di antara langkah pembangunan scene (memecah tugas panjang). */
+/** Beri kesempatan browser menangani input di antara langkah pembangunan (memecah tugas panjang). */
 const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
-const col = (k: keyof typeof C) => new Color(C[k]);
 
 /** Generator bilangan deterministik (mulberry32) untuk tata letak ilustratif: tata letak sama setiap kali dimuat. */
 function rng(seed: number) {
@@ -49,57 +25,28 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
 const latLon = (lat: number, lon: number, r: number) => {
   const la = (lat * Math.PI) / 180, lo = (lon * Math.PI) / 180;
   return new Vector3(r * Math.cos(la) * Math.sin(lo), r * Math.sin(la), r * Math.cos(la) * Math.cos(lo));
 };
 
-// Keyframe kamera per bagian cerita: angkasa → jaringan → rantai blok (bidang pindai).
-// Layar lebar: bola di kanan (teks di kiri). Layar tegak: bola di bawah (teks di atas). Diatur ulang saat resize.
-const CAM_POS = [new Vector3(-2.2, 0.9, 11.5), new Vector3(1.4, 1.5, 7.2), new Vector3(7.2, 1.0, 6.4), new Vector3(8.6, 0.2, 4.6)];
-const CAM_TGT = [new Vector3(-3.4, 0.2, 0), new Vector3(-1.6, 0.3, 0), new Vector3(6.4, -0.9, -1.5), new Vector3(8.2, -0.9, -1.2)];
-function frameForAspect(portrait: boolean) {
-  if (portrait) {
-    CAM_POS[0].set(0, 1.0, 17); CAM_TGT[0].set(0, -3.2, 0);
-    CAM_POS[1].set(1.2, 1.4, 11); CAM_TGT[1].set(0, -2.4, 0);
-  } else {
-    CAM_POS[0].set(-1.6, 1.0, 14.5); CAM_TGT[0].set(-2.7, 0.2, 0);
-    CAM_POS[1].set(1.4, 1.5, 7.2); CAM_TGT[1].set(-1.6, 0.3, 0);
-  }
+export interface CoreRoom extends Room {
+  setScroll(p: number): void; // 0..1 sepanjang cerita landing
+  setBlocks(blocks: ChainBlock[]): void;
 }
 
-export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: string, opts: CoreOptions): Promise<CoreHandle> {
-  const q = QUALITY[opts.quality];
-  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dprMax));
-  // Dengan three r187 + postprocessing 6.39, outputColorSpace=SRGB membuat konversi sRGB terjadi DUA kali (latar #07060B
-  // terukur tampil ±#2E2A3A). Maka keluaran renderer dibiarkan linear dan konversi sRGB dilakukan TEPAT SEKALI oleh
-  // efek terakhir (srgbEncode). Diverifikasi dengan sampel piksel screenshot (lihat docs/tahap2-prototipe-hero.md).
-  renderer.outputColorSpace = LinearSRGBColorSpace;
-  renderer.toneMapping = NoToneMapping;
-  renderer.localClippingEnabled = true;
-  renderer.info.autoReset = false;
-  renderer.setClearColor(col("bg-deep")); // latar utama bernuansa marun
-
-  const scene = new Scene();
-  scene.fog = new FogExp2(col("bg-deep"), 0.035);
-  const camera = new PerspectiveCamera(42, 1, 0.1, 80);
-
-  // ---------- Cahaya: ambien lemah, arah dingin, titik cyan di blok aktif ----------
-  scene.add(new AmbientLight(0x6f5a70, 0.35));
-  const sun = new DirectionalLight(0xbfe9ff, 1.1);
-  sun.position.set(-4, 6, 5);
-  scene.add(sun);
+export async function createCoreRoom(ctx: RoomContext, landUrl: string, onLoaded?: () => void): Promise<CoreRoom> {
+  const q = ctx.q;
+  const group = new Group();
   const activeLight = new PointLight(col("cyan-core"), 6, 6, 1.6);
-  scene.add(activeLight);
+  group.add(activeLight);
 
   const world = new Group(); // bola + node + busur + paket berputar bersama
-  scene.add(world);
+  group.add(world);
 
   // ---------- Peta titik daratan ----------
   const raw = new Int16Array(await (await fetch(landUrl)).arrayBuffer());
-  opts.onProgress?.(2);
+  onLoaded?.();
   const nPts = Math.min(q.mapPoints, raw.length / 2);
   const land: { lat: number; lon: number }[] = [];
   const pos = new Float32Array(nPts * 3);
@@ -114,7 +61,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   dotGeo.setAttribute("position", new BufferAttribute(pos, 3));
   dotGeo.setAttribute("aSeed", new BufferAttribute(seed, 1));
   const dotMat = new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uColor: { value: col("teal-dim") }, uSize: { value: 2.2 * renderer.getPixelRatio() }, uTwinkle: { value: opts.reduced ? 0 : 1 } },
+    uniforms: { uTime: { value: 0 }, uColor: { value: col("teal-dim") }, uSize: { value: 2.2 * ctx.pixelRatio }, uTwinkle: { value: ctx.reduced ? 0 : 1 } },
     vertexShader: `attribute float aSeed; uniform float uTime; uniform float uSize; uniform float uTwinkle; varying float vA;
       void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
         gl_PointSize = uSize * (7.0 / -mv.z);
@@ -193,7 +140,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   arcGeo.setAttribute("aT", new BufferAttribute(arcT, 1));
   arcGeo.setAttribute("aOff", new BufferAttribute(arcOff, 1));
   const arcMat = new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uColor: { value: col("cyan-mid") }, uPulse: { value: opts.reduced ? 0 : 1 } },
+    uniforms: { uTime: { value: 0 }, uColor: { value: col("cyan-mid") }, uPulse: { value: ctx.reduced ? 0 : 1 } },
     vertexShader: `attribute float aT; attribute float aOff; varying float vT; varying float vO; void main(){ vT = aT; vO = aOff; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uPulse; varying float vT; varying float vO;
       void main(){ float head = fract(uTime * 0.22 + vO); float d = vT - head; float p = exp(-d*d*180.0) * uPulse;
@@ -226,7 +173,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   pkGeo.setAttribute("aSp", new BufferAttribute(pkSp, 1));
   pkGeo.boundingSphere = new Sphere(new Vector3(), R * 2); // untuk frustum culling
   const pkMat = new ShaderMaterial({
-    uniforms: { uColor: { value: col("cyan-core").multiplyScalar(1.6) }, uPx: { value: renderer.getPixelRatio() }, uTime: { value: 0 } },
+    uniforms: { uColor: { value: col("cyan-core").multiplyScalar(1.6) }, uPx: { value: ctx.pixelRatio }, uTime: { value: 0 } },
     vertexShader: `attribute vec3 aP1; attribute vec3 aP2; attribute float aSize; attribute float aPh; attribute float aSp; uniform float uPx; uniform float uTime;
       void main(){ float t = fract(aPh + uTime * aSp); float u = 1.0 - t;
         vec3 p = u*u*position + 2.0*u*t*aP1 + t*t*aP2;
@@ -235,7 +182,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
     transparent: true, depthWrite: false, blending: AdditiveBlending,
   });
   const packets = new Points(pkGeo, pkMat);
-  packets.visible = !opts.reduced;
+  packets.visible = !ctx.reduced;
   world.add(packets);
   await yieldToMain();
 
@@ -250,7 +197,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -3.4;
-  scene.add(floor);
+  group.add(floor);
 
   // ---------- Debu halus ----------
   const dr = rng(99);
@@ -263,12 +210,12 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
     fragmentShader: `uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 0.18); }`,
     transparent: true, depthWrite: false,
   });
-  scene.add(new Points(dustGeo, dustMat));
+  group.add(new Points(dustGeo, dustMat));
 
   // ---------- Rantai blok + bidang pindai ----------
   const chain = new Group();
   chain.position.set(4.2, -0.9, -1.5);
-  scene.add(chain);
+  group.add(chain);
   // three.js menyimpan sisi bidang dengan jarak ≥ 0. Bidang menyapu dari atas ke bawah: bagian yang SUDAH disapu (di atas
   // bidang) memperlihatkan lapisan header; bagian yang belum (di bawah) masih kaca utuh.
   const scanY = new Plane(new Vector3(0, -1, 0), 0); // kaca: simpan y ≤ bidang
@@ -279,7 +226,7 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
   let scanProgress = 0;
   const scanLine = new LineSegments(new EdgesGeometry(new PlaneGeometry(1, 1)), new LineBasicMaterial({ color: col("cyan-core").multiplyScalar(2), toneMapped: false, transparent: true }));
   scanLine.rotation.x = -Math.PI / 2;
-  scene.add(scanLine);
+  group.add(scanLine);
 
   function buildChain(blocks: ChainBlock[]) {
     if (blockMeshes) { chain.remove(blockMeshes); disposeTree(blockMeshes); }
@@ -327,24 +274,12 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
     });
     chain.add(blockMeshes);
     chain.updateMatrixWorld(true);
-    void renderer.compileAsync(scene, camera).then(invalidate); // kompilasi shader di latar (KHR_parallel_shader_compile bila ada)
+    ctx.compile(); // kompilasi shader di latar (KHR_parallel_shader_compile bila ada)
     const last = blockMeshes.children.filter((c) => c instanceof Group).at(-1) as Group | undefined;
     if (last) newestCenter = last.getWorldPosition(new Vector3());
     activeLight.position.copy(newestCenter).add(new Vector3(0, 0.9, 0.8));
-    frameChain();
-    posCurve = new CatmullRomCurve3(CAM_POS);
-    tgtCurve = new CatmullRomCurve3(CAM_TGT);
     applyScan();
-  }
-
-  function frameChain() {
-    // Keyframe kamera bagian rantai mengikuti posisi blok terbaru.
-    CAM_TGT[2].copy(newestCenter).add(new Vector3(-1.6, 0, 0));
-    CAM_POS[2].copy(newestCenter).add(new Vector3(-0.4, 1.6, 6.4));
-    // Bagian akhir: kubus terbaru di kanan panel teks (layar lebar) atau di separuh atas (layar tegak).
-    const portrait = (canvas.clientWidth || window.innerWidth) < (canvas.clientHeight || window.innerHeight);
-    CAM_TGT[3].copy(newestCenter).add(portrait ? new Vector3(0, -1.0, 0) : new Vector3(-1.3, -0.1, 0));
-    CAM_POS[3].copy(newestCenter).add(portrait ? new Vector3(0.6, 0.6, 7.0) : new Vector3(0.4, 0.9, 6.0));
+    ctx.invalidate();
   }
 
   function applyScan() {
@@ -358,170 +293,63 @@ export async function createNetworkCore(canvas: HTMLCanvasElement, landUrl: stri
     scanLine.visible = scanProgress > 0.001 && scanProgress < 0.999;
   }
 
-  // ---------- Pasca-proses ----------
-  const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType });
-  composer.addPass(new RenderPass(scene, camera));
-  const effects = [];
-  if (q.bloom && opts.bloom) effects.push(new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.1, intensity: 1.1, mipmapBlur: true, radius: 0.7 }));
-  if (q.chromatic) effects.push(new ChromaticAberrationEffect({ offset: new Vector2(0.0006, 0.0004), radialModulation: true, modulationOffset: 0.4 }));
-  if (q.vignette) effects.push(new VignetteEffect({ technique: VignetteTechnique.DEFAULT, darkness: 0.6, offset: 0.35 }));
-  if (q.grain && opts.grain) {
-    const n = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-    n.blendMode.opacity.value = 0.06;
-    effects.push(n);
-  }
-  // Konversi linear → sRGB satu kali, selalu efek terakhir.
-  effects.push(new Effect("SrgbEncode", `
-    vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-    void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { outputColor = vec4(toSrgb(max(inputColor.rgb, 0.0)), inputColor.a); }`,
-    { blendFunction: BlendFunction.SET }));
-  composer.addPass(new EffectPass(camera, ...effects));
 
-  // ---------- Kamera: scroll, parallax, drag terbatas ----------
-  let posCurve = new CatmullRomCurve3(CAM_POS);
-  let tgtCurve = new CatmullRomCurve3(CAM_TGT);
+  // ---------- Pose kamera dari scroll (keyframe: angkasa → jaringan → rantai → pindai) ----------
   let scroll = 0;
-  const pointer = new Vector2();
-  let yaw = 0, pitch = 0;
-  const LIM = (25 * Math.PI) / 180;
-  const PAR = (2 * Math.PI) / 180;
-  let dragging = false;
-  let last = new Vector2();
-  const onMove = (e: PointerEvent) => {
-    pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
-    if (dragging) {
-      yaw = Math.max(-LIM, Math.min(LIM, yaw - (e.clientX - last.x) * 0.004));
-      pitch = Math.max(-LIM, Math.min(LIM, pitch - (e.clientY - last.y) * 0.004));
-      last.set(e.clientX, e.clientY);
-    }
-    invalidate();
+  const posC = () => {
+    const portrait = ctx.portrait();
+    const P = portrait
+      ? [new Vector3(0, 1.0, 17), new Vector3(1.2, 1.4, 11)]
+      : [new Vector3(-1.6, 1.0, 14.5), new Vector3(1.4, 1.5, 7.2)];
+    const T = portrait ? [new Vector3(0, -3.2, 0), new Vector3(0, -2.4, 0)] : [new Vector3(-2.7, 0.2, 0), new Vector3(-1.6, 0.3, 0)];
+    P.push(newestCenter.clone().add(new Vector3(-0.4, 1.6, 6.4)), newestCenter.clone().add(portrait ? new Vector3(0.6, 0.6, 7.0) : new Vector3(0.4, 0.9, 6.0)));
+    T.push(newestCenter.clone().add(new Vector3(-1.6, 0, 0)), newestCenter.clone().add(portrait ? new Vector3(0, -1.0, 0) : new Vector3(-1.3, -0.1, 0)));
+    return { P: new CatmullRomCurve3(P), T: new CatmullRomCurve3(T) };
   };
-  const onDown = (e: PointerEvent) => { if (e.pointerType === "mouse" && e.button === 0) { dragging = true; last.set(e.clientX, e.clientY); canvas.setPointerCapture(e.pointerId); } };
-  const onUp = () => { dragging = false; };
-  window.addEventListener("pointermove", onMove, { passive: true });
-  canvas.addEventListener("pointerdown", onDown);
-  window.addEventListener("pointerup", onUp);
 
-  const camPos = new Vector3(), camTgt = new Vector3(), offset = new Vector3();
-  function placeCamera() {
+  function pose(): RoomPose {
     // Gerakan dikurangi: kamera melompat ke bagian terdekat (tanpa animasi). Normal: mengikuti scroll halus.
-    const p = opts.reduced ? Math.round(scroll * 3) / 3 : scroll;
+    const p = ctx.reduced ? Math.round(scroll * 3) / 3 : scroll;
     const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-    posCurve.getPoint(e, camPos);
-    tgtCurve.getPoint(e, camTgt);
-    offset.copy(camPos).sub(camTgt);
-    const par = opts.parallax && !opts.reduced ? PAR : 0;
-    offset.applyAxisAngle(new Vector3(0, 1, 0), yaw + pointer.x * -par);
-    const right = new Vector3().crossVectors(offset, new Vector3(0, 1, 0)).normalize();
-    offset.applyAxisAngle(right, pitch + pointer.y * par);
-    camera.position.copy(camTgt).add(offset);
-    camera.lookAt(camTgt);
+    const c = posC();
+    return { pos: c.P.getPoint(e), target: c.T.getPoint(e) };
   }
 
-  // ---------- Ukuran ----------
-  const resize = () => {
-    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
-    renderer.setSize(w, h, false);
-    composer.setSize(w, h);
-    camera.aspect = w / h;
-    // Layar sempit: mundurkan kamera agar bola tetap utuh.
-    camera.fov = w < h ? 58 : 42;
-    camera.updateProjectionMatrix();
-    frameForAspect(w < h);
-    if (blockMeshes) frameChain();
-    posCurve = new CatmullRomCurve3(CAM_POS);
-    tgtCurve = new CatmullRomCurve3(CAM_TGT);
-    invalidate();
-  };
-  const ro = new ResizeObserver(resize);
-  ro.observe(canvas);
-
-  // ---------- Anchor untuk label DOM ----------
-  const anchors = new Map<string, { x: number; y: number; visible: boolean }>();
-  const v3 = new Vector3();
-  function emitAnchors() {
-    if (!opts.onAnchors || !blockMeshes) return;
-    anchors.clear();
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    blockMeshes.traverse((o) => {
-      const key = o.userData?.key as string | undefined;
-      if (!key) return;
-      o.getWorldPosition(v3);
-      if (key.startsWith("layer:")) v3.x += newestSize * 0.47; // ujung kanan lapisan
-      v3.project(camera);
-      anchors.set(key, { x: (v3.x * 0.5 + 0.5) * w, y: (-v3.y * 0.5 + 0.5) * h, visible: v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 });
-    });
-    anchors.set("scan", { x: 0, y: 0, visible: scanProgress > 0 });
-    opts.onAnchors(anchors);
-  }
-
-  // ---------- Loop: berjalan terus hanya bila ada animasi; berhenti saat tab tersembunyi ----------
-  let raf = 0;
-  let lastT = performance.now();
-  let disposed = false;
-  const animating = () => !opts.reduced;
-  function frame(now: number) {
-    raf = 0;
-    if (disposed || document.hidden) return;
-    const dt = now - lastT;
-    lastT = now;
-    const t = now / 1000;
-    if (!opts.reduced) {
+  await yieldToMain();
+  return {
+    id: "core",
+    group,
+    pose,
+    update(t) {
       world.rotation.y = t * 0.03;
       dotMat.uniforms.uTime.value = t;
       arcMat.uniforms.uTime.value = t;
       pkMat.uniforms.uTime.value = t;
-    }
-    placeCamera();
-    renderer.info.reset(); // hitung draw call semua pass dalam satu frame (autoReset dimatikan)
-    composer.render(dt / 1000);
-    emitAnchors();
-    opts.onFrame?.(dt, now);
-    if (animating()) raf = requestAnimationFrame(frame);
-  }
-  function invalidate() {
-    if (!raf && !disposed) {
-      lastT = performance.now();
-      raf = requestAnimationFrame(frame);
-    }
-  }
-  const onVis = () => { if (!document.hidden) invalidate(); };
-  document.addEventListener("visibilitychange", onVis);
-
-  resize();
-  await renderer.compileAsync(scene, camera); // shader dikompilasi tanpa memblokir thread utama bila didukung
-  if (!disposed) invalidate();
-
-  return {
+    },
+    anchors(project) {
+      const out = new Map<string, Anchor>();
+      if (!blockMeshes || scanProgress <= 0) return out;
+      const v = new Vector3();
+      blockMeshes.traverse((o) => {
+        const key = o.userData?.key as string | undefined;
+        if (!key) return;
+        o.getWorldPosition(v);
+        if (key.startsWith("layer:")) v.x += newestSize * 0.47; // ujung kanan lapisan
+        out.set(key, project(v));
+      });
+      return out;
+    },
     setScroll(p) {
       scroll = Math.max(0, Math.min(1, p));
-      scanProgress = Math.max(0, Math.min(1, (scroll - 0.72) / 0.24));
+      scanProgress = scanFromScroll(scroll);
       applyScan();
-      invalidate();
+      ctx.invalidate();
     },
     setBlocks(blocks) {
       if (blocks.length) buildChain(blocks);
-      invalidate();
-    },
-    resetView() {
-      yaw = 0; pitch = 0;
-      invalidate();
-    },
-    info() {
-      return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
     },
     dispose() {
-      disposed = true;
-      if (raf) cancelAnimationFrame(raf);
-      ro.disconnect();
-      window.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointerup", onUp);
-      document.removeEventListener("visibilitychange", onVis);
-      disposeTree(scene);
-      composer.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
+      disposeTree(group);
     },
   };
 }

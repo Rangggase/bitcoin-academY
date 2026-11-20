@@ -1,0 +1,303 @@
+// SceneDirector: SATU renderer WebGL, SATU scene, dan kamera yang terbang antar "ruang" (Group di lokasi berbeda).
+// Ruang yang tidak terlibat disembunyikan (tidak digambar). Renderer, pasca-proses, loop, ukuran, pointer, dan
+// penerbangan diurus di sini; ruang hanya membangun objek dan menyatakan pose kamera yang diinginkan.
+import { AmbientLight, Color, DirectionalLight, FogExp2, Group, HalfFloatType, LinearSRGBColorSpace, NoToneMapping, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { BlendFunction, BloomEffect, ChromaticAberrationEffect, Effect, EffectComposer, EffectPass, NoiseEffect, RenderPass, VignetteEffect, VignetteTechnique } from "postprocessing";
+import { color as C } from "../../design/tokens";
+import { QUALITY, type QualityLevel, type QualityParams } from "../../settings/quality";
+import { easeInOut, flightControl, flightDuration, quadBezier } from "../data/orbit";
+import { disposeTree } from "./dispose";
+
+export type Anchor = { x: number; y: number; visible: boolean };
+export interface RoomContext {
+  q: QualityParams;
+  reduced: boolean;
+  pixelRatio: number;
+  portrait: () => boolean;
+  invalidate: () => void;
+  compile: () => void; // kompilasi shader baru di latar
+}
+export interface RoomPose { pos: Vector3; target: Vector3 }
+export interface Room {
+  readonly id: string;
+  readonly group: Group;
+  pose(): RoomPose;
+  update?(t: number): void; // animasi berkelanjutan (tidak dipanggil saat gerakan dikurangi)
+  anchors?(project: (v: Vector3) => Anchor): Map<string, Anchor>;
+  pick?(ray: Raycaster): string | null;
+  dispose(): void;
+}
+
+export interface DirectorOptions {
+  quality: Exclude<QualityLevel, "off">;
+  reduced: boolean;
+  bloom: boolean;
+  grain: boolean;
+  parallax: boolean;
+  onFrame?: (dtMs: number, now: number) => void;
+  onAnchors?: (a: Map<string, Anchor>) => void;
+  onPick?: (key: string) => void;
+  onFlight?: (flying: boolean) => void;
+}
+
+export const col = (k: keyof typeof C) => new Color(C[k]);
+
+export class Director {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(42, 1, 0.1, 160);
+  readonly ctx: RoomContext;
+  private composer: EffectComposer;
+  private rooms = new Map<string, Room>();
+  private active: Room | null = null;
+  private flight: { from: RoomPose; start: number; dur: number; prev: Room | null; last: number; wall0: number } | null = null;
+  private raf = 0;
+  private lastT = performance.now();
+  private disposed = false;
+  private paused = false;
+  private pointer = new Vector2();
+  private yaw = 0;
+  private pitch = 0;
+  private dragging = false;
+  private dragFrom = new Vector2();
+  private downAt = new Vector2();
+  private ro: ResizeObserver;
+  private camTgt = new Vector3();
+  private listeners: [EventTarget, string, EventListener][] = [];
+
+  constructor(private canvas: HTMLCanvasElement, private opts: DirectorOptions) {
+    const q = QUALITY[opts.quality];
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false, depth: true });
+    const r = this.renderer;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dprMax));
+    // Dengan three r187 + postprocessing 6.39, outputColorSpace=SRGB membuat konversi sRGB terjadi DUA kali (latar #07060B
+    // terukur tampil ±#2E2A3A). Keluaran renderer dibiarkan linear; konversi sRGB dilakukan TEPAT SEKALI oleh efek terakhir.
+    r.outputColorSpace = LinearSRGBColorSpace;
+    r.toneMapping = NoToneMapping;
+    r.localClippingEnabled = true;
+    r.info.autoReset = false;
+    r.setClearColor(col("bg-deep"));
+    this.scene.fog = new FogExp2(col("bg-deep"), 0.03);
+    this.scene.add(new AmbientLight(0x6f5a70, 0.35));
+    const sun = new DirectionalLight(0xbfe9ff, 1.1);
+    sun.position.set(-4, 6, 5);
+    this.scene.add(sun);
+
+    this.ctx = {
+      q, reduced: opts.reduced, pixelRatio: r.getPixelRatio(),
+      portrait: () => (canvas.clientWidth || innerWidth) < (canvas.clientHeight || innerHeight),
+      invalidate: () => this.invalidate(),
+      compile: () => void r.compileAsync(this.scene, this.camera).then(() => this.invalidate()),
+    };
+
+    this.composer = new EffectComposer(r, { frameBufferType: HalfFloatType });
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const fx: Effect[] = [];
+    if (q.bloom && opts.bloom) fx.push(new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.1, intensity: 1.1, mipmapBlur: true, radius: 0.7 }));
+    if (q.chromatic) fx.push(new ChromaticAberrationEffect({ offset: new Vector2(0.0006, 0.0004), radialModulation: true, modulationOffset: 0.4 }));
+    if (q.vignette) fx.push(new VignetteEffect({ technique: VignetteTechnique.DEFAULT, darkness: 0.6, offset: 0.35 }));
+    if (q.grain && opts.grain) {
+      const n = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
+      n.blendMode.opacity.value = 0.06;
+      fx.push(n);
+    }
+    fx.push(new Effect("SrgbEncode", `
+      vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { outputColor = vec4(toSrgb(max(inputColor.rgb, 0.0)), inputColor.a); }`,
+      { blendFunction: BlendFunction.SET }));
+    this.composer.addPass(new EffectPass(this.camera, ...fx));
+
+    this.on(window, "pointermove", (e) => this.onMove(e as PointerEvent));
+    this.on(canvas, "pointerdown", (e) => this.onDown(e as PointerEvent));
+    this.on(window, "pointerup", (e) => this.onUp(e as PointerEvent));
+    this.on(document, "visibilitychange", () => { if (!document.hidden) this.invalidate(); });
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas);
+    this.resize();
+  }
+
+  private on(t: EventTarget, type: string, f: EventListener) {
+    t.addEventListener(type, f, { passive: true });
+    this.listeners.push([t, type, f]);
+  }
+
+  addRoom(room: Room): void {
+    room.group.visible = false;
+    this.rooms.set(room.id, room);
+    this.scene.add(room.group);
+  }
+  room<T extends Room>(id: string): T | undefined {
+    return this.rooms.get(id) as T | undefined;
+  }
+  get activeId(): string | null {
+    return this.active?.id ?? null;
+  }
+
+  /** Masuk ke ruang. Pertama kali atau `instant`: langsung. Selain itu: terbang 1,2–1,8 s di lintasan melengkung. */
+  go(id: string, instant = false): void {
+    const next = this.rooms.get(id);
+    if (!next) return;
+    const prev = this.active;
+    this.active = next;
+    next.group.visible = true;
+    if (!prev || instant || this.opts.reduced) {
+      if (prev && prev !== next) prev.group.visible = false;
+      this.flight = null;
+      this.opts.onFlight?.(false);
+    } else {
+      const from = { pos: this.camera.position.clone(), target: this.camTgt.clone() };
+      const to = next.pose();
+      const now = performance.now();
+      this.flight = { from, start: now, dur: flightDuration(from.pos.distanceTo(to.pos)) * 1000, prev: prev === next ? null : prev, last: now, wall0: now };
+      this.opts.onFlight?.(true);
+    }
+    this.invalidate();
+  }
+
+  /** Pose ruang aktif berubah (mis. fokus stasiun lain): terbang ke pose baru di ruang yang sama. */
+  retarget(): void {
+    if (!this.active) return;
+    if (this.opts.reduced) { this.invalidate(); return; }
+    const now = performance.now();
+    this.flight = { from: { pos: this.camera.position.clone(), target: this.camTgt.clone() }, start: now, dur: flightDuration(this.camera.position.distanceTo(this.active.pose().pos)) * 1000, prev: null, last: now, wall0: now };
+    this.opts.onFlight?.(true);
+    this.invalidate();
+  }
+
+  resetView(): void {
+    this.yaw = 0;
+    this.pitch = 0;
+    this.invalidate();
+  }
+
+  info() {
+    const i = this.renderer.info;
+    return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures };
+  }
+
+  /** Halaman tanpa scene: hentikan render sepenuhnya (tanpa frame, tanpa biaya GPU). */
+  setPaused(p: boolean): void {
+    this.paused = p;
+    if (p && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    if (!p) this.invalidate();
+  }
+
+  invalidate(): void {
+    if (!this.raf && !this.disposed && !this.paused) {
+      this.lastT = performance.now();
+      this.raf = requestAnimationFrame((t) => this.frame(t));
+    }
+  }
+
+  private resize() {
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.fov = w < h ? 58 : 42;
+    this.camera.updateProjectionMatrix();
+    this.invalidate();
+  }
+
+  private onMove(e: PointerEvent) {
+    this.pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
+    if (this.dragging) {
+      const LIM = (25 * Math.PI) / 180;
+      this.yaw = Math.max(-LIM, Math.min(LIM, this.yaw - (e.clientX - this.dragFrom.x) * 0.004));
+      this.pitch = Math.max(-LIM, Math.min(LIM, this.pitch - (e.clientY - this.dragFrom.y) * 0.004));
+      this.dragFrom.set(e.clientX, e.clientY);
+    }
+    if (this.opts.parallax || this.dragging) this.invalidate();
+  }
+  private onDown(e: PointerEvent) {
+    this.downAt.set(e.clientX, e.clientY);
+    if (e.pointerType === "mouse" && e.button === 0) {
+      this.dragging = true;
+      this.dragFrom.set(e.clientX, e.clientY);
+    }
+  }
+  private onUp(e: PointerEvent) {
+    const wasClick = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5 && e.target === this.canvas;
+    this.dragging = false;
+    if (!wasClick || !this.active?.pick || !this.opts.onPick) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), this.camera);
+    const key = this.active.pick(ray);
+    if (key) this.opts.onPick(key);
+  }
+
+  private placeCamera(now: number) {
+    if (!this.active) return;
+    const to = this.active.pose();
+    let pos = to.pos, tgt = to.target;
+    if (this.flight) {
+      const f = this.flight;
+      // Frame yang tertahan (unggah ke GPU, kompilasi) tidak boleh membuat kamera melompat: jam penerbangan ditahan.
+      const gap = now - f.last;
+      if (gap > 100) f.start += gap - 16;
+      f.last = now;
+      const t = Math.min(1, (now - f.start) / f.dur);
+      const e = easeInOut(t);
+      const a = f.from.pos.toArray() as [number, number, number];
+      const b = to.pos.toArray() as [number, number, number];
+      pos = new Vector3(...quadBezier(a, flightControl(a, b), b, e));
+      tgt = f.from.target.clone().lerp(to.target, e);
+      if (t >= 1) {
+        if (f.prev) f.prev.group.visible = false;
+        this.canvas.dataset.flightMs = String(Math.round(f.dur)); // durasi animasi efektif
+        this.canvas.dataset.flightWallMs = String(Math.round(now - f.wall0)); // termasuk frame yang tertahan
+        this.flight = null;
+        this.opts.onFlight?.(false);
+      }
+    }
+    const offset = pos.clone().sub(tgt);
+    const par = this.opts.parallax && !this.opts.reduced ? (2 * Math.PI) / 180 : 0;
+    offset.applyAxisAngle(new Vector3(0, 1, 0), this.yaw + this.pointer.x * -par);
+    const right = new Vector3().crossVectors(offset, new Vector3(0, 1, 0)).normalize();
+    offset.applyAxisAngle(right, this.pitch + this.pointer.y * par);
+    this.camera.position.copy(tgt).add(offset);
+    this.camera.lookAt(tgt);
+    this.camTgt.copy(tgt);
+  }
+
+  private frame(now: number) {
+    this.raf = 0;
+    if (this.disposed || this.paused || document.hidden) return;
+    const dt = now - this.lastT;
+    this.lastT = now;
+    const t = now / 1000;
+    if (!this.opts.reduced) for (const r of this.rooms.values()) if (r.group.visible) r.update?.(t);
+    this.placeCamera(now);
+    this.renderer.info.reset();
+    this.composer.render(dt / 1000);
+    if (this.opts.onAnchors && this.active?.anchors) {
+      const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+      const cam = this.camera;
+      this.opts.onAnchors(this.active.anchors((v) => {
+        const p = v.clone().project(cam);
+        return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, visible: p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 };
+      }));
+    }
+    this.opts.onFrame?.(dt, now);
+    if (!this.opts.reduced || this.flight) this.raf = requestAnimationFrame((x) => this.frame(x));
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    for (const [t, type, f] of this.listeners) t.removeEventListener(type, f);
+    for (const r of this.rooms.values()) r.dispose();
+    disposeTree(this.scene);
+    this.composer.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}
+
+export const newGroup = (x = 0, y = 0, z = 0): Group => {
+  const g = new Group();
+  g.position.set(x, y, z);
+  return g;
+};

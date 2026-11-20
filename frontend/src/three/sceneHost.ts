@@ -1,0 +1,58 @@
+// Titik masuk tunggal kode three.js (dimuat malas oleh stage.ts): membuat Director dan ruang-ruangnya.
+import type { QualityLevel } from "../settings/quality";
+import type { ChainBlock } from "./data/blocks";
+import type { StationData } from "./data/orbit";
+import { type Anchor, Director } from "./engine/director";
+import { type CoreRoom, createCoreRoom } from "./rooms/coreRoom";
+import { type OrbitRoom, createOrbitRoom } from "./rooms/orbitRoom";
+
+export interface HostOptions {
+  quality: Exclude<QualityLevel, "off">;
+  reduced: boolean;
+  bloom: boolean;
+  grain: boolean;
+  parallax: boolean;
+  onFrame: (dtMs: number, now: number) => void;
+  onAnchors: (a: Map<string, Anchor>) => void;
+  onPick: (key: string) => void;
+  onFlight: (flying: boolean) => void;
+}
+
+export interface Host {
+  director: Director;
+  ensureCore(onLoaded: () => void): Promise<CoreRoom>;
+  orbit(): OrbitRoom;
+  go(room: "core" | "orbit", instant: boolean): void;
+  setBlocks(b: ChainBlock[]): void;
+  setStations(s: StationData[]): void;
+  dispose(): void;
+}
+
+export function createHost(canvas: HTMLCanvasElement, landUrl: string, o: HostOptions): Host {
+  const director = new Director(canvas, o);
+  let corePromise: Promise<CoreRoom> | null = null;
+  let orbit: OrbitRoom | null = null;
+  return {
+    director,
+    ensureCore(onLoaded) {
+      corePromise ??= createCoreRoom(director.ctx, landUrl, onLoaded).then((r) => { director.addRoom(r); return r; });
+      return corePromise;
+    },
+    orbit() {
+      if (!orbit) { orbit = createOrbitRoom(director.ctx); director.addRoom(orbit); }
+      return orbit;
+    },
+    go(room, instant) {
+      director.go(room, instant);
+    },
+    setBlocks(b) {
+      void corePromise?.then((r) => r.setBlocks(b));
+    },
+    setStations(s) {
+      this.orbit().setStations(s);
+    },
+    dispose() {
+      director.dispose();
+    },
+  };
+}
