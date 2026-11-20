@@ -7,17 +7,30 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "tokens": "node tools/gen-tokens.ts",
+    "geo": "node tools/gen-geo.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/space-grotesk": "5.3.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
-    "@scure/base": "^2.4.0"
+    "@scure/base": "^2.4.0",
+    "postprocessing": "6.39.6",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "@types/three": "0.187.0",
+    "@types/topojson-client": "3.1.5",
+    "axe-core": "4.14.1",
+    "playwright": "1.65.1",
+    "topojson-client": "3.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "world-atlas": "2.0.2"
   }
 }

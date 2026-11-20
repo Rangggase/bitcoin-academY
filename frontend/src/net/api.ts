@@ -153,3 +153,13 @@ export const nodeMine = (req: { address: string; blocks: number; confirm: string
 /** Siarkan ke node regtest LOKAL. Hanya dipanggil setelah konfirmasi eksplisit pengguna di UI. */
 export const nodeBroadcastTx = (req: { hex: string; txid: string; confirm: string }, f: Fetch = fetch): Promise<{ txid: string; network: string }> =>
   getJson("/api/node/broadcast", f, 30000, { ...jsonPost, body: JSON.stringify(req) });
+
+// ---------- Blok terbaru jaringan uji (baca-saja), untuk visual rantai blok ----------
+export interface RecentBlocks {
+  network: string;
+  network_label: string;
+  tip_height: number | null;
+  blocks: { hash: string; height: number; version: number; prev_hash: string; merkle_root: string; time: number; bits: number; nonce: number; tx_count: number; size: number; weight: number }[];
+}
+export const fetchRecentBlocks = (network: string, f: Fetch = fetch): Promise<RecentBlocks> =>
+  getJson<RecentBlocks>(`/api/blocks/recent?network=${encodeURIComponent(network)}`, f, 20000);

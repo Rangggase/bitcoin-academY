@@ -1,21 +1,37 @@
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/space-grotesk/latin-600.css";
+import "@fontsource/space-grotesk/latin-700.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "./design/tokens.css";
 import "./styles.css";
+import "./design/base.css";
+import "./design/landing.css";
+import { applyDocumentSettings, settingsButton } from "./components/settingsDialog";
+import { landingPage } from "./modules/landing/landing";
+import { SettingsStore, settingsStorage } from "./settings/store";
+import { leavePage } from "./ui/lifecycle";
 import { LEVELS, type LevelId, type ModuleId, ProgressStore, browserStorage } from "./progress/store";
 import { h } from "./ui/dom";
-import { glossaryPage, homePage, levelPage, modulePage, notFound, securityPage } from "./ui/pages";
+import { glossaryPage, levelPage, modulePage, notFound, securityPage } from "./ui/pages";
 
 const store = new ProgressStore(browserStorage());
+const settings = new SettingsStore(settingsStorage());
+applyDocumentSettings(settings.get());
+settings.subscribe(applyDocumentSettings);
 const root = document.getElementById("app")!;
 
 function layout(content: HTMLElement): HTMLElement {
   return h(
     "div",
     { class: "shell" },
-    h("div", { class: "banner", role: "note" }, "⚠️ Hanya jaringan uji · Bukan dompet dana nyata · Bukan saran investasi · Kunci tidak pernah keluar dari browser Anda"),
+    h("aside", { class: "banner", "aria-label": "Peringatan keamanan" }, "⚠️ Hanya jaringan uji · Bukan dompet dana nyata · Bukan saran investasi · Kunci tidak pernah keluar dari browser Anda"),
     h(
       "header",
-      {},
-      h("a", { href: "#/", class: "brand" }, "₿ Bitcoin Academy"),
-      h("nav", { "aria-label": "Menu utama" }, h("a", { href: "#/" }, "Beranda"), h("a", { href: "#/glosarium" }, "Glosarium"), h("a", { href: "#/keamanan" }, "Keamanan")),
+      { class: "site-header" },
+      h("a", { href: "#/", class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" }, "₿"), " Bitcoin Academy"),
+      h("span", { class: "net-badge", role: "status" }, "TESTNET • TANPA UANG SUNGGUHAN"),
+      h("nav", { "aria-label": "Menu utama" }, h("a", { href: "#/" }, "Beranda"), h("a", { href: "#/glosarium" }, "Glosarium"), h("a", { href: "#/keamanan" }, "Keamanan"), settingsButton(settings)),
     ),
     h("main", { id: "konten", tabindex: "-1" }, content),
     h("footer", {}, "Bitcoin Academy · proyek belajar · sumber primer: BIP dan dokumentasi Bitcoin Core"),
@@ -24,7 +40,7 @@ function layout(content: HTMLElement): HTMLElement {
 
 function route(): HTMLElement {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts.length === 0) return homePage(store);
+  if (parts.length === 0) return landingPage(store, settings);
   if (parts[0] === "glosarium") return glossaryPage();
   if (parts[0] === "keamanan") return securityPage(store);
   if (parts[0] === "modul" && parts[1]) {
@@ -40,6 +56,7 @@ let lastHash = "";
 function render(): void {
   const scrollY = location.hash === lastHash ? window.scrollY : 0;
   lastHash = location.hash;
+  leavePage();
   root.replaceChildren(layout(route()));
   window.scrollTo(0, scrollY);
   if (scrollY === 0) document.getElementById("konten")?.focus({ preventScroll: true });
