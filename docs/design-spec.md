@@ -1,6 +1,6 @@
 # Design Spec: Lapisan Visual 3D/4D, Bitcoin Academy
 
-Status: **draf tahap 1, menunggu persetujuan.** Belum ada kode yang ditulis untuk lapisan visual.
+Status: **disetujui 20 Nov 2026** (K1 Konsep B + glif hash C1, K2 Three.js vanilla, K6 tema gelap + Mode baca, K3–K5, K7–K8 sesuai usulan). Tahap 2 selesai, lihat `tahap2-prototipe-hero.md`.
 Tanggal: 20 Nov 2026. Versi pustaka di bawah dicek pada tanggal ini dan **diperiksa ulang saat instalasi** (lihat bagian Sumber).
 
 ---
