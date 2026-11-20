@@ -16,4 +16,4 @@
 14. **Lapisan visual (tahap 2):** FPS diukur hanya di mesin ini (Intel UHD, GPU terintegrasi) lewat Chromium Playwright; ponsel dan browser lain belum. Data blok nyata di landing belum teruji hari ini karena explorer tidak terjangkau (landing jatuh ke SIMULASI berlabel). Rincian: `docs\tahap2-prototipe-hero.md`.
 15. **Playwright** dipasang sebagai devDependency dengan browser di dalam `frontend\node_modules` (`PLAYWRIGHT_BROWSERS_PATH=0`), bukan global. Ukuran unduhan Chromium ±170 MB; terhapus bersama `node_modules`.
 16. **Konversi warna three.js r187 + postprocessing 6.39:** keluaran renderer sengaja linear, dan konversi sRGB dilakukan oleh satu efek eksplisit. Periksa ulang bila salah satu pustaka diperbarui (tes visual: sampel piksel latar harus ≈ token).
-
+17. **Tahap 3:** modal konfirmasi siaran dan kolom rahasia sudah ada di design system, tetapi **belum dipasang** ke widget Modul 2 dan Modul 3 (widget lama tetap aman dengan gerbang yang ada). Lighthouse (devDependency) dijalankan dengan pelaporan galat dimatikan. TBT landing di mobile masih tinggi; lihat `docs\tahap3-design-system.md`.

@@ -24,7 +24,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 
 Kerangka (navigasi level, penguncian level, kuis, checklist, glosarium, penyimpanan progres) sudah ada.
 
-**Lapisan visual 3D/4D** (rancangan: `docs\design-spec.md`): tahap 2 selesai, yaitu landing "Network Core" dengan three.js (dimuat malas), pengaturan kualitas/gerakan/mode baca, fallback 2D, dan CSP ketat di build. Laporan dan metrik: `docs\tahap2-prototipe-hero.md`.
+**Lapisan visual 3D/4D** (rancangan: `docs\design-spec.md`): tahap 2 selesai, yaitu landing "Network Core" dengan three.js (dimuat malas), pengaturan kualitas/gerakan/mode baca, fallback 2D, dan CSP ketat di build. Laporan dan metrik: `docs\tahap2-prototipe-hero.md`. Tahap 3 (design system + katalog komponen di `#/katalog`) selesai: `docs\tahap3-design-system.md`.
 
 ## Menjalankan (PowerShell)
 Prasyarat: Node.js dan Python sudah terpasang (tidak ada instalasi global oleh proyek ini).
