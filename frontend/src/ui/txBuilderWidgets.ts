@@ -261,8 +261,8 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
         h("tr", {}, h("th", {}, "wtxid"), h("td", {}, hex(r.wtxid))))),
       b.belowMinRelay ? h("p", { class: "result bad" }, `Fee rate efektif ${b.feeRate.toFixed(2)} sat/vB di bawah minimum relay (${MIN_RELAY_FEE_RATE} sat/vB). Node akan menolak: “min relay fee not met”.`) : b.belowLegacyMinRelay ? h("p", { class: "result bad" }, `Fee rate ${b.feeRate.toFixed(2)} sat/vB lolos batas Bitcoin Core 30+ (${MIN_RELAY_FEE_RATE}) tetapi di bawah batas lama (${LEGACY_MIN_RELAY_FEE_RATE}): node berversi lama akan menolaknya dan transaksi sulit menyebar. Disarankan ≥ 1 sat/vB.`) : null,
       b.fee > Math.max(5000, b.outputTotal / 2) ? h("p", { class: "result bad" }, "Fee sangat besar dibanding jumlah yang dikirim. Periksa kembali fee rate.") : null,
-      h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["", "Tujuan", "Nilai"].map((x) => h("th", {}, x)))), h("tbody", {}, ...outRows)),
-      h("h4", {}, "Raw transaction (hex) dan artinya"),
+      h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Peran", "Tujuan", "Nilai"].map((x) => h("th", {}, x)))), h("tbody", {}, ...outRows)),
+      h("h3", {}, "Raw transaction (hex) dan artinya"),
       annotatedView(r.hex),
       h("div", { class: "row" }, copy, tamper),
       behind("sighash BIP143 yang ditandatangani tiap input", ...b.sighashes.flatMap((s, i) => [h("p", { class: "note" }, `Input ${i} (${ver[i] ? "✔ valid" : "✘ tidak valid"}):`), hex(s)]),
@@ -303,7 +303,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     });
     const recipients = outputs.map((o) => `${o.address} ← ${fmtSat(Number(o.value))} sat`);
     fill(sendBox,
-      h("h4", {}, "Ringkasan konfirmasi sebelum menyiarkan"),
+      h("h3", {}, "Ringkasan konfirmasi sebelum menyiarkan"),
       h("table", { class: "kv confirm" }, h("tbody", {},
         h("tr", {}, h("th", {}, "Jaringan"), h("td", {}, h("b", {}, netLabel()))),
         h("tr", {}, h("th", {}, "Penerima"), h("td", {}, ...recipients.flatMap((t) => [h("div", {}, t)]))),
@@ -346,9 +346,9 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     h("p", { class: "banner-inline" }, "⚠️ HANYA JARINGAN UJI. Kunci dan seed hanya ada di memori tab ini. Tidak ada yang disiarkan tanpa konfirmasi eksplisit Anda, dan penyiaran dimatikan secara bawaan di backend."),
     cfgBanner,
     h("label", { for: "tb-net" }, "Jaringan", netSel),
-    h("h4", {}, "1. Dompet"), walletBox,
-    h("h4", {}, "2. Koin (UTXO) yang akan dibelanjakan"), coinsBox,
-    h("h4", {}, "3. Output dan fee"), composeBox,
-    h("h4", {}, "4. Hasil"), resultBox,
-    h("h4", {}, "5. Konfirmasi dan siarkan"), sendBox);
+    h("h3", {}, "1. Dompet"), walletBox,
+    h("h3", {}, "2. Koin (UTXO) yang akan dibelanjakan"), coinsBox,
+    h("h3", {}, "3. Output dan fee"), composeBox,
+    h("h3", {}, "4. Hasil"), resultBox,
+    h("h3", {}, "5. Konfirmasi dan siarkan"), sendBox);
 }

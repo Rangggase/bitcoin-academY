@@ -52,7 +52,7 @@ export function rbfCpfpLabWidget(): HTMLElement {
       const okSigs = verifyInputs(o.tx, [coin()], w.keys.map(pubKey)).every(Boolean) && verifyInputs(r.tx, [coin()], w.keys.map(pubKey)).every(Boolean);
       const row = (name: string, b: BuildResult, f: TxFacts) => h("tr", {}, h("td", {}, name), h("td", {}, h("code", { title: b.txid }, short(b.txid))), h("td", {}, `${fmtSat(b.fee)} sat`), h("td", {}, `${b.vsize} vB`), h("td", {}, f2(b.feeRate)), h("td", {}, fmtSat(b.change)), h("td", {}, f.signals ? "ya" : "tidak"));
       fill(rbfOut,
-        h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["", "txid", "Fee", "Ukuran", "sat/vB", "Kembalian", "Sinyal RBF"].map((x) => h("th", {}, x)))), h("tbody", {}, row("Asli", o, fo), row("Pengganti", r, fr)))),
+        h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Transaksi", "txid", "Fee", "Ukuran", "sat/vB", "Kembalian", "Sinyal RBF"].map((x) => h("th", {}, x)))), h("tbody", {}, row("Asli", o, fo), row("Pengganti", r, fr)))),
         h("p", { class: "note" }, `Keduanya membelanjakan koin yang sama (${short(coin().txid)}:0), jadi hanya satu yang bisa terkonfirmasi. Pengganti membayar fee lebih tinggi dengan mengecilkan kembalian. Tanda tangan keduanya valid secara lokal: ${okSigs ? "✔" : "✘"}.`),
         h("p", { class: res.ok ? "result ok" : "result bad" }, res.ok ? "Penggantian DITERIMA node menurut aturan di bawah." : "Penggantian DITOLAK node. Lihat aturan yang gagal:"),
         h("ul", { class: "rules" }, ...res.rules.map((x) => h("li", { class: x.ok ? "ok" : "bad" }, `${x.ok ? "✔" : "✘"} ${x.text}`))),
@@ -88,7 +88,7 @@ export function rbfCpfpLabWidget(): HTMLElement {
       const ok = verifyInputs(parent.tx, [coin()], w.keys.map(pubKey)).every(Boolean) && verifyInputs(child.tx, [pc], w.keys.map(pubKey)).every(Boolean);
       const row = (name: string, b: BuildResult) => h("tr", {}, h("td", {}, name), h("td", {}, h("code", { title: b.txid }, short(b.txid))), h("td", {}, `${fmtSat(b.fee)} sat`), h("td", {}, `${b.vsize} vB`), h("td", {}, f2(b.feeRate)));
       fill(cpfpOut,
-        h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["", "txid", "Fee", "Ukuran", "sat/vB"].map((x) => h("th", {}, x)))), h("tbody", {}, row("Induk (macet, fee rendah)", parent), row("Anak (membelanjakan kembalian induk)", child), h("tr", { class: "total" }, h("td", {}, h("b", {}, "Paket")), h("td", {}), h("td", {}, h("b", {}, `${fmtSat(parent.fee + child.fee)} sat`)), h("td", {}, h("b", {}, `${parent.vsize + child.vsize} vB`)), h("td", {}, h("b", {}, f2(pk))))))),
+        h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Transaksi", "txid", "Fee", "Ukuran", "sat/vB"].map((x) => h("th", {}, x)))), h("tbody", {}, row("Induk (macet, fee rendah)", parent), row("Anak (membelanjakan kembalian induk)", child), h("tr", { class: "total" }, h("td", {}, h("b", {}, "Paket")), h("td", {}), h("td", {}, h("b", {}, `${fmtSat(parent.fee + child.fee)} sat`)), h("td", {}, h("b", {}, `${parent.vsize + child.vsize} vB`)), h("td", {}, h("b", {}, f2(pk))))))),
         h("p", { class: pk >= target0 - 0.01 ? "result ok" : "result bad" }, `Fee rate paket ${f2(pk)} sat/vB ${pk >= target0 - 0.01 ? "memenuhi" : "belum memenuhi"} target ${target0} sat/vB (induk saja hanya ${f2(parent.feeRate)} sat/vB).`),
         h("p", { class: "note" }, `Anak menunjuk output kembalian induk (${short(parent.txid)}:${changeIdx}) sebagai input. Anak baru sah bila induknya ikut masuk blok, jadi penambang yang menginginkan fee anak harus menyertakan induk. Tanda tangan induk dan anak valid secara lokal: ${ok ? "✔" : "✘"}.`),
         behind("rumus", h("p", { class: "note" }, "fee anak = ceil(target × (vsize induk + vsize anak)) − fee induk;  fee rate paket = (fee induk + fee anak) / (vsize induk + vsize anak)."), hex(`${fmtSat(parent.fee)} + ${fmtSat(child.fee)} = ${fmtSat(parent.fee + child.fee)} sat ÷ ${parent.vsize + child.vsize} vB = ${f2(pk)} sat/vB`)));
@@ -103,14 +103,14 @@ export function rbfCpfpLabWidget(): HTMLElement {
   return h("div", { class: "widget", role: "group", "aria-label": "Lab RBF dan CPFP" },
     h("p", { class: "banner-inline" }, "SIMULASI penuh di browser: kunci acak sesaat dan koin TIRUAN (tidak ada di jaringan mana pun). Transaksi benar-benar disusun dan ditandatangani agar mekaniknya nyata, tetapi tidak ada yang disiarkan dan tidak bisa disiarkan."),
     h("div", { class: "row" }, regen),
-    h("h4", {}, "A. RBF: mengganti transaksi macet dengan fee lebih tinggi"),
+    h("h3", {}, "A. RBF: mengganti transaksi macet dengan fee lebih tinggi"),
     h("div", { class: "grid2" }, lab("lab-amt", "Jumlah ke penerima (sat)", amount), lab("lab-orate", "Fee rate asli (sat/vB)", origRate), lab("lab-nrate", "Fee rate pengganti (sat/vB)", newRate), lab("lab-incr", "Incremental relay fee node", incr)),
     h("label", { class: "check" }, signal, h("span", {}, "Transaksi asli memberi sinyal RBF (sequence 0xfffffffd)")),
     h("label", { class: "check" }, fullRbf, h("span", {}, "Node memakai full-RBF (bawaan Bitcoin Core 28+; sinyal tidak diwajibkan)")),
     h("label", { class: "check" }, newInput, h("span", {}, "Penggantian menambah input yang belum terkonfirmasi (melanggar aturan 2)")),
     h("div", { class: "row" }, exp("Eksperimen: fee naik terlalu kecil", () => { origRate.value = "5"; newRate.value = "5.2"; incr.value = String(INCREMENTAL_RELAY_OLD); }), exp("Eksperimen: tanpa sinyal RBF", () => { signal.checked = false; fullRbf.checked = false; }), exp("Reset", () => { amount.value = "30000"; origRate.value = "1"; newRate.value = "5"; signal.checked = true; fullRbf.checked = false; newInput.checked = false; })),
     rbfOut,
-    h("h4", {}, "B. CPFP: anak membayar fee untuk induk yang macet"),
+    h("h3", {}, "B. CPFP: anak membayar fee untuk induk yang macet"),
     h("div", { class: "grid2" }, lab("lab-prate", "Fee rate induk (sat/vB)", pRate), lab("lab-target", "Target fee rate paket (sat/vB)", target), lab("lab-camt", "Jumlah output anak (sat)", cAmt)),
     cpfpOut,
     behind("RBF vs CPFP: kapan memakai yang mana",

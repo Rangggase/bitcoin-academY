@@ -27,7 +27,7 @@ export const m3Pemula: LevelContent = {
         <p><b>Mengapa bukan testnet3?</b> Testnet3 sudah dipakai sekitar 13 tahun, tingginya jutaan blok, insentif penambangannya rusak (blok badai akibat reset kesulitan), dan koinnya sempat diperjualbelikan. BIP94 membuat <b>testnet4</b> sebagai penggantinya, dan Bitcoin Core 28 mendukungnya. Aplikasi ini tidak mengandalkan testnet3.</p>
         <p><b>Hasil pemeriksaan pada 19 November 2026:</b></p>
         <div class="table-scroll"><table class="grid">
-          <thead><tr><th></th><th>Signet (BIP325)</th><th>Testnet4 (BIP94)</th></tr></thead>
+          <thead><tr><th>Aspek</th><th>Signet (BIP325)</th><th>Testnet4 (BIP94)</th></tr></thead>
           <tbody>
             <tr><td>Cara blok dibuat</td><td>Ditandatangani penanda tangan tepercaya; jarak blok teratur (~10 menit)</td><td>Proof of work; bisa tidak teratur karena aturan 20 menit (blok kesulitan minimum)</td></tr>
             <tr><td>Explorer</td><td>mempool.space/signet (aktif; tinggi blok ±331 ribu)</td><td>mempool.space/testnet4 (aktif; tinggi blok ±162 ribu)</td></tr>

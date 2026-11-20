@@ -1,5 +1,5 @@
 import { getLevel, GLOSSARY, MODULES, requirementsOf } from "../content/registry";
-import { levelRoom } from "../modules/level/levelRoom";
+import { type LevelRoomMemory, type LevelVisual, levelRoom } from "../modules/level/levelRoom";
 import { m1Visual } from "../modules/level/m1Visual";
 import type { Stage } from "../three/stage";
 import { m2Visual } from "./walletWidgets";
@@ -89,6 +89,10 @@ export function levelSceneId(m: ModuleId, l: LevelId): string | null {
   return id === "lv-m1-pemula" || id === "lv-m2-pemula" ? id : null;
 }
 
+// Visual level dipakai ulang selama pengguna tetap di level yang sama (mencentang latihan menggambar ulang halaman,
+// tetapi rantai yang sedang diubah atau dompet yang sudah dibuat tidak boleh hilang).
+let levelCache: { key: string; visual: LevelVisual; mem: LevelRoomMemory } | null = null;
+
 export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerender: () => void, stage?: Stage): HTMLElement {
   const c = getLevel(m, l);
   if (!c) return notFound("Level ini belum dibuat.");
@@ -100,7 +104,10 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
   const frac = store.fraction(m, l, req);
   // Visual dibuat lebih dulu: widget Materi (mis. dompet M2) memakai sesi yang sama dengan visual dan zona Data.
   const sceneId = stage ? levelSceneId(m, l) : null;
-  const visual = !stage || !sceneId ? null : sceneId === "lv-m1-pemula" ? m1Visual(stage) : m2Visual(stage);
+  const key = `${m}/${l}`;
+  if (levelCache && levelCache.key !== key) levelCache = null;
+  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false } };
+  const visual = stage && sceneId ? levelCache!.visual : null;
 
   const materi = h(
     "div",
@@ -116,7 +123,13 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
     quizEl(store, c),
     h("section", {}, h("h2", {}, "Sumber primer"), h("ul", {}, ...c.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label))))),
   );
-  return stage && visual ? levelRoom(stage, materi, visual) : materi;
+  if (!stage || !visual || !levelCache) return materi;
+  const own = `#/modul/${m}/${l}`;
+  return levelRoom(stage, materi, visual, levelCache.mem, () => {
+    const same = location.hash === own;
+    if (!same) levelCache = null;
+    return same;
+  });
 }
 
 function sectionEl(s: LevelContent["sections"][number]): HTMLElement {

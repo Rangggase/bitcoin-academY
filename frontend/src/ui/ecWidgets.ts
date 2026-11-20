@@ -126,11 +126,11 @@ export function curveWidget(): HTMLElement {
   drawToy();
 
   return h("div", { class: "widget", role: "group", "aria-label": "Kurva eliptik" },
-    h("h4", {}, "A. Kurva mainan: y² = x³ + 7 (mod 17)"),
+    h("h3", {}, "A. Kurva mainan: y² = x³ + 7 (mod 17)"),
     h("p", { class: "note" }, "Kurva yang sama dengan Bitcoin tetapi atas bidang kecil sehingga bisa digambar. Pilih dua titik dan lihat P + Q."),
     h("div", { class: "grid2" }, h("label", { for: "ec-p" }, "Titik P", selP), h("label", { for: "ec-q" }, "Titik Q", selQ)),
     toyOut,
-    h("h4", {}, "B. secp256k1 sungguhan: Q = k·G"),
+    h("h3", {}, "B. secp256k1 sungguhan: Q = k·G"),
     h("label", { for: "ec-k" }, "Skalar k (desimal atau 0x…, 1 … n−1)", kIn),
     h("div", { class: "row" }, go, rnd, small),
     h("p", { class: "note" }, `Parameter: p = ${shortHex(SECP256K1.p)}, n = ${shortHex(N)}, G = (${shortHex(SECP256K1.g!.x)}, ${shortHex(SECP256K1.g!.y)}). Nilai awal k = n−1 menghasilkan −G (x sama dengan G, y dipantulkan).`),
@@ -174,14 +174,14 @@ export function ecdsaWidget(): HTMLElement {
         h("div", { class: "row" }, newKey, toggle),
         h("p", { class: "banner-inline" }, "Kunci demo ini hanya ada di memori tab dan hanya untuk latihan jaringan uji."),
         showKey ? hex(hx(d)) : null,
-        h("h4", {}, "Penandatanganan"),
+        h("h3", {}, "Penandatanganan"),
         h("ol", { class: "steps" },
           step("1. Hash pesan", "z = SHA-256(SHA-256(pesan)). (Pada transaksi, yang di-hash adalah sighash, bukan teks bebas.)", hex(hx(z))),
           step("2. Nonce k", nonceMode.value === "rfc" ? "k dihitung deterministik dari kunci privat dan z (RFC 6979): pesan sama → k sama, pesan beda → k beda." : "k dipilih manual. Jangan pernah memakai k yang sama dua kali (lihat demo berikutnya).", hex(hx(k))),
           step("3. Titik R dan r", "R = k·G, lalu r = x(R) mod n.", hex(`R = (${shortHex(t.R!.x)}, ${shortHex(t.R!.y)})`), hex(`r = ${hx(t.r)}`)),
           step("4. s", `s = k⁻¹·(z + r·d) mod n.${t.lowSApplied ? " Karena s > n/2, dipakai n − s (aturan low-S Bitcoin; kedua nilai sama-sama valid secara matematis, tetapi hanya satu yang standar)." : " s sudah ≤ n/2 (low-S)."}`, hex(`s = ${hx(t.s)}`)),
           step("5. Tanda tangan (DER)", "Pasangan (r, s) dikodekan DER; pada transaksi ditambah 1 byte tipe sighash.", hex(bytesToHex(der)))),
-        h("h4", {}, "Verifikasi (hanya memakai kunci publik)"),
+        h("h3", {}, "Verifikasi (hanya memakai kunci publik)"),
         h("label", { for: "dsa-tamper" }, "Skenario", tamper),
         h("ol", { class: "steps" },
           step("1. w", "w = s⁻¹ mod n", hex(v.w !== undefined ? hx(v.w) : "-")),
@@ -202,7 +202,7 @@ export function ecdsaWidget(): HTMLElement {
 }
 
 function step(title: string, summary: string, ...more: HTMLElement[]): HTMLElement {
-  return h("li", { class: "step" }, h("h4", {}, title), h("p", {}, summary), ...more);
+  return h("li", { class: "step" }, h("h3", {}, title), h("p", {}, summary), ...more);
 }
 
 // ---------- Nonce dipakai ulang ----------

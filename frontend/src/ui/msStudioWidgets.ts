@@ -104,7 +104,7 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
     } else {
       nodeBtns.push(h("p", { class: "note" }, "Mode simulasi memakai koin tiruan: transaksi tersusun dan ditandatangani sungguhan, tetapi tidak ada di jaringan mana pun."));
     }
-    fill(coinBox, h("h5", {}, fromNode ? "Koin dari node (dapat dibelanjakan)" : "Koin (simulasi)"), h("table", { class: "kv" }, h("tbody", {}, ...rows)), ...nodeBtns, coinMsg);
+    fill(coinBox, h("h4", {}, fromNode ? "Koin dari node (dapat dibelanjakan)" : "Koin (simulasi)"), h("table", { class: "kv" }, h("tbody", {}, ...rows)), ...nodeBtns, coinMsg);
   };
 
   async function loadNode(prefix: string) {
@@ -134,7 +134,7 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
     if (!destIn.value) ensureDest();
     const go = h("button", { type: "button", id: "ms-build" }, "Susun PSBT (Creator + Updater)");
     go.addEventListener("click", doBuild);
-    const parts: (Node | null)[] = [h("h5", {}, "1. Susun PSBT"),
+    const parts: (Node | null)[] = [h("h4", {}, "1. Susun PSBT"),
       h("p", {}, h("label", {}, "Tujuan ", destIn), " ", h("label", {}, "Jumlah (sat) ", amtIn), " ", h("label", {}, "Fee (sat/vB) ", feeIn), " ", go)];
     if (buildError) parts.push(h("p", { class: "result bad", role: "alert", id: "ms-builderr" }, buildError));
     if (build) {
@@ -152,7 +152,7 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
 
   const drawSign = () => {
     if (!build) { fill(signBox); return; }
-    const parts: (Node | null)[] = [h("h5", {}, `2. Tanda tangan (butuh ${m} dari ${N}, masing-masing di SALINAN PSBT sendiri)`)];
+    const parts: (Node | null)[] = [h("h4", {}, `2. Tanda tangan (butuh ${m} dari ${N}, masing-masing di SALINAN PSBT sendiri)`)];
     keys.forEach((k, i) => {
       const done = copies[i] !== null;
       const b = h("button", { type: "button", class: "ghost", "data-signer": String(i), disabled: done }, done ? `Penanda tangan ${i + 1} ✔` : `Tanda tangani sebagai penanda tangan ${i + 1}`);
@@ -203,7 +203,7 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
 
   const drawSend = () => {
     if (!finalHex || !build) { fill(sendBox); return; }
-    if (!useNode) { fill(sendBox, h("h5", {}, "3. Siarkan"), h("p", { class: "note" }, "Mode simulasi tidak menyiarkan apa pun. Untuk mencoba siaran, pakai mode “Node regtest lokal”. Transaksi ke signet/testnet4 dikerjakan di widget Modul 3 Menengah, dengan konfirmasi eksplisit milik Anda.")); return; }
+    if (!useNode) { fill(sendBox, h("h4", {}, "3. Siarkan"), h("p", { class: "note" }, "Mode simulasi tidak menyiarkan apa pun. Untuk mencoba siaran, pakai mode “Node regtest lokal”. Transaksi ke signet/testnet4 dikerjakan di widget Modul 3 Menengah, dengan konfirmasi eksplisit milik Anda.")); return; }
     const g = gate();
     const btn = h("button", { type: "button", id: "ms-send", disabled: !g.allowed || busy }, "Siarkan ke node regtest lokal");
     btn.addEventListener("click", async () => {
@@ -218,7 +218,7 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
     const reasons = h("ul", { class: "note", id: "ms-reasons" });
     const drawReasons = () => fill(reasons, ...gate().reasons.map((r) => h("li", {}, r)));
     drawReasons();
-    fill(sendBox, h("h5", {}, "3. Siarkan (hanya ke node regtest Anda sendiri)"),
+    fill(sendBox, h("h4", {}, "3. Siarkan (hanya ke node regtest Anda sendiri)"),
       h("table", { class: "kv confirm" }, h("tbody", {},
         h("tr", {}, h("th", {}, "Jaringan"), h("td", {}, "regtest (lokal)")),
         h("tr", {}, h("th", {}, "Tujuan"), h("td", {}, h("code", {}, destIn.value))),
@@ -233,5 +233,5 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
 
   wallet.loadConfig().then((c) => { cfg = c; if (finalHex) drawSend(); }).catch(() => { /* konfigurasi opsional; penyiaran tetap terkunci */ });
   drawAll();
-  return h("div", { class: "widget" }, h("h4", {}, "Studio PSBT multisig"), top, coinBox, buildBox, signBox, sendBox);
+  return h("div", { class: "widget" }, h("h3", {}, "Studio PSBT multisig"), top, coinBox, buildBox, signBox, sendBox);
 }

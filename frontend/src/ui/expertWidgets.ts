@@ -22,7 +22,7 @@ const short = (s: string, n = 10) => (s.length > n * 2 ? `${s.slice(0, n)}…${s
 const randKey = (): bigint => fromBytes(secp256k1.utils.randomSecretKey());
 const pubOf = (d: bigint) => pointToCompressed(pubFromPriv(d)!);
 const rnd32 = (): Uint8Array => secp256k1.utils.randomSecretKey();
-const step = (title: string, summary: string, ...more: (HTMLElement | null)[]) => h("li", { class: "step" }, h("h4", {}, title), h("p", {}, summary), ...more);
+const step = (title: string, summary: string, ...more: (HTMLElement | null)[]) => h("li", { class: "step" }, h("h3", {}, title), h("p", {}, summary), ...more);
 
 // ---------- Multisig + PSBT ----------
 type Who = "Alice" | "Bob" | "Carol";
@@ -91,7 +91,7 @@ export function multisigPsbtWidget(): HTMLElement {
       h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Penanda tangan", "Kunci publik (urutan skrip BIP67)"].map((x) => h("th", {}, x)))), h("tbody", {}, ...parsed.keys.map((k) => h("tr", {}, h("td", {}, who(k)), h("td", {}, h("code", {}, short(bytesToHex(k), 12))))))),
       h("p", {}, "Alamat P2WSH: ", h("b", {}, p2wshAddress(script, "tb"))),
       behind("witnessScript", h("p", { class: "note" }, "Skrip (disassembly):"), hex(disasm(script)), h("p", { class: "note" }, "Hex:"), hex(bytesToHex(script)), h("p", { class: "note" }, "Alamat = Bech32(“tb”, v0, SHA-256(witnessScript)): program 32 byte, sehingga alamat lebih panjang (62 karakter) daripada P2WPKH (42).")),
-      h("h4", {}, "Alur PSBT"),
+      h("h3", {}, "Alur PSBT"),
       h("div", { class: "row" },
         btn("1. Creator", () => { reset(); base = createPsbt(unsignedTx()); say("PSBT dibuat dari transaksi tak bertanda tangan. UTXO pendanaan di sini TIRUAN.", true); }, true, false),
         btn("2. Updater", () => { updateInput(base!, 0, { witnessUtxo: { value: 100000n, script: hexToBytes("0020" + bytesToHex(sha256Of(script))) }, witnessScript: script }); say("Menambahkan UTXO witness dan witnessScript.", true); }, !!base && !base.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO)),
@@ -148,7 +148,7 @@ export function schnorrWidget(): HTMLElement {
         step("2. Nonce deterministik", "k = TaggedHash(“BIP0340/nonce”, d ⊕ H(aux) ‖ P ‖ m); R = k·G (dipaksa y genap).", hex(`R.x = ${bytesToHex(tr.R)}`)),
         step("3. Tantangan e", "e = TaggedHash(“BIP0340/challenge”, R.x ‖ P ‖ m) mod n. Tidak ada invers modular, tidak ada nilai x(R) mod n.", hex(`e = ${tr.e.toString(16).padStart(64, "0")}`)),
         step("4. s", "s = k + e·d mod n. Tanda tangan = R.x ‖ s (64 byte).", hex(bytesToHex(tr.signature)))),
-      h("h4", {}, "Verifikasi"),
+      h("h3", {}, "Verifikasi"),
       h("label", { for: "sc-tamper" }, "Skenario", tamper),
       h("p", { class: "note" }, "Cek: R = s·G − e·P harus punya y genap dan x = r. Persamaan linear ini yang memungkinkan agregasi kunci (MuSig) dan verifikasi batch."),
       h("p", { class: v.ok ? "result ok" : "result bad" }, v.ok ? "✔ Tanda tangan VALID." : `✘ TIDAK valid: ${v.reason}`),
@@ -202,7 +202,7 @@ export function taprootWidget(): HTMLElement {
         withTree ? step("2. Pohon skrip (MAST)", "Dua daun: “‹xA› OP_CHECKSIG” dan “‹xB› OP_CHECKSIG”. TapLeaf = TaggedHash(“TapLeaf”, versi ‖ panjang ‖ skrip); cabang diurutkan lalu di-hash dengan “TapBranch”.", hex(`daun A ${short(bytesToHex(tapLeafHash(leafA)), 10)}`), hex(`daun B ${short(bytesToHex(tapLeafHash(leafB)), 10)}`), hex(`Merkle root ${bytesToHex(info.root)}`)) : step("2. Tanpa pohon skrip", "Tweak hanya memakai P (BIP86): tidak ada jalur skrip tersembunyi.", null),
         step("3. Tweak dan kunci output", "t = TaggedHash(“TapTweak”, P ‖ merkleRoot); Q = P + t·G. Q (x-only) ada di scriptPubKey.", hex(`t = ${bytesToHex(tw.tweak)}`), hex(`Q = ${bytesToHex(tw.outputKey)} (paritas ${tw.parity})`)),
         step("4. Alamat", "Bech32m, witness v1, prefiks tb1p di jaringan uji.", h("p", { class: "address" }, h("b", {}, addr)), withTree ? h("p", { class: "note" }, `Alamat hanya-kunci dari kunci internal yang sama: ${short(noTree, 14)} (berbeda karena tidak ada komitmen ke pohon).`) : null)),
-      h("h4", {}, "Dua cara membelanjakan"),
+      h("h3", {}, "Dua cara membelanjakan"),
       h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Jalur", "Witness", "Terungkap ke jaringan", "Valid"].map((x) => h("th", {}, x)))), h("tbody", {},
         h("tr", {}, h("td", {}, "Jalur kunci"), h("td", {}, "1 item: tanda tangan 64 byte (kunci privat terkoreksi)"), h("td", {}, "tidak ada skrip; tampak seperti pembayaran biasa"), h("td", {}, keyOk ? "✔" : "✘")),
         withTree ? h("tr", {}, h("td", {}, "Jalur skrip (daun A)"), h("td", {}, `3 item: tanda tangan 64 B + skrip ${leafA.script.length} B + control block ${cbA.length} B`), h("td", {}, "hanya daun A; daun B tetap rahasia"), h("td", {}, scriptOk ? "✔" : "✘")) : null)),

@@ -32,5 +32,5 @@ export function sighashLabWidget(): HTMLElement {
   };
   run.addEventListener("click", draw);
   draw();
-  return h("div", { class: "widget" }, h("h4", {}, "Lab sighash"), h("p", { class: "banner-inline" }, "Simulasi: kunci acak sesaat dan koin tiruan. Tidak ada jaringan."), run, out);
+  return h("div", { class: "widget" }, h("h3", {}, "Lab sighash"), h("p", { class: "banner-inline" }, "Simulasi: kunci acak sesaat dan koin tiruan. Tidak ada jaringan."), run, out);
 }

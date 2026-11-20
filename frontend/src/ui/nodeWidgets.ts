@@ -75,7 +75,7 @@ export function nodeWidget(ports: NodePorts): HTMLElement {
     }
   });
 
-  return h("div", { class: "widget" }, h("h4", {}, "Node regtest lokal"),
+  return h("div", { class: "widget" }, h("h3", {}, "Node regtest lokal"),
     h("p", { class: "banner-inline" }, "Opsional. Butuh Bitcoin Core milik Anda sendiri berjalan dengan -regtest (jaringan pribadi, koin tak bernilai). Backend menolak chain selain regtest."),
     btnStatus, statusBox,
     h("label", {}, "Tinggi blok ", heightIn), " ", btnBlock, blockBox);

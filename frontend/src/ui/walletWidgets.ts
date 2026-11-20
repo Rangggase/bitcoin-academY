@@ -14,7 +14,7 @@ const HRP = TEST_HRPS[0]; // "tb": testnet/signet. Tidak ada pilihan mainnet di 
 const hex = (s: string) => h("code", { class: "hex" }, s);
 
 function step(n: number, title: string, summary: string, ...more: (Node | null)[]): HTMLElement {
-  return h("li", { class: "step" }, h("h4", {}, `${n}. ${title}`), h("p", {}, summary), ...more);
+  return h("li", { class: "step" }, h("h3", {}, `${n}. ${title}`), h("p", {}, summary), ...more);
 }
 
 /**
@@ -109,6 +109,11 @@ export function walletFlowWidget(): HTMLElement {
     current = hexToBytes(t.mnemonic.entropyHex);
     out.replaceChildren(renderWallet(t, session.passphrase));
   });
+  if (session?.trace) {
+    current = hexToBytes(session.trace.mnemonic.entropyHex);
+    pass.value = session.passphrase;
+    out.replaceChildren(renderWallet(session.trace, session.passphrase));
+  }
   pass.addEventListener("input", draw);
 
   const useEnt = h("button", { type: "button", class: "ghost" }, "Pakai entropi ini");
@@ -178,15 +183,22 @@ export function publicWalletView(t: WalletTrace | null, current: number): PipeVi
   return v;
 }
 
-/** Salinan kecil placeInVisual (berkas kunci ini tidak mengimpor modul tata letak). */
-function placeInVisualLocal(el: HTMLElement, x: number, y: number, visible: boolean): void {
+/**
+ * (Salinan dari modules/level/levelRoom.ts; berkas kunci ini tidak mengimpor modul tata letak.) Tempatkan banyak label sekaligus di dalam zona Visual. Urutan baca-lalu-tulis: posisi zona dan lebar label dibaca
+ * SEKALI (satu layout), baru transform ditulis. Membaca layout di sela penulisan memicu layout berulang tiap label
+ * (terukur ±300 ms per frame di halaman level yang panjang).
+ */
+function placeLabelsLocal(items: { el: HTMLElement; x: number; y: number; visible: boolean }[]): void {
   const zone = document.getElementById("lr-visual")?.getBoundingClientRect();
-  const w = el.offsetWidth || 140;
-  const inside = !!zone && visible && x > zone.left - 4 && x < zone.right + 4;
-  el.hidden = !inside;
-  if (!inside || !zone) return;
-  const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, x));
-  el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+  const widths = items.map((it) => it.el.offsetWidth || 140);
+  items.forEach((it, i) => {
+    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4;
+    if (it.el.hidden !== !inside) it.el.hidden = !inside;
+    if (!inside || !zone) return;
+    const w = widths[i];
+    const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, it.x));
+    it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(it.y)}px) translate(-50%, -100%)`;
+  });
 }
 
 export interface M2VisualParts { controls: HTMLElement; fallback: HTMLElement; data: HTMLElement; labels: HTMLElement; description: string; dispose: () => void }
@@ -268,14 +280,16 @@ export function m2Visual(stage: Stage): M2VisualParts {
     for (const [k, p] of a) nx += `${k}:${Math.round(p.x)},${Math.round(p.y)},${p.visible}|`;
     if (nx === sig) return;
     sig = nx;
+    const items: { el: HTMLElement; x: number; y: number; visible: boolean }[] = [];
     st.forEach((x, i) => {
       if (!tags[i]) return;
       tags[i].textContent = `${x.label} · ${x.size} ${x.unit}${x.secret ? " · RAHASIA" : ""}`;
       tags[i].classList.toggle("secret", x.secret);
       tags[i].classList.toggle("on", i === current);
       const p = a.get(`stage:${i}`);
-      placeInVisualLocal(tags[i], p?.x ?? 0, p?.y ?? 0, !!p?.visible && Math.abs(i - current) <= 1);
+      items.push({ el: tags[i], x: p?.x ?? 0, y: p?.y ?? 0, visible: !!p?.visible && Math.abs(i - current) <= 1 });
     });
+    placeLabelsLocal(items);
   });
   stage.onPick((key) => { if (key.startsWith("stage:")) { current = Number(key.slice(6)); render(); } });
   const unsub = session.subscribe(render);

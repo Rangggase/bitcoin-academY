@@ -48,7 +48,7 @@ export function txSizeWidget(): HTMLElement {
           h("tbody", {}, ...e.rows.map((x) => h("tr", {}, h("td", {}, x.part), h("td", {}, String(x.count)), h("td", {}, String(x.nonWitness)), h("td", {}, String(x.witness)), h("td", {}, String(x.weight)))),
             h("tr", { class: "total" }, h("td", {}, h("b", {}, "Total")), h("td", {}), h("td", {}, h("b", {}, String(e.nonWitnessBytes))), h("td", {}, h("b", {}, String(e.witnessBytes))), h("td", {}, h("b", {}, String(e.weight))))))),
         h("p", { class: "result" }, `Bobot ${e.weight} WU → vsize = ceil(${e.weight} / 4) = ${e.vsize} vbyte (tepatnya ${e.vsizeExact}). Ukuran penuh ${e.totalBytes} byte. Fee pada ${r} sat/vB = ${fmtSat(feeFor(e.vsize, r))} sat.`),
-        h("h4", {}, "Bandingkan jenis input (jumlah input sama, output sama)"),
+        h("h3", {}, "Bandingkan jenis input (jumlah input sama, output sama)"),
         h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Jenis input", "vbyte", `Fee @ ${r} sat/vB`, "Hemat vs legacy"].map((x) => h("th", {}, x)))),
           h("tbody", {}, ...cmp.map((c) => h("tr", {}, h("td", {}, INPUT_SPECS[c.t].label), h("td", {}, String(c.vsize)), h("td", {}, `${fmtSat(c.fee)} sat`), h("td", {}, c.t === "p2pkh" ? "-" : `${Math.round((1 - c.fee / legacy) * 100)}%`)))),),
         real,
@@ -61,8 +61,8 @@ export function txSizeWidget(): HTMLElement {
   draw();
   return h("div", { class: "widget", role: "group", "aria-label": "Kalkulator ukuran transaksi" },
     h("p", { class: "note" }, "Atur jumlah input dan output per jenis. Angka awal (1 input P2WPKH, 2 output P2WPKH) = transaksi dari Menengah: 562 WU = 141 vbyte."),
-    h("h4", {}, "Input"), h("div", { class: "grid2" }, ...inTypes.map((t) => labeled(`sz-in-${t}`, INPUT_SPECS[t].label, inEls[t]))),
-    h("h4", {}, "Output"), h("div", { class: "grid2" }, ...outTypes.map((t) => labeled(`sz-out-${t}`, OUTPUT_SPECS[t].label, outEls[t]))),
+    h("h3", {}, "Input"), h("div", { class: "grid2" }, ...inTypes.map((t) => labeled(`sz-in-${t}`, INPUT_SPECS[t].label, inEls[t]))),
+    h("h3", {}, "Output"), h("div", { class: "grid2" }, ...outTypes.map((t) => labeled(`sz-out-${t}`, OUTPUT_SPECS[t].label, outEls[t]))),
     labeled("sz-rate", "Fee rate (sat/vbyte)", rate), labeled("sz-hex", "Bandingkan dengan transaksi nyata", pasteBox), out);
 }
 
@@ -104,10 +104,10 @@ export function feeMarketWidget(): HTMLElement {
       d.simulated ? h("p", { class: "banner-inline" }, "SIMULASI: gambaran mempool yang sibuk, bukan data jaringan. Di jaringan uji fee biasanya serendah minimum karena tidak ada permintaan ekonomi sungguhan.") : h("p", { class: "note" }, `Dibaca dari explorer (${d.network_label}) pada ${d.fetched_at}. Di jaringan uji fee cenderung rendah karena koin tidak bernilai.`),
       h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Target", "Fee rate (sat/vB)", `Fee untuk ${vsize} vB`].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...rows.map(([name, r]) => h("tr", {}, h("td", {}, name), h("td", {}, f1(r)), h("td", {}, `${fmtSat(feeFor(vsize, r))} sat (${satToBtc(feeFor(vsize, r))} tBTC)`)))))),
-      h("h4", {}, "Blok proyeksi di mempool"),
+      h("h3", {}, "Blok proyeksi di mempool"),
       blocks.length ? h("div", { class: "mblocks" }, ...blocks.map((b, i) => h("div", { class: `mblock ${pb === i ? "hit" : ""}`, title: `${b.n_tx} transaksi` },
         h("b", {}, `Blok +${i + 1}`), h("span", {}, `${f1(b.fee_min)}–${f1(b.fee_max)} sat/vB`), h("span", {}, `${fmtSat(b.n_tx)} tx · ${f1(b.vsize / 1000)} kvB`)))) : h("p", { class: "note" }, "Explorer tidak mengembalikan blok proyeksi."),
-      h("h4", {}, "Proyeksi untuk fee rate Anda"),
+      h("h3", {}, "Proyeksi untuk fee rate Anda"),
       h("p", { class: pb === null ? "result bad" : "result ok" }, pb === null
         ? `${rate} sat/vB berada di bawah semua blok proyeksi yang diketahui: kemungkinan menunggu lama (lebih dari ${blocks.length} blok).`
         : `${rate} sat/vB masuk blok proyeksi +${pb + 1} (≈ ${blocksToMinutes(pb)} menit bila blok datang tiap 10 menit).`),

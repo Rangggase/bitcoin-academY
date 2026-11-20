@@ -184,7 +184,7 @@ export function merkleWidget(): HTMLElement {
       h("p", { class: "result" }, `Merkle root: ${short(tree.root, 12)}`),
       comparable ? h("p", { class: "note" }, "Simpul berwarna kuning berbeda dari pohon awal. Perhatikan bahwa hanya jalur dari transaksi yang diubah sampai akar yang ikut berubah.") : h("p", { class: "note" }, "Jumlah transaksi diubah, jadi tidak ada pembanding dengan pohon awal."),
       levelsEl,
-      h("h4", {}, "Bukti Merkle (SPV)"),
+      h("h3", {}, "Bukti Merkle (SPV)"),
       h("label", { for: "mk-sel" }, "Buktikan transaksi", select),
       h("p", {}, `Untuk membuktikan Tx ${sel + 1} ada di blok, cukup ${proof.length} hash saudara (bukan ${texts.length} transaksi penuh):`),
       h("ol", { class: "proof" }, ...usedProof.map((s) => h("li", {}, `${s.side === "left" ? "kiri" : "kanan"}: `, h("code", { title: s.sibling }, short(s.sibling, 8))))),
@@ -217,7 +217,7 @@ export function chainWidget(): HTMLElement {
       rest.addEventListener("click", () => { spent += remine(chain, i, chain.length - 1); draw(); });
       const chip = (ok: boolean, okT: string, badT: string) => h("span", { class: `chip ${ok ? "ok" : "bad"}` }, ok ? `✔ ${okT}` : `✘ ${badT}`);
       return h("article", { class: `blk ${s.valid ? "valid" : "broken"}` },
-        h("h4", {}, `Blok ${i}`, h("span", { class: "chips" }, chip(s.powOk, "PoW", "PoW gagal"), chip(s.linkOk, "sambungan", "sambungan putus"))),
+        h("h3", {}, `Blok ${i}`, h("span", { class: "chips" }, chip(s.powOk, "PoW", "PoW gagal"), chip(s.linkOk, "sambungan", "sambungan putus"))),
         h("label", {}, "Data", inp),
         h("p", { class: "note" }, "Hash sebelumnya: ", h("code", { title: b.prevHash }, short(b.prevHash, 8))),
         h("p", { class: "note" }, `Nonce: ${fmt(b.nonce)} · Hash: `, h("code", { title: s.hash }, short(s.hash, 8))),
