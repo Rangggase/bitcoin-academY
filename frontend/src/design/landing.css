@@ -1,14 +1,17 @@
 /* Landing: canvas penuh di belakang, cerita gulir di depan, rel waktu kanan, HUD kiri-bawah, callout di atas scene. */
 
-body.on-landing main { max-width: none; padding: 0; }
+body.on-landing main, body.on-room main { max-width: none; padding: 0; }
+#app { position: relative; z-index: 1; }
 body.on-landing footer { position: relative; z-index: 2; }
 .landing { position: relative; }
 
 .scene, .scene-fallback { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; transition: opacity var(--dur-comp) var(--ease-out); }
 .scene-fallback { display: grid; place-items: center; pointer-events: none; }
 .scene-fallback:empty { display: none; }
-.landing.is-2d .scene, .landing.is-2d .hud-btn { display: none; }
-.landing.past-story .scene, .landing.past-story .scene-fallback { opacity: 0.25; }
+body[data-scene="2d"] .landing .hud-btn { display: none; }
+.scene[hidden] { display: none; }
+.scene.scene-fade { opacity: 0; transition: opacity 180ms linear; }
+.scene-dim { opacity: 0.25; }
 .fallback-svg { width: min(92vw, 900px); height: auto; opacity: .8; }
 .fb-globe { fill: rgba(42, 140, 138, 0.08); stroke: var(--teal-dim); stroke-width: 1; }
 .fb-lat { fill: none; stroke: rgba(42, 140, 138, 0.35); stroke-width: .6; }

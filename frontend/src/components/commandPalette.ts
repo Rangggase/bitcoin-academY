@@ -9,6 +9,7 @@ import { type PaletteItem, searchPalette } from "./logic";
 function items(store: ProgressStore): PaletteItem[] {
   const out: PaletteItem[] = [
     { id: "p-home", title: "Beranda", group: "Halaman", href: "#/" },
+    { id: "p-map", title: "Peta modul", group: "Halaman", href: "#/peta", keywords: "orbit stasiun 3D" },
     { id: "p-gloss", title: "Glosarium", group: "Halaman", href: "#/glosarium" },
     { id: "p-sec", title: "Keamanan", group: "Halaman", href: "#/keamanan" },
     { id: "p-cat", title: "Katalog komponen", group: "Halaman", href: "#/katalog", keywords: "design system" },

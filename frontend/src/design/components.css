@@ -139,3 +139,54 @@ main:focus-visible, main:focus { outline: none; }
   .site-header nav a { font-size: var(--fs-14); }
 }
 .cp-bar input.cp-input { border: 0; background: transparent; padding: .2rem 0; width: auto; }
+
+/* Loader stage (scene 3D sedang disiapkan) */
+.stage-loader { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; }
+
+/* Tooltip */
+.tip-wrap { position: relative; display: inline-block; max-width: 100%; }
+.tooltip { position: absolute; left: 0; top: calc(100% + 6px); z-index: 25; width: min(320px, 80vw); padding: .5rem .7rem; background: var(--bg-panel-solid); border: 1px solid var(--cyan-mid); color: var(--text-high); font-size: var(--fs-14); line-height: 1.45; box-shadow: var(--glow-1); opacity: 0; visibility: hidden; transition: opacity var(--dur-micro) var(--ease-out); pointer-events: none; }
+.tip-on .tooltip { opacity: 1; visibility: visible; }
+
+/* Halaman ruang (peta + ruang modul): panel kiri di atas scene */
+.room-page { position: relative; min-height: calc(100vh - 120px); padding: 4vh max(16px, 4vw) 6vh; }
+.room-panel { max-width: 480px; position: relative; z-index: 2; background: rgba(21, 14, 23, 0.9); }
+.room-panel h1 { font-size: clamp(var(--fs-24), 3.2vw, var(--fs-32)); }
+.legend { list-style: none; padding: 0; display: grid; gap: .35rem; font-size: var(--fs-14); color: var(--text-mid); }
+.station-list, .levels-room { list-style: none; padding: 0; display: grid; gap: .5rem; margin: 1rem 0; }
+.station-item, .lv-item { display: grid; gap: .25rem; padding: .7rem .9rem; border: 1px solid var(--line-panel); text-decoration: none; color: var(--text-high); background: rgba(95, 245, 232, 0.03); min-height: 44px; }
+.station-item:hover, .station-item:focus-visible, a.lv-item:hover, a.lv-item:focus-visible { border-color: var(--cyan-mid); box-shadow: var(--glow-1); }
+.lv-item { grid-template-columns: auto 1fr; align-items: center; column-gap: .6rem; }
+.lv-item .note { grid-column: 1 / -1; margin: 0; }
+.lv-name { font: 600 var(--fs-16)/1.2 var(--font-display); }
+.lv-locked { color: var(--text-mid); cursor: help; grid-template-columns: auto auto 1fr; }
+.lv-locked .lv-name { color: var(--text-mid); }
+.station-title { font: 600 var(--fs-16)/1.3 var(--font-display); }
+.station-rings { display: flex; gap: 4px; }
+.ring-seg { width: 34px; height: 5px; border-radius: 3px; }
+.seg-selesai { background: var(--cyan-core); box-shadow: var(--glow-1); }
+.seg-terbuka { background: transparent; border: 1px solid var(--cyan-mid); }
+.seg-terkunci { background: rgba(159, 184, 182, 0.35); }
+.seg-belum-ada { background: transparent; border: 1px dashed rgba(159, 184, 182, 0.45); }
+.room-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: 1rem; }
+.station-labels { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.station-label { position: absolute; left: 0; top: 0; pointer-events: auto; display: grid; gap: .1rem; padding: .35rem .6rem; background: rgba(7, 6, 11, 0.8); border: 1px solid var(--line-panel); color: var(--text-high); text-decoration: none; font-size: var(--fs-12); white-space: nowrap; }
+.station-label:hover { border-color: var(--cyan-mid); }
+.station-label .station-title { font-size: var(--fs-14); }
+.station-sum { color: var(--text-mid); }
+body[data-scene="2d"] .station-labels, body[data-scene="none"] .station-labels { display: none; }
+.fb-seg { fill: none; stroke-width: 3; }
+.fb-selesai { stroke: var(--cyan-core); } .fb-terbuka { stroke: var(--cyan-mid); opacity: .7; } .fb-terkunci { stroke: var(--text-mid); opacity: .45; } .fb-belum-ada { stroke: var(--text-mid); opacity: .2; stroke-dasharray: 2 3; }
+.fb-dim { opacity: .25; }
+@media (max-width: 767px) {
+  .room-page { padding: 46vh 12px 4vh; }
+  .room-panel { max-width: none; }
+  .station-label { display: none; }
+}
+
+/* Konten di atas scene tidak boleh menghalangi pointer ke canvas (drag kamera, klik stasiun) kecuali di elemen nyata. */
+.room-page, .landing .story { pointer-events: none; }
+.room-panel, .station-label, .landing .story > *, .landing .story a, .landing .story button { pointer-events: auto; }
+body.on-room #app, body.on-landing #app, body.on-room .shell, body.on-landing .shell, body.on-room main, body.on-landing main { pointer-events: none; }
+.site-header, footer, .banner, dialog { pointer-events: auto; }
+.lv-item .status-badge { justify-self: start; }

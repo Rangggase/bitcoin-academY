@@ -12,17 +12,22 @@ import { installCommandPalette } from "./components/commandPalette";
 import { icon } from "./components/icon";
 import { applyDocumentSettings, settingsButton } from "./components/settingsDialog";
 import { landingPage } from "./modules/landing/landing";
+import { mapPage, moduleRoomPage, stationsFrom } from "./modules/map/mapPages";
+import { type SceneSpec, createStage } from "./three/stage";
 import { SettingsStore, settingsStorage } from "./settings/store";
 import { leavePage } from "./ui/lifecycle";
 import { LEVELS, type LevelId, type ModuleId, ProgressStore, browserStorage } from "./progress/store";
 import { h } from "./ui/dom";
-import { glossaryPage, levelPage, modulePage, notFound, securityPage } from "./ui/pages";
+import { glossaryPage, levelPage, notFound, securityPage } from "./ui/pages";
 
 const store = new ProgressStore(browserStorage());
 const settings = new SettingsStore(settingsStorage());
 applyDocumentSettings(settings.get());
 settings.subscribe(applyDocumentSettings);
 const palette = installCommandPalette(store);
+const stage = createStage(settings); // satu canvas 3D bersama untuk semua halaman
+let nextScene: SceneSpec | null = null;
+stage.setStations(stationsFrom(store)); // data progres untuk ruang orbit (disiapkan di latar)
 const root = document.getElementById("app")!;
 
 function layout(content: HTMLElement): HTMLElement {
@@ -46,7 +51,9 @@ function layout(content: HTMLElement): HTMLElement {
 
 function route(): HTMLElement {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts.length === 0) return landingPage(store, settings);
+  nextScene = null;
+  if (parts.length === 0) { nextScene = { room: "core" }; return landingPage(store, stage); }
+  if (parts[0] === "peta") { nextScene = { room: "orbit", focus: null }; return mapPage(store, stage); }
   if (parts[0] === "glosarium") return glossaryPage(parts[1] ? decodeURIComponent(parts[1]) : "");
   if (parts[0] === "katalog") {
     // Katalog dimuat malas: tidak masuk bundle awal.
@@ -63,7 +70,7 @@ function route(): HTMLElement {
   if (parts[0] === "modul" && parts[1]) {
     const m = parts[1] as ModuleId;
     if (!["m1", "m2", "m3", "m4"].includes(m)) return notFound();
-    if (!parts[2]) return modulePage(store, m);
+    if (!parts[2]) { nextScene = { room: "orbit", focus: m }; return moduleRoomPage(store, stage, m) ?? notFound(); }
     if (LEVELS.includes(parts[2] as LevelId)) return levelPage(store, m, parts[2] as LevelId, render);
   }
   return notFound();
@@ -75,6 +82,8 @@ function render(): void {
   lastHash = location.hash;
   leavePage();
   root.replaceChildren(layout(route()));
+  document.body.classList.toggle("on-room", nextScene?.room === "orbit");
+  stage.show(nextScene);
   window.scrollTo(0, scrollY);
   if (scrollY === 0) document.getElementById("konten")?.focus({ preventScroll: true });
 }

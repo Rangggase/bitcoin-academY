@@ -85,3 +85,18 @@ export function tabs(o: { label: string; items: { id: string; label: string; con
   select(Math.min(o.initial ?? 0, o.items.length - 1), false);
   return h("div", { class: "tabs" }, list, panelEl);
 }
+
+// ---------- Tooltip (hover dan fokus keyboard; Esc menyembunyikan; teks juga dibaca pembaca layar) ----------
+let tipSeq = 0;
+export function withTooltip(trigger: HTMLElement, text: string): HTMLElement {
+  const id = `tip${++tipSeq}`;
+  const tip = h("span", { role: "tooltip", id, class: "tooltip" }, text);
+  trigger.setAttribute("aria-describedby", id);
+  const wrap = h("span", { class: "tip-wrap" }, trigger, tip);
+  const show = () => wrap.classList.add("tip-on");
+  const hide = () => wrap.classList.remove("tip-on");
+  for (const ev of ["mouseenter", "focusin"]) wrap.addEventListener(ev, show);
+  for (const ev of ["mouseleave", "focusout"]) wrap.addEventListener(ev, hide);
+  wrap.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  return wrap;
+}

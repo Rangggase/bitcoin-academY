@@ -111,4 +111,14 @@ describe("penjaga keamanan kunci", () => {
     expect(s.includes("clipboard")).toBe(false);
     expect(/setAttribute\([^)]*getSecret/.test(s)).toBe(false);
   });
+
+  it("three.js dan postprocessing hanya diimpor oleh kode 3D yang dimuat malas (bundle awal tetap ringan)", () => {
+    for (const f of files) {
+      const p = posix(f);
+      const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      if (imports.some((i) => i === "three" || i === "postprocessing")) expect(/^src\/three\/(engine|rooms)\/|^src\/three\/sceneHost\.ts$/.test(p), `${p} mengimpor three.js`).toBe(true);
+    }
+    const stage = readFileSync("src/three/stage.ts", "utf8");
+    expect(/import \{[^}]*\} from "\.\/sceneHost"/.test(stage)).toBe(false); // hanya import() dinamis / type
+  });
 });
