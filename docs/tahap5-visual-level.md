@@ -1,6 +1,6 @@
-# Tahap 5: Visual per level, laporan (bagian 1 dan 2)
+# Tahap 5: Visual per level, laporan (bagian 1–3)
 
-Status: **bagian 1 dan 2 selesai** (Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah). Bagian berikutnya: lihat akhir dokumen.
+Status: **bagian 1–3 selesai** (Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah). Bagian berikutnya: lihat akhir dokumen.
 Tanggal: 21 Nov 2026.
 
 ## Ruang level: Materi · Visual · Data
@@ -95,5 +95,37 @@ Screenshot: `docs/screenshots/tahap5/`.
 - Uji pertama keliru menekan tombol "Mulai menambang" milik widget lama di Materi; selector kini dibatasi ke zona Visual.
 - Kamera dibidik ke pusat bounding box pohon. Node duplikat membuat pohon lebih lebar di kanan, sehingga sebelumnya satu daun keluar dari kolom Visual.
 
+## Bagian 3: Modul 2 Menengah, pohon derivasi BIP32 (`rooms/hdRoom.ts`, `ui/hdWidgets.ts`)
+- **Pohon yang tumbuh** dari `m` ke alamat:
+  - Empat cabang purpose (44', 49', 84', 86'); cabang terpilih tumbuh penuh (coin type 1' → akun → rantai → alamat) dan menyala.
+  - Cabang lain tampil sebagai **tunas** redup. Node baru tumbuh dari induknya; saat gerakan dikurangi, node langsung muncul.
+  - Pilih lewat tombol, klik node di canvas, atau dari penjelajah di Materi.
+- **Hardened vs normal:** segmen hardened (purpose', coin', akun') diberi **cincin kuning dan garis ganda**; change dan index digambar garis tunggal.
+- **Batas xpub:** garis hijau putus-putus di bawah tingkat akun menandai bagian yang bisa diturunkan dari xpub, yaitu kunci publik saja (watch-only).
+- **Daun = alamat**, masing-masing dengan **glif dari SHA-256 kunci publiknya**.
+- **Aturan keamanan visual:**
+  - Canvas hanya menerima struktur jalur dan SHA-256 kunci publik tiap daun.
+  - `assertPublicView` menolak data yang memuat mnemonic, kunci master, chain code, kunci akun, atau kunci privat daun. Tes unit memastikannya dengan vektor `abandon … about`.
+- **Satu sesi** untuk visual, zona Data, dan penjelajah HD di Materi: mengubah skema/akun/rantai di satu tempat ikut mengubah yang lain. Langganan penjelajah lama dilepas sendiri saat halaman digambar ulang.
+- **Kolom rahasia:** mnemonic di penjelajah Materi (sebelumnya polos di panel "Lihat di balik layar") dan WIF alamat terpilih di zona Data kini tertutup sampai "Tampilkan".
+- Zona Data: tabel segmen jalur (lapisan, hardened ya/tidak dengan badge, arti), alamat dan kunci publik terpilih, xpub akun (tpub/upub/vpub sesuai skema), lalu WIF dan mnemonic dalam kolom rahasia.
+- Logika murni baru (`data/hdTree.ts`, 5 tes): jalur terpilih, penanda hardened, tunas, induk tiap node, dan validasi pilihan.
+
+### Hasil uji bagian 3
+- `tools/check-m2m.mjs`: **11/11**:
+  - pohon tampil sebelum ada seed (4 cabang berlabel); satu seed untuk tiga zona (alamat /0 sama di Data dan Materi);
+  - mnemonic dan WIF tidak ada di DOM sebelum Tampilkan;
+  - pilih 86' → `m/86'/1'/0'/0/0` dengan alamat `tb1p…`, dan penjelajah Materi ikut;
+  - akun 1' + kembalian + /3 → `m/86'/1'/1'/1/3`; ubah skema dari Materi (49) → visual dan Data ikut (alamat `2…`);
+  - WIF tampil hanya setelah Tampilkan dan hilang setelah Sembunyikan;
+  - axe 0 pelanggaran (desktop dan ponsel); tanpa luapan di 375 px; tanpa galat konsol/CSP.
+- Regresi: ruang level 25/25 (termasuk satu loop render 56/detik di halaman ini), M1 Menengah 13/13, ruang/transisi 18/18, UI 21/21, axe semua level 10/10, unit 488.
+- **FPS** (Intel UHD, 1440×900, 10 alamat): Tinggi 59, Sedang 55, Rendah 59; draw call 38–54.
+- Lighthouse tidak diukur untuk level ini (terkunci di profil kosong Lighthouse; lihat bagian 2).
+
+### Koreksi selama bagian 3
+- Dua kegagalan awal di uji berasal dari selector uji (tabel pertama di Materi adalah tabel anatomi jalur, bukan daftar alamat).
+- Kamera dijauhkan agar keempat cabang purpose masuk kolom Visual. Label "batas xpub" dipindah ke ujung kiri yang kosong, dan hanya alamat terpilih yang diberi label karena daun berdekatan saling menimpa.
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 2 Menengah (pohon BIP32) → Modul 3 Pemula (koin UTXO 3D) → Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
+Modul 3 Pemula (koin UTXO 3D) → Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
