@@ -5,13 +5,14 @@ import type { StationData } from "./data/orbit";
 import { type Anchor, Director } from "./engine/director";
 import { type CoreRoom, createCoreRoom } from "./rooms/coreRoom";
 import { type OrbitRoom, createOrbitRoom } from "./rooms/orbitRoom";
-import type { ChainView, MineView, PipeView } from "./data/levelViews";
+import type { ChainView, HdView, MineView, PipeView } from "./data/levelViews";
 import { type ChainRoom, createChainRoom } from "./rooms/chainRoom";
 import { type PipeRoom, createPipeRoom } from "./rooms/pipeRoom";
 import { type MineRoom, createMineRoom } from "./rooms/mineRoom";
+import { type HdRoom, createHdRoom } from "./rooms/hdRoom";
 
-export type LevelView = ChainView | PipeView | MineView;
-export const LEVEL_ROOMS = ["lv-m1-pemula", "lv-m2-pemula", "lv-m1-menengah"] as const;
+export type LevelView = ChainView | PipeView | MineView | HdView;
+export const LEVEL_ROOMS = ["lv-m1-pemula", "lv-m2-pemula", "lv-m1-menengah", "lv-m2-menengah"] as const;
 
 export interface HostOptions {
   quality: Exclude<QualityLevel, "off">;
@@ -30,7 +31,7 @@ export interface Host {
   ensureCore(onLoaded: () => void): Promise<CoreRoom>;
   orbit(): OrbitRoom;
   go(room: string, instant: boolean): void;
-  levelRoom(id: string): ChainRoom | PipeRoom | MineRoom | null;
+  levelRoom(id: string): ChainRoom | PipeRoom | MineRoom | HdRoom | null;
   setBlocks(b: ChainBlock[]): void;
   setStations(s: StationData[]): void;
   dispose(): void;
@@ -51,9 +52,9 @@ export function createHost(canvas: HTMLCanvasElement, landUrl: string, o: HostOp
       return orbit;
     },
     levelRoom(id) {
-      const existing = director.room<ChainRoom | PipeRoom | MineRoom>(id);
+      const existing = director.room<ChainRoom | PipeRoom | MineRoom | HdRoom>(id);
       if (existing) return existing;
-      const r = id === "lv-m1-pemula" ? createChainRoom(director.ctx) : id === "lv-m2-pemula" ? createPipeRoom(director.ctx) : id === "lv-m1-menengah" ? createMineRoom(director.ctx) : null;
+      const r = id === "lv-m1-pemula" ? createChainRoom(director.ctx) : id === "lv-m2-pemula" ? createPipeRoom(director.ctx) : id === "lv-m1-menengah" ? createMineRoom(director.ctx) : id === "lv-m2-menengah" ? createHdRoom(director.ctx) : null;
       if (r) director.addRoom(r);
       return r;
     },
