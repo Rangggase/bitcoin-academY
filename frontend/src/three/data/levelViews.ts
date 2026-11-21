@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -102,4 +102,13 @@ export interface MineView {
   mining: boolean;
   tree: { levels: string[][]; duplicated: boolean[]; root: string };
   selected: number; // transaksi yang dibuktikan
+}
+
+// ---------- Modul 2 Menengah: pohon derivasi BIP32 ----------
+export interface HdView {
+  kind: "hd";
+  sel: { purpose: number; account: number; change: 0 | 1; leaves: number; selectedLeaf: number };
+  hasWallet: boolean;
+  /** SHA-256 kunci PUBLIK tiap alamat daun (untuk glif); null bila belum ada dompet. Tidak pernah kunci privat. */
+  leafGlyphs: (string | null)[];
 }
