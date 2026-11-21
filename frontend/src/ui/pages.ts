@@ -1,6 +1,7 @@
 import { getLevel, GLOSSARY, MODULES, requirementsOf } from "../content/registry";
 import { type LevelRoomMemory, type LevelVisual, levelRoom } from "../modules/level/levelRoom";
 import { m1Visual } from "../modules/level/m1Visual";
+import { m1mVisual } from "../modules/level/m1mVisual";
 import type { Stage } from "../three/stage";
 import { m2Visual } from "./walletWidgets";
 import { gradeQuiz } from "../content/quiz";
@@ -86,7 +87,7 @@ export function modulePage(store: ProgressStore, id: ModuleId): HTMLElement {
 /** Level yang sudah punya visual 3D sendiri (ruang level tiga zona). Level lain memakai tata letak teks biasa. */
 export function levelSceneId(m: ModuleId, l: LevelId): string | null {
   const id = `lv-${m}-${l}`;
-  return id === "lv-m1-pemula" || id === "lv-m2-pemula" ? id : null;
+  return id === "lv-m1-pemula" || id === "lv-m2-pemula" || id === "lv-m1-menengah" ? id : null;
 }
 
 // Visual level dipakai ulang selama pengguna tetap di level yang sama (mencentang latihan menggambar ulang halaman,
@@ -106,7 +107,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
   const sceneId = stage ? levelSceneId(m, l) : null;
   const key = `${m}/${l}`;
   if (levelCache && levelCache.key !== key) levelCache = null;
-  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false } };
+  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : sceneId === "lv-m1-menengah" ? m1mVisual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false } };
   const visual = stage && sceneId ? levelCache!.visual : null;
 
   const materi = h(

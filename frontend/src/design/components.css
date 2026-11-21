@@ -233,3 +233,12 @@ body[data-scene="2d"] .lr-labels { display: none; }
   .lr-collapse { display: none; }
   .level-room:not(.lr-show-visual) ~ * .lr-tag, .level-room:not(.lr-show-visual) .lr-labels { display: none; }
 }
+
+/* Odometer nonce (Modul 1 Menengah): tiap digit adalah strip 0–9 yang digeser */
+.odometer { display: inline-flex; gap: 2px; padding: .3rem .4rem; background: var(--bg-void); border: 1px solid var(--line-panel); font: 600 var(--fs-20)/1 var(--font-mono); }
+.odo-digit { position: relative; width: .75em; height: 1.2em; overflow: hidden; }
+.odo-strip { position: absolute; left: 0; top: 0; display: grid; grid-auto-rows: 1.2em; transition: transform 140ms var(--ease-out); }
+.odo-strip span { display: grid; place-items: center; color: var(--cyan-core); }
+.odo-instant .odo-strip { transition: none; }
+.lr-mode[hidden] { display: none; }
+.fb-path { stroke: var(--cyan-core); fill: rgba(95, 245, 232, 0.25); } .fb-dup { stroke-dasharray: 3 2; opacity: .6; }

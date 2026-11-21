@@ -87,7 +87,19 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
+}
+
+// ---------- Modul 1 Menengah: mining + pohon Merkle ----------
+export interface MineView {
+  kind: "mine";
+  mode: "mining" | "merkle";
+  hash: string; // hash percobaan terakhir (atau hash yang ditemukan)
+  zeroBits: number; // syarat: minimal n bit nol di depan
+  meets: boolean; // hash ≤ target
+  mining: boolean;
+  tree: { levels: string[][]; duplicated: boolean[]; root: string };
+  selected: number; // transaksi yang dibuktikan
 }
