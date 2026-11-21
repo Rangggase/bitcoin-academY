@@ -1,6 +1,6 @@
-# Tahap 5 (bagian 1): Ruang level, visual Modul 1 Pemula dan Modul 2 Pemula, laporan
+# Tahap 5: Visual per level, laporan (bagian 1 dan 2)
 
-Status: **bagian 1 selesai**. Bagian berikutnya: visual level lain sesuai urutan spesifikasi (lihat akhir dokumen).
+Status: **bagian 1 dan 2 selesai** (Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah). Bagian berikutnya: lihat akhir dokumen.
 Tanggal: 21 Nov 2026.
 
 ## Ruang level: Materi · Visual · Data
@@ -71,5 +71,29 @@ Screenshot: `docs/screenshots/tahap5/`.
 - Modal konfirmasi siaran dua langkah (tahap 3) belum dipasang ke widget transaksi Modul 3; itu bagian dari visual Modul 3.
 - Hanya Chromium dan mesin ini.
 
+## Bagian 2: Modul 1 Menengah, mining dan pohon Merkle (`rooms/mineRoom.ts`, `modules/level/m1mVisual.ts`)
+- **Mining sungguhan per frame:** header 80 byte (versi, hash sebelumnya contoh, **akar Merkle dari transaksi di pohon**, waktu tetap, bits, nonce) di-hash SHA-256 ganda dengan `mineRange`, dipotong ±8 ms per frame agar animasi tetap lancar. Syarat 8/12/16/20 bit nol.
+- **Odometer nonce** (DOM, digit bergulir; tanpa animasi saat gerakan dikurangi) menampilkan nonce yang sedang dicoba.
+- **Cincin 64 batang** di sekitar kubus header = 64 digit heksadesimal hash percobaan terakhir. Batang terdepan yang wajib nol berwarna hijau (nol) atau merah (bukan nol), sisanya teal. Saat hash memenuhi target, kubus dan cincin menyala **oranye** (momen penting).
+- **Pohon Merkle 3D** (bisa diputar dengan seret ±25°): pilih transaksi (tombol, klik daun, atau Tab) → **jalur bukti** dari daun ke akar menyala cyan, **hash saudara** yang menjadi bukti berwarna oranye, dan **node duplikat** di level ganjil digambar transparan bergaris putus (aturan Bitcoin). Transaksi bisa diedit, ditambah, atau dikurangi (1–8).
+- **Garis oranye akar → header:** mengubah satu transaksi mengubah akar Merkle, sehingga header berubah dan nonce yang sudah ditemukan **tidak lagi memenuhi target** (ditulis di status dan di zona Data).
+- Zona Data: mode mining berisi seluruh field header, hash, jumlah bit nol, serta header 80 byte (hex) dan target; mode Merkle berisi langkah bukti (saudara kiri/kanan), jalur hash, akar, dan daftar txid. Verifikasi bukti dihitung ulang dengan `verifyProof`.
+- Logika murni baru (`data/mineMerkle.ts`, 6 tes): digit odometer, nibble hash, syarat nibble untuk n bit, tata letak pohon (induk tepat di tengah anak, duplikat), dan sorotan bukti yang dicocokkan dengan `merkleProof`.
+
+### Hasil uji bagian 2
+- `tools/check-m1m.mjs`: **13/13**:
+  - mining 8 bit (hash diawali `00`); mining 16 bit selesai (contoh: 47.669 percobaan, 1,3–1,7 dtk);
+  - FPS **51 selama menambang** dan odometer bergerak (67 nilai nonce dalam 1,5 dtk);
+  - bukti tx3 dari 5 transaksi = 3 hash saudara, cocok dengan akar; 8 transaksi = 3, 1 transaksi = 0;
+  - ubah transaksi → nonce lama tidak berlaku; 5 label daun mengikuti pohon;
+  - axe 0 pelanggaran di kedua mode dan di ponsel; tanpa luapan di 375 px; tanpa galat konsol/CSP.
+- Regresi: ruang level 24/24 (cek satu loop render kini juga mensyaratkan ≥ 30 callback/detik agar tidak lolos palsu saat scene tidak berjalan; sebelumnya halaman yang terkunci lolos dengan 0), ruang/transisi 18/18, UI 21/21, audit axe semua level 10/10, unit 481.
+- **FPS** (Intel UHD, 1440×900): Tinggi 51/54, Sedang 52/55, Rendah 60/52 (mining/Merkle); draw call 23–39.
+- **Lighthouse tidak diukur untuk level ini:** Lighthouse memakai profil browser kosong, sehingga Modul 1 Menengah terkunci (perlu Pemula selesai) dan yang terukur hanya halaman "level terkunci".
+
+### Koreksi selama bagian 2
+- Uji pertama keliru menekan tombol "Mulai menambang" milik widget lama di Materi; selector kini dibatasi ke zona Visual.
+- Kamera dibidik ke pusat bounding box pohon. Node duplikat membuat pohon lebih lebar di kanan, sehingga sebelumnya satu daun keluar dari kolom Visual.
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 1 Menengah (mining + Merkle 3D) → Modul 2 Menengah (pohon BIP32) → Modul 3 Pemula (koin UTXO 3D) → Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
+Modul 2 Menengah (pohon BIP32) → Modul 3 Pemula (koin UTXO 3D) → Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.

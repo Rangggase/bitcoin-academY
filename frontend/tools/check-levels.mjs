@@ -136,16 +136,18 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
   const page = await ctx.newPage();
   await page.addInitScript(() => {
     localStorage.setItem("bitcoin-academy:visual:v1", JSON.stringify({ quality: "medium", motion: "normal" }));
+    const t = (a) => Object.fromEntries(a.map((x) => [x, true])); // M1 Pemula selesai → M1 Menengah terbuka
+    localStorage.setItem("bitcoin-academy:progress:v1", JSON.stringify({ "m1/pemula": { quizBest: 1, checklist: t(["c-chain", "c-hash", "c-keys", "c-sign", "c-tx"]), exercises: t(["e-hash", "e-blok", "e-tulis"]) } }));
     const orig = window.requestAnimationFrame.bind(window);
     window.__n = 0;
     window.requestAnimationFrame = (f) => orig((t) => { window.__n++; f(t); });
   });
-  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula"]) {
+  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah"]) {
     await page.goto(BASE + hsh);
     await page.waitForTimeout(4000);
     if (hsh.endsWith("pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }
     const n = await page.evaluate(async () => { window.__n = 0; await new Promise((r) => setTimeout(r, 2000)); return window.__n; });
-    ok(`Satu loop render: ${hsh} (≤ 75 callback/detik)`, n / 2 <= 75, `${Math.round(n / 2)}/detik`);
+    ok(`Satu loop render: ${hsh} (30–75 callback/detik)`, n / 2 >= 30 && n / 2 <= 75, `${Math.round(n / 2)}/detik`); // < 30 = scene tidak berjalan (uji tidak sah)
   }
   await ctx.close();
 }
