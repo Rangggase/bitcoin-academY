@@ -145,10 +145,10 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
     window.__n = 0;
     window.requestAnimationFrame = (f) => orig((t) => { window.__n++; f(t); });
   });
-  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah", "#/modul/m2/menengah"]) {
+  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah", "#/modul/m2/menengah", "#/modul/m3/pemula"]) {
     await page.goto(BASE + hsh);
     await page.waitForTimeout(4000);
-    if (hsh.endsWith("pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }
+    if (hsh.endsWith("m1/pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }
     const n = await page.evaluate(async () => { window.__n = 0; await new Promise((r) => setTimeout(r, 2000)); return window.__n; });
     ok(`Satu loop render: ${hsh} (30–75 callback/detik)`, n / 2 >= 30 && n / 2 <= 75, `${Math.round(n / 2)}/detik`); // < 30 = scene tidak berjalan (uji tidak sah)
   }

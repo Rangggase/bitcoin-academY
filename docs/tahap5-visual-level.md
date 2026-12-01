@@ -1,6 +1,6 @@
-# Tahap 5: Visual per level, laporan (bagian 1–3)
+# Tahap 5: Visual per level, laporan (bagian 1–4)
 
-Status: **bagian 1–3 selesai** (Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah). Bagian berikutnya: lihat akhir dokumen.
+Status: **bagian 1–4 selesai** (Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah, Modul 3 Pemula). Bagian berikutnya: lihat akhir dokumen.
 Tanggal: 21 Nov 2026.
 
 ## Ruang level: Materi · Visual · Data
@@ -127,5 +127,36 @@ Screenshot: `docs/screenshots/tahap5/`.
 - Dua kegagalan awal di uji berasal dari selector uji (tabel pertama di Materi adalah tabel anatomi jalur, bukan daftar alamat).
 - Kamera dijauhkan agar keempat cabang purpose masuk kolom Visual. Label "batas xpub" dipindah ke ujung kiri yang kosong, dan hanya alamat terpilih yang diberi label karena daun berdekatan saling menimpa.
 
+## Bagian 4: Modul 3 Pemula, koin UTXO (`rooms/coinRoom.ts`, `modules/level/m3Visual.ts`)
+- **Setiap UTXO = satu koin 3D** dengan nilai (sat) tertulis di muka koin dan glif dari txid-nya. Diameter mengikuti nilai (skala logaritmik), tebal semua koin sama. Koin di mempool (0 konfirmasi) bertepi putus-putus dan tembus pandang.
+- **Tiga susunan** (koin berpindah dengan pegas 170/26; langsung jadi saat gerakan dikurangi):
+  - *Koin terpisah*: klik koin atau tombolnya untuk mendekatkan; zona Data menampilkan outpoint dan rumus konfirmasinya.
+  - *Saldo = tumpukan*: terbesar di dasar. Tinggi tumpukan = jumlah koin, bukan nilai (ditulis di zona Data).
+  - *Bayar*: koin terpilih pindah UTUH ke input (oranye), koin baru untuk penerima dan kembalian muncul, fee berupa serpihan (jumlah serpihan ilustrasi). Bila dana kurang, tidak ada koin output yang digambar.
+- **Satu sesi** (`ui/utxoSession.ts`) untuk Materi, Visual, dan Data: koin, pilihan, jumlah, dan fee sinkron dua arah tanpa kehilangan fokus keyboard.
+- **Data nyata bila ada:** hasil "Cek alamat" di Materi langsung menjadi koin di Visual, berlabel "Data nyata" dan jaringannya; data contoh selalu berlabel SIMULASI. Maksimal 24 koin terbesar digambar; sisanya disebutkan dan tetap dihitung dalam saldo.
+- **Keamanan:** hanya data publik; tidak ada kode kunci, tanda tangan, atau penyiaran di level ini (dijaga tes).
+- **Ponsel (semua level):** panel kendali dibatasi 46% tinggi layar dan label 3D disembunyikan bila jatuh di atas kendali. Sebelumnya panel menutupi scene.
+
+### Hasil uji bagian 4
+- `tools/check-m3p.mjs`: **23/23** (tiga susunan, klik di canvas, sinkron dua arah, dana kurang, kembalian debu, 15/40/0 koin dengan jawaban jaringan TIRUAN, gambar ulang halaman, gerakan dikurangi, mode 2D, ponsel, axe, tanpa permintaan ke luar, tanpa galat konsol/CSP).
+- Uji unit baru 9 (`coins.test.ts`, `utxoSession.test.ts`): koin tidak saling menimpa untuk 1–24 koin, input = output + fee, dan lain-lain. Total unit **497**.
+- Regresi: ruang level 26/26 (halaman ini ikut uji satu loop render), M1 Menengah 13/13, M2 Menengah 11/11, ruang/transisi 18/18, UI 21/21, axe semua level 10/10.
+- Data nyata: alamat contoh publik BIP173 di signet dibaca sekali lewat backend lokal (hanya baca): 2 koin, 2.000 sat, tampil benar di Visual dan Data.
+- **FPS** (Intel UHD, 1440×900, satu sesi ukur):
+
+| Kualitas | Pembanding M1 Pemula / M2 Menengah | 3 koin | 24 koin (pisah / tumpuk / bayar) | Draw call 24 koin |
+|---|---|---|---|---|
+| Tinggi | 49 / 51 | 49 | 44 / 45 / 45 | 89–113 |
+| Sedang | 47 / 49 | 50 | 48 / 46 / 42 | 89–113 |
+| Rendah | 50 / 50 | 40 | 46 / 54 / 48 | 73–97 |
+
+  Pada sesi ini semua level terukur lebih lambat daripada bagian 3 (59/55/59), jadi yang bermakna adalah perbandingan dalam tabel. Pada Tinggi dengan 24 koin hasilnya di bawah target 50, sehingga gubernur kualitas dapat menurunkan ke Sedang.
+- Lighthouse tidak diukur untuk level ini pada bagian ini.
+
+### Koreksi selama bagian 4
+- Versi pertama: koin tampak datar, tumpukan gelap dan berongga, label menimpa koin di Bayar. Diperbaiki: kamera agak dari samping-atas, bahan lebih terang tanpa kabut, koin redup di tumpukan tetap padat, output diberi jarak, label fee di bawah serpihan.
+- Satu kegagalan uji berasal dari uji sendiri (badge ditampilkan huruf besar). Galat 502 di uji UI/ruang muncul karena preview dijalankan tanpa `ACADEMY_API`; setelah diarahkan ke backend uji, lulus.
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 3 Pemula (koin UTXO 3D) → Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
+Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
