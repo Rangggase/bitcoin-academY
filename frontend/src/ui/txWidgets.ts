@@ -3,11 +3,12 @@
 import { type AppConfig, type NetworkInfo, ApiError, fetchAddress, fetchConfig } from "../net/api";
 import { sampleAddressData } from "../core/sample";
 import {
-  type AddressData, autoSelect, coinScale, confirmationLabel, fmtSat, planPayment, satToBtc, sumCoins, validateTestAddress,
+  type AddressData, coinScale, confirmationLabel, fmtSat, satToBtc, sumCoins, validateTestAddress,
 } from "../core/utxo";
 import samples from "../core/fixtures/tx-samples.json";
 import { behind, fill, h } from "./dom";
 import { annotatedView, txSummary } from "./txview";
+import { autoPick, coinId, currentPlan, resetToSample, setAddressData, setPayment, shownCoins, subscribeUtxo, togglePicked, utxoState } from "./utxoSession";
 
 const hex = (s: string) => h("code", { class: "hex" }, s);
 const shortId = (t: string) => `${t.slice(0, 8)}…${t.slice(-6)}`;
@@ -102,6 +103,7 @@ export function addressWatchWidget(): HTMLElement {
     fill(out, h("p", { class: "note" }, "Mengambil data dari explorer… (bisa beberapa detik)"));
     try {
       const d = await fetchAddress(v.normalized, netId);
+      if (out.isConnected) setAddressData(d, "alamat"); // visual 3D dan simulasi UTXO ikut memakai koin alamat ini
       fill(out, h("p", { class: "banner-inline" }, `Perhatian: alamat yang sama (${v.normalized.slice(0, 8)}…) bisa punya isi berbeda di signet dan testnet4, karena keduanya jaringan terpisah dengan awalan alamat yang sama (tb1…). Selalu periksa jaringan yang terpilih: ${d.network_label}.`), render(d, cfg, cfg.networks[netId]));
     } catch (e) {
       fill(out, h("p", { class: "result bad" }, e instanceof ApiError ? e.message : (e as Error).message));
@@ -111,7 +113,11 @@ export function addressWatchWidget(): HTMLElement {
   });
 
   const sample = h("button", { type: "button", class: "ghost" }, "Data contoh (simulasi, tanpa internet)");
-  sample.addEventListener("click", () => fill(out, render(sampleAddressData(netId, cfg?.networks[netId]?.label ?? "Signet (BIP325)"), cfg, undefined)));
+  sample.addEventListener("click", () => {
+    const d = sampleAddressData(netId, cfg?.networks[netId]?.label ?? "Signet (BIP325)");
+    setAddressData(d, "contoh");
+    fill(out, render(d, cfg, undefined));
+  });
 
   const bad: [string, string][] = [
     ["Alamat contoh (BIP173)", EXAMPLE_ADDR],
@@ -136,44 +142,72 @@ export function addressWatchWidget(): HTMLElement {
 }
 
 // ---------- Simulasi konsep UTXO ----------
+/** Simulasi di Materi; koin, pilihan, jumlah, dan fee dibagi dengan visual 3D dan zona Data (utxoSession). */
 export function utxoPlayWidget(): HTMLElement {
-  const coins = [50_000, 12_000, 8_000];
-  const picked = new Set<number>([0]);
-  const pay = h("input", { type: "number", id: "up-pay", value: "30000", min: "1", step: "1", inputmode: "numeric" }) as HTMLInputElement;
-  const fee = h("input", { type: "number", id: "up-fee", value: "500", min: "0", step: "1", inputmode: "numeric" }) as HTMLInputElement;
+  const ME = "materi";
+  const pay = h("input", { type: "number", id: "up-pay", value: String(utxoState().pay), min: "1", step: "1", inputmode: "numeric" }) as HTMLInputElement;
+  const fee = h("input", { type: "number", id: "up-fee", value: String(utxoState().fee), min: "0", step: "1", inputmode: "numeric" }) as HTMLInputElement;
+  const intro = h("p", { class: "note" });
+  const boxes = h("div", { class: "coinrow" });
   const out = h("div", { "aria-live": "polite" });
+  const auto = h("button", { type: "button", class: "ghost" }, "Pilih otomatis (terbesar dulu)");
+  auto.addEventListener("click", () => autoPick(ME));
+  const reset = h("button", { type: "button", class: "ghost" }, "Kembali ke koin contoh");
+  reset.addEventListener("click", () => resetToSample(ME));
 
+  let boxSig = "";
   const draw = () => {
-    const plan = planPayment(coins, [...picked], Number(pay.value), Number(fee.value));
-    const boxes = coins.map((v, i) => {
-      const cb = h("input", { type: "checkbox", id: `up-c${i}`, ...(picked.has(i) ? { checked: true } : {}) }) as HTMLInputElement;
-      cb.addEventListener("change", () => { if (cb.checked) picked.add(i); else picked.delete(i); draw(); });
-      return h("label", { class: `coinpick ${picked.has(i) ? "on" : ""}` }, cb, h("b", {}, `${fmtSat(v)} sat`), h("span", {}, `koin #${i + 1}`));
+    const st = utxoState();
+    const coins = shownCoins();
+    const plan = currentPlan();
+    intro.textContent = `Anda punya ${coins.length} koin (${st.data.simulated ? "contoh, SIMULASI" : `dibaca dari alamat di ${st.data.network_label}`}). Koin selalu dibelanjakan UTUH, seperti membayar dengan uang kertas: sisanya kembali sebagai kembalian (koin baru).`;
+    reset.hidden = !!st.data.simulated;
+    // Kotak koin hanya dibangun ulang bila koinnya berganti, supaya fokus keyboard tidak hilang saat mencentang.
+    const sig = coins.map(coinId).join("|");
+    if (sig !== boxSig) {
+      boxSig = sig;
+      fill(boxes, ...coins.map((c, i) => {
+        const cb = h("input", { type: "checkbox", id: `up-c${i}` }) as HTMLInputElement;
+        cb.addEventListener("change", () => togglePicked(coinId(c), ME));
+        return h("label", { class: "coinpick" }, cb, h("b", {}, `${fmtSat(c.value)} sat`), h("span", {}, `koin #${i + 1}${c.confirmations === 0 ? " · mempool" : ""}`));
+      }));
+    }
+    coins.forEach((c, i) => {
+      const on = st.picked.has(coinId(c));
+      boxes.children[i].classList.toggle("on", on);
+      (boxes.children[i].firstElementChild as HTMLInputElement).checked = on;
     });
-    const auto = h("button", { type: "button", class: "ghost" }, "Pilih otomatis (terbesar dulu)");
-    auto.addEventListener("click", () => { picked.clear(); autoSelect(coins, Number(pay.value), Number(fee.value)).forEach((i) => picked.add(i)); draw(); });
+    if (document.activeElement !== pay) pay.value = String(st.pay);
+    if (document.activeElement !== fee) fee.value = String(st.fee);
+    const inputs = plan.selected.map((i) => `#${i + 1} (${fmtSat(coins[i].value)})`).join(" + ");
     fill(out,
-      h("div", { class: "coinrow" }, ...boxes),
-      h("div", { class: "row" }, auto),
       plan.ok
         ? h("div", {},
             h("p", { class: "result ok" }, `Cukup. Input ${fmtSat(plan.inputTotal)} sat → pembayaran ${fmtSat(plan.payment)} + kembalian ${fmtSat(plan.change)} + fee ${fmtSat(plan.fee)}.`),
             plan.error ? h("p", { class: "note" }, plan.error) : null)
         : h("p", { class: "result bad" }, plan.error ?? "Tidak valid."),
       h("table", { class: "kv" }, h("tbody", {},
-        h("tr", {}, h("th", {}, "Input (koin yang dihabiskan)"), h("td", {}, plan.selected.length ? plan.selected.map((i) => `#${i + 1} (${fmtSat(coins[i])})`).join(" + ") : "-")),
+        h("tr", {}, h("th", {}, "Input (koin yang dihabiskan)"), h("td", {}, inputs || "-")),
         h("tr", {}, h("th", {}, "Output 1: penerima"), h("td", {}, `${fmtSat(plan.payment || 0)} sat`)),
         h("tr", {}, h("th", {}, "Output 2: kembalian ke Anda"), h("td", {}, plan.ok ? `${fmtSat(plan.change)} sat (koin BARU)` : "-")),
         h("tr", {}, h("th", {}, "Fee untuk penambang"), h("td", {}, plan.ok ? `${fmtSat(plan.fee)} sat (selisih input − output; tidak tertulis eksplisit)` : "-")))),
       h("p", { class: "note" }, "Ini hanya simulasi konsep: belum ada transaksi yang dibuat atau disiarkan. Pembuatan transaksi sungguhan ada di level Menengah."));
   };
-  pay.addEventListener("input", draw);
-  fee.addEventListener("input", draw);
-  draw();
-  return h("div", { class: "widget", role: "group", "aria-label": "Simulasi konsep UTXO" },
-    h("p", { class: "note" }, "Anda punya tiga koin. Koin selalu dibelanjakan UTUH, seperti membayar dengan uang kertas: sisanya kembali sebagai kembalian (koin baru)."),
+  const onNum = () => setPayment(Number(pay.value), Number(fee.value), ME);
+  pay.addEventListener("input", onNum);
+  fee.addEventListener("input", onNum);
+  const root = h("div", { class: "widget", role: "group", "aria-label": "Simulasi konsep UTXO" },
+    intro,
     h("div", { class: "grid2" }, h("label", { for: "up-pay" }, "Bayar (sat)", pay), h("label", { for: "up-fee" }, "Fee (sat)", fee)),
-    out);
+    boxes, h("div", { class: "row" }, auto, reset), out);
+  let seen = false;
+  const unsub = subscribeUtxo(() => {
+    if (root.isConnected) seen = true;
+    else if (seen) { unsub(); return; } // widget lama (halaman digambar ulang): lepas langganan
+    draw();
+  });
+  draw();
+  return root;
 }
 
 // ---------- Decoder transaksi (data publik; semua lokal) ----------

@@ -109,10 +109,12 @@ export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual, mem
  * (terukur ±300 ms per frame di halaman level yang panjang).
  */
 export function placeLabels(items: { el: HTMLElement; x: number; y: number; visible: boolean }[]): void {
-  const zone = document.getElementById("lr-visual")?.getBoundingClientRect();
+  const zoneEl = document.getElementById("lr-visual");
+  const zone = zoneEl?.getBoundingClientRect();
+  const floor = zoneEl?.querySelector(".lr-controls")?.getBoundingClientRect().top ?? Infinity; // label tidak boleh menimpa kendali
   const widths = items.map((it) => it.el.offsetWidth || 140);
   items.forEach((it, i) => {
-    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4;
+    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4 && it.y < floor;
     if (it.el.hidden !== !inside) it.el.hidden = !inside;
     if (!inside || !zone) return;
     const w = widths[i];

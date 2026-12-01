@@ -206,6 +206,9 @@ body.on-level #app, body.on-level .shell, body.on-level main { pointer-events: n
 .lr-controls input[type="text"] { width: 100%; }
 .lr-label { font-size: var(--fs-14); }
 .lr-status { margin: .3rem 0 0; }
+.lr-status.bad { color: var(--danger); }
+.lr-coin-row { max-height: 92px; overflow-y: auto; }
+.lr-controls input[type="number"] { width: 100%; }
 .lr-fallback { display: none; }
 body[data-scene="2d"] .lr-fallback { display: grid; place-items: center; flex: 1; }
 .lr-data { position: sticky; top: 96px; max-height: calc(100vh - 120px); overflow: auto; background: var(--bg-panel-solid); }
@@ -229,6 +232,7 @@ body[data-scene="2d"] .lr-labels { display: none; }
   .lr-tabs .tab { flex: 1; min-height: 44px; }
   .level-room .lr-hidden { display: none !important; }
   .lr-visual { position: relative; top: 0; height: calc(100vh - 170px); }
+  .lr-visual > .lr-controls { max-height: 46vh; overflow-y: auto; }
   .lr-data { position: static; max-height: none; }
   .lr-collapse { display: none; }
   .level-room:not(.lr-show-visual) ~ * .lr-tag, .level-room:not(.lr-show-visual) .lr-labels { display: none; }
