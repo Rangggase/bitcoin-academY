@@ -233,3 +233,14 @@ export const fetchPipeline = (f: Fetch = fetch): Promise<PipelineState> => getJs
 export type GoldHistory = Omit<PriceHistory, "currency"> & { pair: "XAU/USD"; unit: string };
 export const fetchGoldHistory = (range: PriceRange, f: Fetch = fetch): Promise<GoldHistory> =>
   getJson<GoldHistory>(`/api/market/gold?range=${encodeURIComponent(range)}`, f);
+
+// ---------- Modul 4 Expert: statistik penambangan publik jaringan utama (baca-saja) ----------
+export interface OnchainMining extends Omit<PriceHistory, "currency" | "points" | "range"> {
+  network: string;
+  hashrate: [number, number][]; // [hari, H/s]
+  difficulty: [number, number | null, number, number][]; // [waktu, tinggi, difficulty, rasio penyesuaian]
+  fees: [number, number | null, number][]; // [hari, rata-rata tinggi blok, rata-rata fee per blok (sat)]
+  current: { hashrate: number; difficulty: number } | null;
+  units: { hashrate: string; fees: string };
+}
+export const fetchOnchainMining = (f: Fetch = fetch): Promise<OnchainMining> => getJson<OnchainMining>("/api/onchain/mining", f, 20000);

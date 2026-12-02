@@ -1,6 +1,6 @@
 # Keputusan jaringan uji (diperiksa 19 November 2026)
 
-Sesuai arahan, jaringan **tidak ditetapkan di kode**; semuanya ada di `backend\config\networks.json` (jaringan bawaan bisa diganti dengan variabel lingkungan `ACADEMY_NETWORK`). Mainnet dan testnet3 ditolak oleh konfigurasi, backend, dan tes.
+Sesuai arahan, jaringan **tidak ditetapkan di kode**; semuanya ada di `backend\config\networks.json` (jaringan bawaan bisa diganti dengan variabel lingkungan `ACADEMY_NETWORK`). Mainnet dan testnet3 ditolak oleh konfigurasi, backend, dan tes. Pengecualian baca-saja: Modul 4 membaca statistik pasar dan jaringan yang sudah publik (harga; di Expert hashrate, difficulty, dan fee jaringan utama lewat `GET /api/onchain/mining`). Tidak ada alamat, transaksi, atau dompet jaringan utama di mana pun.
 
 ## Temuan pemeriksaan
 | | Signet | Testnet4 |

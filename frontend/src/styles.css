@@ -167,3 +167,10 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 .sc-dot { fill: var(--acc); opacity: .5; }
 .axis-note { font-size: .82rem; }
 #risk-table td, #risk-table th, #bt-table td, #bt-table th, #cost-table td, #cost-table th { overflow-wrap: normal; word-break: normal; }
+/* Modul 4 Expert */
+.ln-q-mid { stroke: var(--acc); opacity: .6; stroke-width: 1.5; }
+.ln-q-out { stroke: var(--acc); opacity: .3; stroke-width: 1.5; }
+.pchart-legend .lg.ln-q-mid::before { border-top: 3px solid var(--acc); opacity: .6; }
+.pchart-legend .lg.ln-q-out::before { border-top: 3px solid var(--acc); opacity: .3; }
+.pchart-legend .lg.ln-ref::before { border-top: 2px dashed var(--mut); }
+#mc-table td, #mc-table th, #sens-table td, #sens-table th, #of-table td, #of-table th, #oc-adj-table td, #oc-adj-table th { overflow-wrap: normal; word-break: normal; }

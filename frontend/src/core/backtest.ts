@@ -119,10 +119,14 @@ function firstAtOrAfter(pts: PricePoint[], x: number): number {
   return lo;
 }
 
-/** Jarak terbesar antar titik di [start, end + 7 hari]. Backtest harian butuh data harian (≤ 1 hari). */
+/**
+ * Jarak terbesar antar titik yang dipakai di [start, end + 7 hari]. Celah SEBELUM start hanya dihitung bila start jatuh di
+ * dalam celah itu (harga di start basi). Backtest harian butuh data harian (≤ 1 hari).
+ */
 export function maxGapDays(pts: PricePoint[], start: number, end: number): number {
+  const i0 = firstAtOrAfter(pts, start);
   let g = 0;
-  for (let i = Math.max(1, firstAtOrAfter(pts, start)); i < pts.length && pts[i - 1].t <= end + 7 * DAY; i++) g = Math.max(g, (pts[i].t - pts[i - 1].t) / DAY);
+  for (let i = Math.max(1, i0 < pts.length && pts[i0].t === start ? i0 + 1 : i0); i < pts.length && pts[i - 1].t <= end + 7 * DAY; i++) g = Math.max(g, (pts[i].t - pts[i - 1].t) / DAY);
   return g;
 }
 

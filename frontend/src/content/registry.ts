@@ -4,6 +4,7 @@ import { m1Mahir } from "./m1-mahir";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m4Expert } from "./m4-expert";
 import { m4Mahir } from "./m4-mahir";
 import { m4Menengah } from "./m4-menengah";
 import { m4Pemula } from "./m4-pemula";
@@ -24,7 +25,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula, m4Menengah, m4Mahir];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula, m4Menengah, m4Mahir, m4Expert];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -68,6 +69,17 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Rata-rata biaya per koin", definition: "Total uang yang keluar (termasuk fee) dibagi jumlah koin yang didapat. Untuk DCA tanpa biaya sama dengan rata-rata harmonik harga." },
   { term: "Slippage", definition: "Selisih antara harga yang diharapkan dan harga eksekusi sebenarnya." },
   { term: "Volatilitas tahunan", definition: "Simpangan baku log return per periode × √(periode per tahun); untuk BTC harian dipakai 365." },
+  { term: "Monte Carlo", definition: "Menjalankan model berkali-kali dengan masukan acak untuk melihat sebaran hasil yang mungkin di bawah asumsi tertentu, bukan satu prediksi." },
+  { term: "Bootstrap (resampling)", definition: "Membangun sampel baru dengan mengambil acak (dengan pengembalian) dari data yang ada. Bootstrap blok mengambil potongan berurutan agar sebagian pola beruntun tetap ada." },
+  { term: "Benih acak (random seed)", definition: "Angka awal generator acak deterministik. Benih yang sama menghasilkan urutan dan hasil simulasi yang sama persis." },
+  { term: "Persentil", definition: "Nilai yang di bawahnya terdapat persentase tertentu dari hasil; persentil 5 = 5% hasil lebih kecil. Bukan batas terburuk." },
+  { term: "Analisis sensitivitas", definition: "Mengubah satu masukan (misalnya tanggal mulai atau interval) dan mengukur seberapa besar hasil ikut berubah." },
+  { term: "Data snooping", definition: "Mencoba banyak varian aturan pada data yang sama lalu melaporkan yang terbaik, sehingga pemenangnya mungkin hanya kebetulan (multiple testing)." },
+  { term: "In-sample / out-of-sample", definition: "Data untuk menyusun atau menyetel aturan (in-sample) dibanding data terpisah yang belum pernah dilihat untuk mengujinya sekali (out-of-sample)." },
+  { term: "Survivorship bias", definition: "Kesimpulan yang miring karena hanya hal yang bertahan (misalnya aset yang masih ada) ikut dipelajari, sedangkan yang gagal hilang dari data." },
+  { term: "Hashrate", definition: "Jumlah hash per detik seluruh penambang. Tidak bisa diukur langsung; diestimasi dari difficulty dan waktu antar blok (≈ difficulty × 2³² ÷ 600)." },
+  { term: "Imbalan blok", definition: "Subsidi blok ditambah total fee transaksi di blok itu, yang diterima penambang lewat transaksi coinbase." },
+  { term: "Korelasi palsu (spurious)", definition: "Korelasi tinggi antara dua deret yang sama-sama punya tren, walaupun tidak saling berhubungan. Karena itu korelasi dihitung dari perubahan, bukan level." },
   { term: "UPSERT", definition: "INSERT yang memperbarui baris bila kuncinya sudah ada (SQLite: INSERT … ON CONFLICT DO UPDATE), sehingga tidak ada baris ganda." },
   { term: "Volatilitas", definition: "Besarnya fluktuasi harga. Harga Bitcoin pernah turun lebih dari 70% dari puncaknya beberapa kali." },
   { term: "Finney attack", definition: "Double spend oleh penambang yang menyimpan blok berisi transaksi pembatal, membayar korban, lalu merilis bloknya." },

@@ -55,13 +55,14 @@ export function illustrationPrices(): LoadedPrices {
   return { points: pts, meta: null };
 }
 
-export function sourceNote(d: { meta: Omit<PriceHistory, "currency"> | null }): HTMLElement {
+export interface SourceNoteOpts { what?: string; truncated?: string }
+export function sourceNote(d: { meta: Omit<PriceHistory, "currency" | "points" | "range"> | null }, o: SourceNoteOpts = {}): HTMLElement {
   if (!d.meta) return h("p", { class: "result bad", "data-illustration": "1" }, "DATA ILUSTRASI: deret acak buatan, BUKAN harga Bitcoin. Dipakai hanya agar kalkulator bisa dicoba tanpa backend.");
   const m = d.meta;
   return h("div", { class: "note src-note" },
-    h("p", {}, "Sumber data: ", h("a", { href: m.source_web, target: "_blank", rel: "noopener noreferrer" }, m.source_label), ` (harga USD, diambil ${new Date(m.fetched_at).toLocaleString("id-ID", { timeZone: "UTC" })} UTC lewat backend lokal). ${m.resolution_note}`),
+    h("p", {}, "Sumber data: ", h("a", { href: m.source_web, target: "_blank", rel: "noopener noreferrer" }, m.source_label), ` (${o.what ?? "harga USD"}, diambil ${new Date(m.fetched_at).toLocaleString("id-ID", { timeZone: "UTC" })} UTC lewat backend lokal). ${m.resolution_note}`),
     m.fallback_used ? h("p", {}, `Sumber utama gagal (${m.attempts.filter((a) => !a.ok).map((a) => `${a.source}: ${a.error}`).join("; ")}), jadi dipakai sumber cadangan.`) : null,
-    m.truncated ? h("p", {}, "Data dipotong: sumber cadangan (API publik CoinGecko) hanya melayani 365 hari terakhir.") : null,
+    m.truncated ? h("p", {}, o.truncated ?? "Data dipotong: sumber cadangan (API publik CoinGecko) hanya melayani 365 hari terakhir.") : null,
     m.stale ? h("p", { class: "result bad", "data-stale": "1" }, `DATA BASI: semua sumber sedang gagal; ini data terakhir yang berhasil diambil${m.stored_at ? ` (tersimpan ${new Date(m.stored_at).toLocaleString("id-ID", { timeZone: "UTC" })} UTC)` : ""}. Alasan: ${m.stale_reason ?? "-"}`) : null,
   );
 }

@@ -3,8 +3,7 @@
 > **Aturan keras modul ini:** tidak ada sinyal beli atau jual dan tidak ada rekomendasi investasi. Setiap halaman modul (ruang modul, halaman level, dan setiap widget) memuat catatan bahwa hasilnya **simulasi edukatif** atas data masa lalu. Teks catatan ada di satu tempat: `frontend/src/content/eduNote.ts`.
 
 ## Status level
-- **Pemula, Menengah, Mahir:** tersedia (konten + widget; visual 3D belum).
-- **Expert:** belum dibuat.
+- **Pemula, Menengah, Mahir, Expert:** tersedia (konten + widget; visual 3D belum).
 
 ## Level Pemula
 - **Bagian:** dari mana "harga Bitcoin" berasal (bursa, agregator; harga tidak ada di blockchain), alur data browser → backend → cache → API publik → cadangan, membaca fluktuasi (persentase, skala logaritmik, turun 50% butuh naik 100%), kalkulator DCA, dan batasan simulasi. 2 widget, 5 latihan, 5 checklist, kuis 8 soal, 5 sumber, 7 istilah glosarium baru.
@@ -220,7 +219,65 @@
   - Label sumbu laba/rugi negatif tampil "$-2000,00"; kini "−$2 rb".
   - Axe: urutan heading di widget (h4 → h3).
 
-### Menjalankan
+## Level Expert
+- **Bagian (7):** Monte Carlo (bootstrap, bootstrap blok 8 minggu, normal; benih acak), asumsi tren, sensitivitas tanggal mulai × interval, overfitting (hari beli "terbaik", data snooping), data on-chain (hashrate, difficulty, fee), korelasi level vs perubahan, batasan wajib. 4 widget (semuanya dengan catatan SIMULASI EDUKATIF; 5 catatan sumbu/satuan untuk 5 grafik), 6 latihan, 6 checklist, kuis 10 soal, 7 sumber, 11 istilah glosarium baru.
+- **Batasan wajib** ditulis di materi dan di widget: data historis tidak menjamin masa depan, asumsi lebih menentukan daripada jumlah jalur, risiko overfitting, survivorship bias, jendela tumpang tindih tidak independen, hashrate adalah estimasi.
+- **Aturan keras:** tidak ada hasil "hari ini" atau aturan beli/jual. Data on-chain hanya konteks keamanan/ekonomi jaringan dan tidak dipakai sebagai indikator harga.
+
+### Keputusan data
+- **Statistik jaringan UTAMA, baca-saja.** Hashrate, difficulty, dan fee dari jaringan uji tidak bermakna untuk materi ini, jadi Expert membaca statistik penambangan publik jaringan utama dari mempool.space, sama seperti data harga. Endpoint tidak menerima masukan, tidak menyentuh alamat, transaksi, atau dompet, dan tidak menyiarkan apa pun. Larangan mainnet untuk dompet/alamat/transaksi tetap berlaku; docstring `backend/app/main.py` diperbarui.
+- **Sumber** (diperiksa 3 Des 2026, tanpa kunci API, ada rate limit tanpa angka resmi):
+  - `/api/v1/mining/hashrate/all`: `hashrates` harian (H/s, estimasi Bitcoin Core `getnetworkhashps` atas blok hari itu; hari bernilai 0 di awal 2009 dibuang), `difficulty` = setiap penyesuaian [waktu, tinggi, difficulty, rasio].
+  - `/api/v1/mining/blocks/fees/all`: rata-rata total fee per blok (satoshi) per hari.
+  - Cadangan: periode `3y` (terdokumentasi). Bila dipakai, data diberi label "dipotong".
+  - Pemeriksaan konsistensi: difficulty × 2³² ÷ 600 = 1,04 ZH/s vs `currentHashrate` 0,97 ZH/s (selisih ±7%, jendela waktu berbeda).
+- **Monte Carlo:** log return MINGGUAN pada grid yang dijangkarkan ke tanggal data (data BTC lama mingguan). DCA 1 unit per minggu, beli sebelum return minggu itu; lump sum di minggu pertama. Tren "nol" (bawaan) mengurangi rata-rata sampel dari setiap return.
+- **Sensitivitas:** DCA dari setiap tanggal 1 sejak 2014/2018 selama mulai + horizon masih di dalam data, anggaran sama US$300/bulan untuk harian/mingguan/bulanan, tanpa biaya.
+- **Overfitting:** data HARIAN saja (sejak 24 Feb 2022), dibagi dua. Uji acak: return harian dikocok 200 kali (benih 2026).
+
+### Backend: `GET /api/onchain/mining` (`backend/app/onchain.py`)
+- Tanpa parameter. Pipeline sama dengan harga: cache (TTL 1 jam) → single-flight → sumber (utama lalu `3y`) → SQLite → data basi berlabel.
+- SQLite: deret `hashrate`, `difficulty`, `fees_sat`, `fees_height`. Saat basi, rasio penyesuaian dihitung ulang dari difficulty berurutan; tinggi blok per penyesuaian dan angka "terkini" tidak tersedia (ditampilkan "–" / tidak ditampilkan).
+- Respons: `network: "mainnet (baca-saja)"`, `units`, `truncated`, `current` (bisa `null`).
+
+### Frontend
+- `core/montecarlo.ts`: `simulate` (mulberry32 berbenih, bootstrap/blok/normal, drift nol/historis, pita persentil per minggu, peluang rugi), `quantile` (metode 7), `validateMc`.
+- `core/sensitivity.ts`: `perBuy`, `monthlyStarts`, `startSensitivity` (selisih karena tanggal mulai vs karena interval), `weekdayAvgCost` (rata-rata harmonik), `weekdayStudy`, `randomWeekdayTrials`.
+- `ui/scenarioWidgets.ts` (4 widget; bukan `expertWidgets` karena nama itu termasuk berkas yang dijaga ketat untuk kunci): grafik kipas log + histogram, grafik sensitivitas 3 interval, tabel hari beli dengan baris terpilih disorot, grafik hashrate log, porsi fee (subsidi menurut tinggi blok), tabel 6 penyesuaian terakhir, korelasi level vs perubahan.
+- `ui/priceChart.ts`: garis impas kini juga digambar pada skala log; domain log dengan nilai tunggal tidak lagi rusak; label sumbu log dijarangkan bila banyak dekade (hashrate sejak 2009).
+- `ui/priceWidgets.ts`: `sourceNote` menerima jenis data dan teks "dipotong" sendiri.
+- Tanda persen hanya muncul bila angka yang tampil bukan nol (tidak ada "−0,0%").
+
+### Bukti kebenaran (Expert)
+- **Unit frontend** (data SINTETIS, dihitung tangan), `core/montecarlo.test.ts` (13 tes):
+  - Return tetap ln 2, 2 langkah: DCA (1 + 0,5) × 4 ÷ 2 = 3, lump sum 4; tren dinolkan → 1.
+  - Bootstrap hanya memakai nilai sampel (harga akhir 2^k); blok sepanjang sampel = rotasi (Σ sama di semua jalur); benih sama → hasil sama.
+  - Anggaran sama per interval (12 / 84 / 365); tanggal mulai bulanan; harga melompat 100 → 200 memberi +100% / +50% / 0% sesuai tanggal mulai.
+  - Hari beli: rata-rata biaya = rata-rata harmonik; data mingguan ditolak; data acak → hari terbaik bertahan < 35% dan keunggulannya menyusut.
+  - `core/backtest.test.ts` +1 tes (lihat koreksi). Total frontend **651**.
+- **Backend** (`tests/test_onchain.py`, 4 tes): normalisasi (hari 0 dibuang, urutan difficulty diperiksa, identitas difficulty × 2³² ÷ 600 < 10%), utama → cadangan `3y` → semua gagal, endpoint disimpan/dicache/basi dari SQLite, router hanya `GET` tanpa parameter. Total backend **125**.
+- **Browser** (`tools/check-m4x.mjs` **38/38**; backend di-mock dengan data SINTETIS):
+  - Level terkunci tanpa Mahir; 7 bagian + banner; 4 catatan SIMULASI EDUKATIF, 5 catatan sumbu.
+  - Monte Carlo dengan return tetap ln 1,005: DCA (1/H)·Σg^m − 1 = +51,7%, lump sum g^H − 1 = +117,7% (H = 156); tren dinolkan → 0,0%; benih sama → tabel sama persis, benih lain → berbeda; benih tidak sah ditolak; 5 garis persentil + garis impas.
+  - Sensitivitas: 120 tanggal mulai (2014, 3 tahun), 72 (2018), 48 (2018, 5 tahun); catatan harga basi sebelum 2022.
+  - Overfitting: Senin dibuat 10% lebih murah → ditemukan dan bertahan (peringkat 1); 200 uji acak: hari terbaik bertahan 16%.
+  - On-chain: hashrate tersirat, tabel penyesuaian (+7,61%, −9,13%), porsi fee dengan subsidi 3,125 BTC setelah halving (0,7%), 0,022 BTC, korelasi +1,00/+1,00 untuk hashrate = k·harga², label baca-saja.
+  - Galat: harga mati → Monte Carlo ILUSTRASI berlabel, overfitting tanpa data karangan; on-chain mati → galat + coba lagi; on-chain basi + terpotong → DATA BASI dan catatan 3 tahun.
+  - Tanpa bahasa sinyal, axe desktop dan ponsel, 375 px tanpa luapan, tanpa galat konsol, tanpa permintaan ke luar origin.
+- **Regresi:** M4 Mahir 33/33, M4 Menengah 38/38, M4 Pemula 28/28, ruang level 31/31, UI 21/21, ruang/transisi 18/18, M1 Expert 19/19, axe + luapan semua 16 level 16/16.
+- **Verifikasi nyata** (2–3 Des 2026, baca-saja, SQLite sementara di luar proyek): BTC mempool 2.349 titik; hashrate 6.537 hari, 471 penyesuaian, fee 5.916 hari. Angka di materi dihitung dengan fungsi di atas dari data itu:
+  - Monte Carlo (sejak 2014, 673 minggu, 3 tahun, 5.000 jalur, benih 2026, bootstrap): tren nol DCA −61,8% / +6,9% / +269,0% (persentil 5/50/95), peluang rugi 46,0%; tren historis (+33,9%/tahun) median +86,4%, peluang rugi 19,3%; sampel 2022 historis median +16,4%, peluang rugi 38,9%. Benih 2027 menggeser persentil ±1 poin.
+  - Sensitivitas sejak 2014: 1 tahun 144 tanggal mulai, selisih 733 poin (tanggal mulai) vs 2,5 (interval); 3 tahun 120 tanggal mulai, 3.133 vs 3,5, 4–6% rugi; 5 tahun 96 tanggal mulai, tidak ada yang rugi.
+  - Hari beli: Minggu −0,23% (paruh pertama) → −0,25% (paruh kedua); uji acak: bertahan 14%, keunggulan −0,32% → +0,02%.
+  - On-chain: hashrate 10,9 PH/s (1 Jan 2014) → 1,01 ZH/s; 111 dari 470 penyesuaian turun, terbesar −27,94% (3 Jul 2021, blok 689.472), naik +300% (batas faktor 4, 16 Jul 2010); fee 0,022 BTC/blok = 0,7% dari imbalan; puncak 75,6% pada hari halving 20 Apr 2024; korelasi level 0,95 vs perubahan 0,00.
+  - Halaman Expert dibuka di browser lewat backend lokal dengan data nyata; angka widget sama dengan angka di atas, tanpa galat konsol.
+- **Temuan koreksi:**
+  - `maxGapDays` ikut menghitung celah mingguan SEBELUM tanggal mulai, sehingga studi hari beli (dan backtest yang mulai tepat di titik harian pertama) ditolak keliru. Kini celah sebelum mulai hanya dihitung bila tanggal mulai jatuh di dalamnya (+1 tes).
+  - Garis impas tidak tergambar pada grafik berskala log padahal catatan sumbu menyebutnya; persentil 5–95 memakai garis putus-putus yang sama dengan garis impas. Keduanya diperbaiki.
+  - Hashrate "1 ZH/s" terlalu kasar; kini dua desimal (1,01 ZH/s).
+  - "−0,0%" dari galat pembulatan; kini tanpa tanda.
+
+## Menjalankan
 - Butuh backend agar grafik memakai data nyata: `uvicorn app.main:app --port 8000` dan `npm.cmd run dev`.
 - Tanpa backend, widget tetap bisa dicoba dengan data ILUSTRASI.
-- Uji browser: `npm.cmd run build`, `npx.cmd vite preview`, lalu `$env:PLAYWRIGHT_BROWSERS_PATH="0"; node tools/check-m4p.mjs` (juga `check-m4m.mjs`, `check-m4ma.mjs`).
+- Uji browser: `npm.cmd run build`, `npx.cmd vite preview`, lalu `$env:PLAYWRIGHT_BROWSERS_PATH="0"; node tools/check-m4p.mjs` (juga `check-m4m.mjs`, `check-m4ma.mjs`, `check-m4x.mjs`).

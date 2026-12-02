@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LookAheadError, MA_DAYS, NO_COSTS, PastView, backtest, costScenarios, validateBacktest } from "./backtest";
+import { LookAheadError, MA_DAYS, NO_COSTS, PastView, backtest, costScenarios, maxGapDays, validateBacktest } from "./backtest";
 import { DAY, type PricePoint } from "./dca";
 
 // Data SINTETIS harian (bukan harga pasar).
@@ -85,6 +85,11 @@ describe("aturan contoh dan look-ahead", () => {
 });
 
 describe("validasi dan skenario biaya", () => {
+  it("celah sebelum tanggal mulai tidak dihitung bila mulai tepat di titik data harian pertama", () => {
+    const mixed = [...[0, 1].map((i) => ({ t: T0 + i * 7 * DAY, p: 100 })), ...[0, 1, 2, 3].map((i) => ({ t: T0 + 14 * DAY + i * DAY, p: 100 }))];
+    expect(maxGapDays(mixed, T0 + 14 * DAY, T0 + 17 * DAY)).toBe(1);
+    expect(maxGapDays(mixed, T0 + 13 * DAY, T0 + 17 * DAY)).toBe(7); // harga di hari ke-13 basi
+  });
   it("data tidak harian ditolak", () => {
     const weekly = [0, 1, 2, 3].map((i) => ({ t: T0 + i * 7 * DAY, p: 100 }));
     expect(validateBacktest(weekly, { start: T0, end: T0 + 14 * DAY, interval: "mingguan", base: 1, costs: NO_COSTS })).toMatch(/data harian/);

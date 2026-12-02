@@ -70,14 +70,15 @@ export function lineChart(initial: ChartOpts): Chart {
     const x = scaleUtc().domain([new Date(t0 * 1000), new Date(t1 * 1000)]).range([m.left, width - m.right]);
     const useLog = !!o.log && lo > 0;
     const y = useLog
-      ? scaleLog().domain([lo, hi]).range([H - m.bottom, m.top]).nice()
+      ? scaleLog().domain(lo === hi ? [lo / 1.01, hi * 1.01] : [lo, hi]).range([H - m.bottom, m.top]).nice()
       : o.yDomain ? scaleLinear().domain(o.yDomain).range([H - m.bottom, m.top])
       : scaleLinear().domain(o.yZero === false ? (lo === hi ? [lo * 0.995, hi * 1.005] : [lo, hi]) : [Math.min(0, lo), hi]).range([H - m.bottom, m.top]).nice();
     const g = svgEl("g");
     // Kisi dan sumbu Y
     const logTicks = () => {
       const all10 = (y as ReturnType<typeof scaleLog>).ticks().filter((v) => Math.abs(Math.log10(v) - Math.round(Math.log10(v))) < 1e-9);
-      return all10.length >= 2 ? all10 : (y as ReturnType<typeof scaleLog>).ticks(4);
+      const step = Math.ceil(all10.length / 7); // banyak dekade (mis. hashrate sejak 2009): tampilkan sebagian agar label tidak bertumpuk
+      return all10.length >= 2 ? all10.filter((_, i) => i % step === 0) : (y as ReturnType<typeof scaleLog>).ticks(4);
     };
     const yTicks = useLog ? logTicks() : (y as ReturnType<typeof scaleLinear>).ticks(5);
     for (const v of yTicks) {
@@ -91,7 +92,8 @@ export function lineChart(initial: ChartOpts): Chart {
       g.append(svgEl("line", { x1: xx, x2: xx, y1: H - m.bottom, y2: H - m.bottom + 4, class: "pchart-grid" }));
       g.append(svgEl("text", { x: xx, y: H - 8, "text-anchor": "middle", class: "pchart-axis" }, o.xFormat(d.getTime() / 1000)));
     }
-    if (o.refLine !== undefined && !useLog) g.append(svgEl("line", { x1: m.left, x2: width - m.right, y1: y(o.refLine), y2: y(o.refLine), class: "pchart-ref" }));
+    const [d0, d1] = y.domain() as [number, number];
+    if (o.refLine !== undefined && (!useLog || (o.refLine >= Math.min(d0, d1) && o.refLine <= Math.max(d0, d1)))) g.append(svgEl("line", { x1: m.left, x2: width - m.right, y1: y(o.refLine), y2: y(o.refLine), class: "pchart-ref" }));
     // Garis
     for (const s of o.series) {
       const gen = line<{ t: number; v: number }>().x((p) => x(new Date(p.t * 1000))).y((p) => y(useLog ? Math.max(p.v, lo) : p.v));
