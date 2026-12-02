@@ -103,7 +103,8 @@ describe("penjaga keamanan kunci", () => {
       expect(src(f).includes("fetch("), `${f} memakai fetch`).toBe(false);
     }
     const m = src("src/components/modal.ts");
-    expect(m.indexOf("if (!ready()) return;")).toBeLessThan(m.indexOf("await onConfirm()"));
+    expect(m.indexOf("await onConfirm(")).toBeGreaterThan(0);
+    expect(m.indexOf("if (!ready()) return;")).toBeLessThan(m.indexOf("await onConfirm("));
   });
 
   it("kolom rahasia tidak punya tombol salin dan tidak menulis rahasia ke atribut", () => {
@@ -116,7 +117,7 @@ describe("penjaga keamanan kunci", () => {
     for (const f of files) {
       const p = posix(f);
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-      if (imports.some((i) => i === "three" || i === "postprocessing")) expect(/^src\/three\/(engine|rooms)\/|^src\/three\/sceneHost\.ts$/.test(p), `${p} mengimpor three.js`).toBe(true);
+      if (imports.some((i) => i === "three" || i === "postprocessing")) expect(/^src\/three\/(engine|rooms|objects)\/|^src\/three\/sceneHost\.ts$/.test(p), `${p} mengimpor three.js`).toBe(true);
     }
     const stage = readFileSync("src/three/stage.ts", "utf8");
     expect(/import \{[^}]*\} from "\.\/sceneHost"/.test(stage)).toBe(false); // hanya import() dinamis / type

@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -111,6 +111,19 @@ export interface HdView {
   hasWallet: boolean;
   /** SHA-256 kunci PUBLIK tiap alamat daun (untuk glif); null bila belum ada dompet. Tidak pernah kunci privat. */
   leafGlyphs: (string | null)[];
+}
+
+// ---------- Modul 3 Menengah: mesin transaksi ----------
+export type MachineState = "kosong" | "siap" | "tersusun" | "gagal" | "tidak-valid" | "tersiar";
+export interface MachineView {
+  kind: "machine";
+  state: MachineState;
+  wallet: { id: string; value: number; usable: boolean; txid: string }[]; // koin yang TIDAK dipilih
+  inputs: { id: string; value: number; txid: string }[]; // urutan = urutan input di transaksi
+  outs: { role: "pay" | "change"; value: number }[]; // urutan = urutan output di transaksi
+  fee: number | null;
+  buildKey: string | null; // wtxid: berubah → animasi peleburan diputar ulang
+  focus: string | null; // "in:0", "out:1", "fee", "mesin"
 }
 
 // ---------- Modul 3 Pemula: koin UTXO ----------
