@@ -43,6 +43,11 @@ CG_IDR = {"id": "coingecko-implied", "label": "CoinGecko (kurs tersirat)", "web"
           "url": "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=idr&days=365&interval=daily"}
 CG_SIMPLE = {"id": "coingecko", "label": "CoinGecko", "web": "https://www.coingecko.com/",
              "url": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,idr&include_last_updated_at=true"}
+GOLD_START = "2013-01-01"  # NBP menerbitkan harga emas harian sejak 2 Januari 2013
+NBP_XAU = {"id": "nbp", "label": "Harga emas NBP (lewat Frankfurter)", "web": "https://api.nbp.pl/en.html", "max_days": None,
+           "url": f"https://api.frankfurter.dev/v2/providers/nbp/rates?from={GOLD_START}&base=XAU&quotes=USD"}
+BLEND_XAU = {"id": "frankfurter-blend", "label": "Frankfurter (campuran beberapa bank sentral)", "web": "https://frankfurter.dev/", "max_days": None,
+             "url": f"https://api.frankfurter.dev/v2/rates?from={GOLD_START}&base=XAU&quotes=USD"}
 MP_NOW = {"id": "mempool", "label": "mempool.space", "web": "https://mempool.space/", "url": "https://mempool.space/api/v1/prices"}
 
 
@@ -118,19 +123,22 @@ def normalize_mempool(data: Any) -> list[list[float]]:
     return _daily(pairs)
 
 
-def normalize_frankfurter(data: Any) -> list[list[float]]:
-    """Frankfurter v2: daftar {date, base, quote, rate}. Hanya USD→IDR yang diterima."""
+def normalize_frankfurter(data: Any, base: str = "USD", quote: str = "IDR", source: str = "ecb") -> list[list[float]]:
+    """Frankfurter v2: daftar {date, base, quote, rate}. Hanya pasangan `base`→`quote` yang diminta yang diterima."""
     try:
         pairs = []
         for x in data:
-            if x["base"] != "USD" or x["quote"] != "IDR":
+            if x["base"] != base or x["quote"] != quote:
                 raise ValueError("pasangan kurs salah")
             d = date.fromisoformat(x["date"])
-            pairs.append((datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp(), float(x["rate"])))
+            rate = float(x["rate"])
+            if not rate > 0:
+                raise ValueError("kurs tidak positif")
+            pairs.append((datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp(), rate))
     except (KeyError, TypeError, ValueError) as e:
-        raise PriceSourceError("ecb", "Format data kurs Frankfurter tidak dikenali.") from e
+        raise PriceSourceError(source, "Format data kurs Frankfurter tidak dikenali.") from e
     if not pairs:
-        raise PriceSourceError("ecb", "Frankfurter tidak mengembalikan data kurs.")
+        raise PriceSourceError(source, "Frankfurter tidak mengembalikan data kurs.")
     return _daily(pairs)
 
 
@@ -235,6 +243,28 @@ async def fetch_fx(rng: str, http: httpx.AsyncClient, *, now: float | None = Non
     except PriceSourceError as e:
         attempts.append({"source": CG_IDR["label"], "ok": False, "error": e.message})
     raise PriceSourceError("semua", "Semua sumber kurs gagal: " + " | ".join(a["error"] for a in attempts))
+
+
+async def fetch_gold(rng: str, http: httpx.AsyncClient, *, now: float | None = None, retries: int = 1,
+                     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> dict:
+    """Harga emas dalam USD per troy ounce, harian (hari kerja). Pembanding untuk korelasi di Modul 4 Mahir."""
+    if rng not in RANGES:
+        raise ValueError("rentang tidak dikenal")
+    now = time.time() if now is None else now
+    attempts: list[dict] = []
+    notes = {
+        "nbp": "Harga emas harian NBP (bank sentral Polandia), dikonversi ke USD oleh Frankfurter; hanya hari kerja di Polandia, sejak 2 Januari 2013.",
+        "frankfurter-blend": "CADANGAN: gabungan beberapa bank sentral oleh Frankfurter. Angkanya bisa berbeda beberapa persen dari satu sumber; perlakukan sebagai perkiraan.",
+    }
+    for i, src in enumerate([NBP_XAU, BLEND_XAU]):
+        try:
+            points = normalize_frankfurter(await _get_json(http, src, retries, sleep), "XAU", "USD", src["id"])
+        except PriceSourceError as e:
+            attempts.append({"source": src["label"], "ok": False, "error": e.message})
+            continue
+        attempts.append({"source": src["label"], "ok": True, "error": None})
+        return {**_envelope(rng, src, i, attempts, now, points, notes[src["id"]]), "pair": "XAU/USD", "unit": "USD per troy ounce", "full_points": points}
+    raise PriceSourceError("semua", "Semua sumber harga emas gagal: " + " | ".join(a["error"] for a in attempts))
 
 
 async def fetch_latest(http: httpx.AsyncClient, store: PriceStore, *, now: float | None = None, retries: int = 1,
@@ -374,6 +404,20 @@ async def fx_history(request: Request, range: str = "max") -> dict:  # noqa: A00
     )
 
 
+@router.get("/api/market/gold")
+async def gold_history(request: Request, range: str = "max") -> dict:  # noqa: A002
+    _check_range(range)
+    s = _state(request)
+    sleep = getattr(s, "price_sleep", asyncio.sleep)
+    return await _pipeline(
+        request, "market/gold", f"gold:{range}", FX_TTL,
+        lambda http: fetch_gold(range, http, sleep=sleep),
+        lambda d: s.price_store.upsert_series("xau_usd", d["source"], d["full_points"]),
+        lambda e: _stale_series(s.price_store, "xau_usd", range, e, {"web": {"nbp": NBP_XAU["web"], "frankfurter-blend": BLEND_XAU["web"]},
+                                                                    "fields": {"pair": "XAU/USD", "unit": "USD per troy ounce"}}),
+    )
+
+
 @router.get("/api/price/latest")
 async def price_latest(request: Request) -> dict:
     s = _state(request)
@@ -401,4 +445,4 @@ def price_pipeline(request: Request) -> dict:
     s = _state(request)
     store: PriceStore = s.price_store
     return {"cache": s.price_cache.entries(), "db": store.stats(), "log": store.recent_log(25), "ticks": store.recent_ticks(120),
-            "ttl": {"latest": LATEST_TTL, "fx": FX_TTL, **{f"history:{k}": v for k, v in TTL.items()}}}
+            "ttl": {"latest": LATEST_TTL, "fx": FX_TTL, "gold": FX_TTL, **{f"history:{k}": v for k, v in TTL.items()}}}

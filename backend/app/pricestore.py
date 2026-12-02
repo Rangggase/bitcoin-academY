@@ -19,7 +19,7 @@ from typing import Iterable
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "prices.sqlite"
 MAX_TICKS = 5_000
 MAX_LOG = 500
-KINDS = ("btc_usd", "usd_idr")
+KINDS = ("btc_usd", "usd_idr", "xau_usd")
 OUTCOMES = ("cache", "upstream", "fallback", "sqlite", "error")
 
 SCHEMA = """

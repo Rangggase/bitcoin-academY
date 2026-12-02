@@ -204,5 +204,5 @@ def test_single_flight_permintaan_bersamaan_hanya_sekali_ke_sumber(tmp_path):
 def test_tidak_ada_endpoint_harga_yang_menerima_data_pengguna():
     from app.prices import router
     paths = {r.path: r.methods for r in router.routes}
-    assert set(paths) == {"/api/price/history", "/api/fx/history", "/api/price/latest", "/api/price/pipeline"}
+    assert set(paths) == {"/api/price/history", "/api/fx/history", "/api/market/gold", "/api/price/latest", "/api/price/pipeline"}
     assert all(m <= {"GET", "HEAD"} for m in paths.values())
