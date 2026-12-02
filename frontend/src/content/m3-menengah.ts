@@ -53,7 +53,7 @@ export const m3Menengah: LevelContent = {
           <li><b>Susun dan tandatangani:</b> lihat ringkasan, hex berwarna, dan hasil verifikasi tanda tangan.</li>
           <li><b>Mode eksperimen:</b> sengaja membuat fee 0, output debu, jumlah melebihi saldo, alamat mainnet, atau tanda tangan rusak, dan baca error yang dijelaskan.</li>
         </ol>
-        <p>Penyiaran adalah langkah <b>terakhir dan terpisah</b>: ada ringkasan konfirmasi (jaringan, penerima, jumlah, fee, txid), kotak centang, dan kata yang harus Anda ketik. Selain itu penyiaran dimatikan bawaan di backend; Anda yang memutuskan mengaktifkannya.</p>`,
+        <p>Penyiaran adalah langkah <b>terakhir dan terpisah</b>: tombol “Tinjau dan siarkan” membuka layar konfirmasi fokus penuh (jaringan, penerima, jumlah, fee, total). Di sana Anda mencentang “Saya mengerti ini jaringan uji”, mengetik kata konfirmasi, lalu menekan Siarkan. Selain itu penyiaran dimatikan bawaan di backend; Anda yang memutuskan mengaktifkannya.</p>`,
       widget: "txbuilder",
       behindTheScenes: `<p>Tanda tangan memakai ECDSA dengan nonce deterministik RFC 6979 dan bentuk low-S, atas sighash BIP143 (SegWit v0). Tanda tangan buatan sendiri dicocokkan dengan vektor resmi BIP143, diverifikasi ulang secara lokal, dan dengan pustaka noble. Kunci diturunkan dari mnemonic (BIP84, jaringan uji); koin dari alamat penerimaan dan alamat kembalian dapat ditandatangani, masing-masing dengan kuncinya sendiri.</p>`,
     },

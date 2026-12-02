@@ -36,13 +36,15 @@ export interface BroadcastSummary {
   amountSat: number;
   feeSat: number;
   feeRate: string; // teks, mis. "2,00 sat/vB"
+  recipients?: { address: string; amountSat: number }[]; // bila lebih dari satu penerima
+  change?: { address: string; amountSat: number } | null; // kembalian ke pengirim (informasi)
   word: string; // kata konfirmasi dari backend, mis. SIARKAN
 }
 
 const fmt = (n: number) => n.toLocaleString("id-ID");
 
 /** Konfirmasi siaran: ringkasan jaringan, penerima, jumlah, fee, total; dua langkah wajib sebelum tombol aktif. */
-export function broadcastConfirm(s: BroadcastSummary, onConfirm: () => void | Promise<void>): { close: () => void } {
+export function broadcastConfirm(s: BroadcastSummary, onConfirm: (typedWord: string) => void | Promise<void>): { close: () => void } {
   const chk = h("input", { type: "checkbox", id: "bc-chk" }) as HTMLInputElement;
   const typed = h("input", { type: "text", id: "bc-word", autocomplete: "off", spellcheck: false, "aria-describedby": "bc-word-hint" }) as HTMLInputElement;
   const status = h("p", { class: "note", "aria-live": "polite", id: "bc-status" });
@@ -62,9 +64,10 @@ export function broadcastConfirm(s: BroadcastSummary, onConfirm: () => void | Pr
       h("p", { class: "modal-warn" }, icon("warn"), h("span", {}, "Transaksi yang sudah disiarkan tidak bisa dibatalkan. Periksa setiap baris.")),
       h("table", { class: "kv confirm" }, h("tbody", {},
         h("tr", {}, h("th", { scope: "row" }, "Jaringan"), h("td", {}, s.network)),
-        h("tr", {}, h("th", { scope: "row" }, "Penerima"), h("td", {}, h("code", { class: "hex" }, s.recipient))),
+        h("tr", {}, h("th", { scope: "row" }, "Penerima"), h("td", {}, ...(s.recipients?.length ? s.recipients.map((r) => h("div", {}, h("code", { class: "hex" }, r.address), ` ← ${fmt(r.amountSat)} sat`)) : [h("code", { class: "hex" }, s.recipient)]))),
         h("tr", {}, h("th", { scope: "row" }, "Jumlah"), h("td", { class: "mono" }, `${fmt(s.amountSat)} sat`)),
         h("tr", {}, h("th", { scope: "row" }, "Fee"), h("td", { class: "mono" }, `${fmt(s.feeSat)} sat (${s.feeRate})`)),
+        s.change ? h("tr", {}, h("th", { scope: "row" }, "Kembalian"), h("td", {}, h("code", { class: "hex" }, s.change.address), ` ← ${fmt(s.change.amountSat)} sat (milik Anda)`)) : null,
         h("tr", { class: "total" }, h("th", { scope: "row" }, "Total keluar"), h("td", { class: "mono" }, `${fmt(s.amountSat + s.feeSat)} sat`)))),
       h("label", { class: "check" }, chk, h("span", {}, "Saya mengerti ini jaringan uji, dan saya sudah memeriksa jaringan, penerima, jumlah, dan fee.")),
       h("label", { for: "bc-word" }, `Langkah 2: ketik ${s.word}`), typed,
@@ -79,7 +82,7 @@ export function broadcastConfirm(s: BroadcastSummary, onConfirm: () => void | Pr
     go.disabled = true;
     status.textContent = "Mengirim…";
     try {
-      await onConfirm();
+      await onConfirm(typed.value);
       m.close();
     } catch (e) {
       status.textContent = e instanceof Error ? e.message : "Gagal menyiarkan.";

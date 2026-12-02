@@ -8,9 +8,11 @@ import { broadcastGate } from "../core/broadcastgate";
 import { serializeTx, txid as txidOf, wtxid as wtxidOf } from "../core/tx";
 import { type BuildResult, BuildError, LEGACY_MIN_RELAY_FEE_RATE, MIN_RELAY_FEE_RATE, type SpendCoin, addressToScript, buildPayment, selectCoins, tamperSignature, verifyInputs } from "../core/txbuild";
 import { fmtSat, satToBtc } from "../core/utxo";
+import { broadcastConfirm } from "../components/modal";
 import { behind, fill, h } from "./dom";
 import { type PortConfig, type PortCoin, PortError, type WalletPorts } from "./ports";
 import { annotatedView } from "./txview";
+import { type TxCommand, type TxPublic, assertPublicTx, handleTxCommands, publishTx } from "./txSession";
 
 const EXAMPLE_MN_NOTE = "Mnemonic uji 12 kata";
 const hex = (s: string) => h("code", { class: "hex" }, s);
@@ -60,8 +62,8 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
   const resultBox = h("div", { "aria-live": "polite" });
   const sendBox = h("div", { "aria-live": "polite" });
   const feeInput = h("input", { type: "number", id: "tb-fee", value: "2", min: "0", step: "0.1", inputmode: "decimal" }) as HTMLInputElement;
-  const checkBox = h("input", { type: "checkbox", id: "tb-check" }) as HTMLInputElement;
-  const typedInput = h("input", { type: "text", id: "tb-typed", autocomplete: "off", spellcheck: false, placeholder: "ketik kata konfirmasi" }) as HTMLInputElement;
+  // Konfirmasi hanya diisi oleh modal siaran (centang + kata), lalu langsung dikosongkan lagi.
+  let confirmation = { checked: false, typed: "" };
 
   const hrp = () => cfg?.networks[netId]?.address_hrp ?? "tb";
   const netLabel = () => cfg?.networks[netId]?.label ?? netId;
@@ -133,7 +135,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
   };
 
   const drawCoins = () => {
-    if (!wallet) { fill(coinsBox); return; }
+    if (!wallet) { fill(coinsBox); emit(); return; }
     const loadBtn = h("button", { type: "button" }, "Muat koin dari explorer");
     loadBtn.addEventListener("click", () => void loadCoins());
     const simBtn = h("button", { type: "button", class: "ghost" }, "Pakai koin SIMULASI (untuk latihan)");
@@ -141,7 +143,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     const rows = (coins ?? []).map((c) => {
       const usable = c.confirmed && c.confirmations >= 1;
       const cb = h("input", { type: "checkbox", id: `tb-c-${key(c)}`, ...(selected.has(key(c)) ? { checked: true } : {}), ...(usable ? {} : { disabled: true }) }) as HTMLInputElement;
-      cb.addEventListener("change", () => { if (cb.checked) selected.add(key(c)); else selected.delete(key(c)); drawCoins(); });
+      cb.addEventListener("change", () => toggleCoin(key(c), cb.checked));
       return h("label", { class: `coinpick ${selected.has(key(c)) ? "on" : ""}` }, cb, h("b", {}, `${fmtSat(c.value)} sat`), h("span", {}, usable ? `${c.confirmations} konf.` : "belum terkonfirmasi (tunggu)"), h("code", {}, `${short(c.txid)}:${c.vout}`));
     });
     const total = (coins ?? []).filter((c) => selected.has(key(c))).reduce((a, c) => a + c.value, 0);
@@ -151,6 +153,16 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
       coins && coins.length === 0 ? h("p", { class: "note" }, "Dompet ini belum punya koin di jaringan terpilih. Minta koin uji lewat faucet ke alamat penerimaan (isi hanya alamat), tunggu 1 konfirmasi, lalu muat lagi. Atau coba koin simulasi.") : null,
       h("div", { class: "coinrow" }, ...rows),
       coins && coins.length ? h("p", { class: "result" }, `Koin terpilih: ${selected.size} (total ${fmtSat(total)} sat)`) : null);
+    emit();
+  };
+
+  /** Pilih/lepas koin. Transaksi yang sudah tersusun tidak lagi cocok dengan pilihan, jadi dibuang. */
+  const toggleCoin = (k: string, on: boolean) => {
+    const c = (coins ?? []).find((x) => key(x) === k);
+    if (!c || !(c.confirmed && c.confirmations >= 1)) return;
+    if (on) selected.add(k); else selected.delete(k);
+    if (result || buildError) { result = null; buildError = null; published = null; publishError = null; drawResult(); }
+    drawCoins();
   };
 
   // ---------- Output & fee ----------
@@ -198,6 +210,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
       selectCoins(coins.filter((c) => c.confirmed && c.confirmations >= 1), outs, total, Number(feeInput.value) || 1).forEach((c) => selected.add(key(c)));
       drawCoins();
     } catch (e) {
+      result = null;
       buildError = (e as Error).message;
       drawResult();
     }
@@ -205,7 +218,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
 
   // ---------- Susun & tandatangani ----------
   const buildNow = () => {
-    result = null; buildError = null; published = null; publishError = null; checkBox.checked = false; typedInput.value = "";
+    result = null; buildError = null; published = null; publishError = null; confirmation = { checked: false, typed: "" };
     try {
       if (!wallet || !coins) throw new BuildError("dompet", "Buat dompet dan muat koin dulu.");
       const chosen = coins.filter((c) => selected.has(key(c)));
@@ -222,7 +235,19 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     drawResult();
   };
 
-  const pubs = () => wallet!.keys.map((k) => pubKey(k));
+  // Kunci publik dan hasil verifikasi dihitung sekali per dompet/transaksi (dipakai di hasil, gerbang, dan visual).
+  let pubCache: { keys: Uint8Array[]; pubs: Uint8Array[] } | null = null;
+  const pubs = () => {
+    if (pubCache?.keys !== wallet!.keys) pubCache = { keys: wallet!.keys, pubs: wallet!.keys.map((k) => pubKey(k)) };
+    return pubCache.pubs;
+  };
+  // Pilihan koin tidak bisa berubah tanpa membuang transaksi (toggleCoin), jadi kunci cache = objek transaksi.
+  const verifyCache = new WeakMap<object, boolean[]>();
+  const verified = (tx: NonNullable<typeof result>["tx"]): boolean[] => {
+    let v = verifyCache.get(tx);
+    if (!v) { try { v = verifyInputs(tx, chosenCoins(), pubs()); } catch { v = chosenCoins().map(() => false); } verifyCache.set(tx, v); }
+    return v;
+  };
   const chosenCoins = (): Coin[] => (coins ?? []).filter((c) => selected.has(key(c)));
 
   const drawResult = () => {
@@ -234,7 +259,7 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     if (!result) { fill(resultBox); drawSend(); return; }
     const r = result;
     const b = r.build;
-    const ver = verifyInputs(r.tx, chosenCoins(), pubs());
+    const ver = verified(r.tx);
     const all = ver.every(Boolean);
     const outRows = r.tx.outputs.map((o, i) => {
       const own = wallet && (bytesToHex(o.script) === bytesToHex(addressToScript(wallet.addrs[1], hrp()).script));
@@ -276,34 +301,58 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
     return broadcastGate({
       hasResult: !!r, simulatedCoins: simulated, backendEnabled: !!cfg?.broadcast_enabled, networkHasExplorer: !!cfg?.networks[netId]?.has_explorer,
       belowMinRelay: !!r?.build.belowMinRelay, experimentalTamper: !!r?.tampered,
-      localSignaturesValid: r ? verifyInputs(r.tx, chosenCoins(), pubs()).every(Boolean) : false,
-      checked: checkBox.checked, typed: typedInput.value, word: cfg?.broadcast_confirm_word ?? "SIARKAN",
+      localSignaturesValid: r ? verified(r.tx).every(Boolean) : false,
+      checked: confirmation.checked, typed: confirmation.typed, word: cfg?.broadcast_confirm_word ?? "SIARKAN",
     });
   };
-  const drawSend = () => {
-    const word = cfg?.broadcast_confirm_word ?? "SIARKAN";
+  /** Semua syarat siaran KECUALI konfirmasi di modal (yang baru diisi saat modal dibuka). */
+  const preGate = () => {
+    const keep = confirmation;
+    confirmation = { checked: true, typed: cfg?.broadcast_confirm_word ?? "SIARKAN" };
+    const g = currentGate();
+    confirmation = keep;
+    return g;
+  };
+  /** Modal fokus penuh: ringkasan jaringan, penerima, jumlah, fee, total; centang + ketik kata. Tidak ada siaran otomatis. */
+  const openReview = () => {
     const r = result;
-    const gate = currentGate();
-    if (!r) { fill(sendBox, h("p", { class: "note" }, "Penyiaran tersedia setelah transaksi tersusun.")); return; }
+    if (!r || sending || !preGate().allowed) return;
     const b = r.build;
-    const send = h("button", { type: "button", ...(gate.allowed && !sending ? {} : { disabled: true }) }, `Siarkan ke ${netLabel()}`);
-    send.addEventListener("click", async () => {
-      if (!currentGate().allowed) return; // pemeriksaan ulang saat klik: gerbang harus tetap terbuka
-      sending = true; publishError = null; drawSend();
+    const changeAddr = wallet?.addrs[1] ?? "";
+    broadcastConfirm({
+      network: netLabel(), recipient: outputs.map((o) => o.address).join(", "), amountSat: b.outputTotal, feeSat: b.fee, feeRate: `${b.feeRate.toFixed(2).replace(".", ",")} sat/vB`,
+      word: cfg?.broadcast_confirm_word ?? "SIARKAN",
+      recipients: outputs.map((o) => ({ address: o.address, amountSat: Number(o.value) })),
+      change: b.change ? { address: changeAddr, amountSat: b.change } : null,
+    }, async (typedWord) => {
+      confirmation = { checked: true, typed: typedWord };
       try {
-        const res = await ports.broadcast({ network: netId, hex: r.hex, txid: r.txid, confirm: typedInput.value });
-        published = { txid: res.txid, url: res.explorerUrl };
-      } catch (e) {
-        const d = e instanceof PortError ? e.detail : undefined;
-        publishError = d
-          ? h("div", {}, h("p", { class: "result bad" }, `Ditolak node: ${d.explanation}`), h("p", { class: "note" }, `Pesan asli node: ${d.node_message}`))
-          : h("p", { class: "result bad" }, (e as Error).message);
-      } finally { sending = false; }
-      drawSend();
+        if (!currentGate().allowed) return; // pemeriksaan ulang saat klik: gerbang harus tetap terbuka
+        sending = true; publishError = null; drawSend();
+        try {
+          const res = await ports.broadcast({ network: netId, hex: r.hex, txid: r.txid, confirm: typedWord });
+          published = { txid: res.txid, url: res.explorerUrl };
+        } catch (e) {
+          const d = e instanceof PortError ? e.detail : undefined;
+          publishError = d
+            ? h("div", {}, h("p", { class: "result bad" }, `Ditolak node: ${d.explanation}`), h("p", { class: "note" }, `Pesan asli node: ${d.node_message}`))
+            : h("p", { class: "result bad" }, (e as Error).message);
+          throw new Error(d ? `Ditolak node: ${d.explanation}` : (e as Error).message); // tampil juga di modal
+        } finally { sending = false; drawSend(); }
+      } finally { confirmation = { checked: false, typed: "" }; }
     });
+  };
+
+  const drawSend = () => {
+    const r = result;
+    const gate = preGate();
+    if (!r) { fill(sendBox, h("p", { class: "note" }, "Penyiaran tersedia setelah transaksi tersusun.")); emit(); return; }
+    const b = r.build;
+    const review = h("button", { type: "button", id: "tb-review", ...(gate.allowed && !sending ? {} : { disabled: true }) }, `Tinjau dan siarkan ke ${netLabel()}…`);
+    review.addEventListener("click", openReview);
     const recipients = outputs.map((o) => `${o.address} ← ${fmtSat(Number(o.value))} sat`);
     fill(sendBox,
-      h("h3", {}, "Ringkasan konfirmasi sebelum menyiarkan"),
+      h("h3", {}, "Ringkasan sebelum menyiarkan"),
       h("table", { class: "kv confirm" }, h("tbody", {},
         h("tr", {}, h("th", {}, "Jaringan"), h("td", {}, h("b", {}, netLabel()))),
         h("tr", {}, h("th", {}, "Penerima"), h("td", {}, ...recipients.flatMap((t) => [h("div", {}, t)]))),
@@ -311,17 +360,58 @@ export function txBuilderWidget(ports: WalletPorts): HTMLElement {
         h("tr", {}, h("th", {}, "Fee"), h("td", {}, `${fmtSat(b.fee)} sat (${b.feeRate.toFixed(2)} sat/vB)`)),
         h("tr", {}, h("th", {}, "Kembalian ke Anda"), h("td", {}, b.change ? `${fmtSat(b.change)} sat → ${wallet?.addrs[1]}` : "tidak ada")),
         h("tr", {}, h("th", {}, "txid"), h("td", {}, hex(r.txid))))),
-      h("p", { class: "note" }, "Menyiarkan tidak bisa dibatalkan. Koin uji tidak bernilai, tetapi kebiasaan memeriksa sebelum menyiarkan adalah inti latihan ini."),
-      h("label", { class: "check" }, checkBox, h("span", {}, "Saya sudah memeriksa jaringan, penerima, jumlah, dan fee di atas.")),
-      h("label", { for: "tb-typed" }, `Ketik ${word} untuk mengonfirmasi`, typedInput),
-      gate.allowed ? h("p", { class: "result ok" }, "Semua syarat terpenuhi.") : h("ul", { class: "reasons" }, ...gate.reasons.map((x) => h("li", {}, x))),
-      h("div", { class: "row" }, send),
+      h("p", { class: "note" }, "Menyiarkan tidak bisa dibatalkan. Tombol di bawah hanya membuka layar konfirmasi: di sana Anda mencentang “Saya mengerti ini jaringan uji”, mengetik kata konfirmasi, lalu menekan Siarkan. Tidak ada siaran otomatis."),
+      gate.allowed ? h("p", { class: "result ok" }, "Syarat terpenuhi. Langkah terakhir ada di layar konfirmasi.") : h("ul", { class: "reasons" }, ...gate.reasons.map((x) => h("li", {}, x))),
+      h("div", { class: "row" }, review),
       sending ? h("p", { class: "note" }, "Menyiarkan…") : null,
       publishError,
       published ? h("div", {}, h("p", { class: "result ok" }, `Tersiar. txid ${published.txid}`), published.url ? h("p", {}, h("a", { href: published.url, target: "_blank", rel: "noopener noreferrer" }, "Lihat di explorer ↗")) : null, h("p", { class: "note" }, "Transaksi akan tampak sebagai 0 konfirmasi (mempool) sampai masuk blok. Periksa alamat penerima di pemeriksa Modul 3 Pemula.")) : null);
+    emit();
   };
-  checkBox.addEventListener("change", drawSend);
-  typedInput.addEventListener("input", drawSend);
+
+  // ---------- Jembatan publik ke visual 3D dan zona Data ----------
+  /** Hanya data publik yang keluar; snapshot diperiksa terhadap mnemonic dan kunci privat sebelum dikirim. */
+  const emit = () => {
+    const r = result;
+    const chosen = chosenCoins();
+    const changeScript = wallet ? bytesToHex(addressToScript(wallet.addrs[1], hrp()).script) : "";
+    let valid: boolean[] = [];
+    if (r) valid = verified(r.tx);
+    const snap: TxPublic = {
+      network: netLabel(), hasWallet: !!wallet, simulated,
+      coins: (coins ?? []).map((c) => ({ id: key(c), txid: c.txid, vout: c.vout, value: c.value, confirmations: c.confirmations, usable: c.confirmed && c.confirmations >= 1, selected: selected.has(key(c)) })),
+      result: r ? {
+        hex: r.hex, txid: r.txid, wtxid: r.wtxid,
+        inputs: chosen.map((c) => ({ id: key(c), txid: c.txid, value: c.value })),
+        outs: r.tx.outputs.map((o, i) => {
+          const isChange = bytesToHex(o.script) === changeScript;
+          return { role: isChange ? "change" as const : "pay" as const, value: Number(o.value), address: isChange ? wallet!.addrs[1] : outputs[i]?.address ?? "" };
+        }),
+        inputTotal: r.build.inputTotal, outputTotal: r.build.outputTotal, change: r.build.change, changeAbsorbed: r.build.changeAbsorbed, fee: r.build.fee, feeRate: r.build.feeRate,
+        vsize: r.build.vsize, weight: r.build.weight, size: r.build.size, valid, tampered: r.tampered, belowMinRelay: r.build.belowMinRelay,
+      } : null,
+      error: buildError, preGate: preGate(), sending, published,
+    };
+    assertPublicTx(snap, wallet ? [wallet.mnemonic, ...wallet.keys.map((k) => bytesToHex(k))] : []);
+    publishTx(snap);
+  };
+
+  const runCommand = (c: TxCommand) => {
+    if (c.kind === "toggle") toggleCoin(c.id, !selected.has(c.id));
+    else if (c.kind === "auto") { autoSelect(); if (result) { result = null; drawResult(); } }
+    else if (c.kind === "build") buildNow();
+    else if (c.kind === "review") openReview();
+    else if (c.kind === "demo") {
+      // Coba cepat: dompet uji baru + koin SIMULASI + tujuan = alamat latihan milik sendiri; lalu susun.
+      if (!wallet) start(entropyToMnemonic(generateEntropy(16)).mnemonic);
+      useSimulated();
+      outputs = [{ address: wallet!.selfAlt, value: "30000" }];
+      drawCompose();
+      autoSelect();
+      buildNow();
+    }
+  };
+  handleTxCommands(runCommand);
 
   const drawAll = () => { drawWallet(); drawCoins(); drawCompose(); drawResult(); };
 
