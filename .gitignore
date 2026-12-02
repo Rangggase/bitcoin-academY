@@ -10,3 +10,6 @@ __pycache__/
 .claude/
 secrets/
 *.log
+
+# Histori harga SQLite (Modul 4)
+backend/data/

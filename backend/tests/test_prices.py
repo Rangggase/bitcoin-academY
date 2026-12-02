@@ -5,7 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.prices import DAY, fetch_history, normalize_coingecko, normalize_mempool, PriceSourceError
+from app.prices import DAY, AgeCache, PriceSourceError, fetch_history, normalize_coingecko, normalize_mempool
+from app.pricestore import PriceStore
 
 NOW = 1_796_256_000  # 3 Des 2026 00:00 UTC
 D0 = NOW - 2 * DAY
@@ -108,18 +109,19 @@ def test_respons_bukan_json_atau_terlalu_besar_dianggap_gagal():
 
 
 # ---------- Endpoint ----------
-def client(h):
+def client(h, tmp_path):
     app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(h))
     app.state.price_sleep = _nosleep
-    for k in ("price_cache", "price_last_good"):
+    for k in ("price_cache", "price_locks"):
         if hasattr(app.state, k):
             delattr(app.state, k)
+    app.state.price_store = PriceStore(tmp_path / "uji.sqlite")
     return TestClient(app)
 
 
-def test_endpoint_cache_dan_validasi_rentang():
+def test_endpoint_cache_dan_validasi_rentang(tmp_path):
     calls = []
-    c = client(handler(calls))
+    c = client(handler(calls), tmp_path)
     r1 = c.get("/api/price/history?range=1y")
     r2 = c.get("/api/price/history?range=1y")
     assert r1.status_code == 200 and r2.status_code == 200
@@ -128,17 +130,21 @@ def test_endpoint_cache_dan_validasi_rentang():
     assert c.get("/api/price/history?range=10y").status_code == 400
 
 
-def test_endpoint_data_lama_saat_semua_sumber_gagal():
+def test_endpoint_data_tersimpan_sqlite_saat_semua_sumber_gagal(tmp_path):
     state = {"down": False}
     def h(req):
         if state["down"]:
             return httpx.Response(503)
         return handler([])(req)
-    c = client(h)
-    assert c.get("/api/price/history?range=3y").json()["stale"] is False
-    app.state.price_cache = type(app.state.price_cache)(0.0)  # paksa cache kedaluwarsa
+    c = client(h, tmp_path)
+    assert c.get("/api/price/history?range=max").json()["stale"] is False
+    app.state.price_cache = AgeCache()  # paksa cache kosong
     state["down"] = True
-    r = c.get("/api/price/history?range=3y")
+    r = c.get("/api/price/history?range=max")
     assert r.status_code == 200 and r.json()["stale"] is True and r.json()["stale_reason"]
-    r2 = c.get("/api/price/history?range=1y")  # belum pernah berhasil → galat
+    assert r.json()["source"] == "mempool" and "SQLite" in r.json()["source_label"]
+    assert r.json()["points"][0][0] < 1_300_000_000
+    # Penyimpanan baru (mis. berkas dihapus) dan semua sumber mati → galat yang jelas
+    app.state.price_store = PriceStore(tmp_path / "kosong.sqlite")
+    r2 = c.get("/api/price/history?range=1y")
     assert r2.status_code == 502 and "Semua sumber harga gagal" in r2.json()["detail"]
