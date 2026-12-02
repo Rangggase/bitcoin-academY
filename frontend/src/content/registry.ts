@@ -1,4 +1,5 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
+import { m1Expert } from "./m1-expert";
 import { m1Mahir } from "./m1-mahir";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
@@ -20,7 +21,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -38,6 +39,18 @@ export function allLevels(): { m: ModuleId; l: LevelId }[] {
 }
 
 export const GLOSSARY: GlossaryEntry[] = [
+  { term: "Finney attack", definition: "Double spend oleh penambang yang menyimpan blok berisi transaksi pembatal, membayar korban, lalu merilis bloknya." },
+  { term: "HTLC", definition: "Hash time-locked contract: output yang bisa diambil dengan rahasia (preimage) sebelum batas waktu, atau dikembalikan setelahnya. Dasar penerusan pembayaran Lightning." },
+  { term: "Kunci pencabutan (revocation key)", definition: "Kunci yang diserahkan ke pihak lawan saat sebuah commitment Lightning diganti; dipakai untuk menghukum bila commitment lama disiarkan." },
+  { term: "Lightning Network", definition: "Jaringan kanal pembayaran di atas Bitcoin (spesifikasi BOLT): pembayaran off-chain, transaksi on-chain hanya saat kanal dibuka dan ditutup." },
+  { term: "Malleability", definition: "Kemampuan mengubah encoding transaksi (mis. tanda tangan) tanpa membatalkannya, sehingga txid berubah. SegWit menghilangkannya untuk pihak ketiga." },
+  { term: "Race attack", definition: "Double spend terhadap penerima 0 konfirmasi dengan menyiarkan transaksi pembatal berfee lebih tinggi." },
+  { term: "SegWit", definition: "Segregated Witness (BIP141): soft fork 2017 yang memisahkan data tanda tangan dari txid dan memperkenalkan weight." },
+  { term: "Selfish mining", definition: "Strategi menahan blok temuan dan merilisnya untuk membuat blok penambang jujur stale; menguntungkan di atas ambang α = (1−γ)/(3−2γ)." },
+  { term: "Serangan dust", definition: "Mengirim jumlah kecil ke banyak alamat untuk melacak alamat mana yang kelak dibelanjakan bersama (serangan privasi)." },
+  { term: "Time warp", definition: "Manipulasi timestamp oleh penambang mayoritas agar retarget terus menurunkan kesulitan; diperbaiki di testnet4 (BIP94), diusulkan untuk mainnet di BIP54." },
+  { term: "to_self_delay", definition: "Masa tunggu (dalam blok) sebelum penutup kanal Lightning bisa memakai dananya sendiri; memberi waktu pihak lawan menghukum kecurangan." },
+  { term: "Watchtower", definition: "Layanan yang memantau rantai atas nama pengguna Lightning yang offline dan menyiarkan transaksi hukuman bila perlu." },
   { term: "Blok stale", definition: "Blok valid yang akhirnya tidak berada di rantai utama karena cabang lain mengumpulkan kerja lebih banyak." },
   { term: "Blok orphan", definition: "Dalam arti sempit: blok yang induknya belum diketahui node. Sering dipakai keliru untuk blok stale." },
   { term: "Chainwork", definition: "Total kerja seluruh header di sebuah rantai. Node mengikuti rantai valid dengan chainwork terbesar." },

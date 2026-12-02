@@ -65,6 +65,7 @@ button.ghost { background: var(--chip); color: var(--txt); border: 1px solid var
 .warn { color: var(--warn); font-weight: 600; }
 table.grid { border-collapse: collapse; width: 100%; font-size: .85rem; }
 table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: .25rem .4rem; text-align: left; }
+table.grid tr[aria-current="true"] th, table.grid tr[aria-current="true"] td { color: var(--ok); font-weight: 600; }
 code.cs { background: var(--warn); color: var(--on-accent); }
 textarea { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }
 

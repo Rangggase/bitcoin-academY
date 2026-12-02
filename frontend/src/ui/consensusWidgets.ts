@@ -108,7 +108,7 @@ export function forkRaceWidget(): HTMLElement {
     status.replaceChildren(simTag(), ` ${msg} `, converged(s) && !pendingAny ? "Semua node sepakat pada ujung yang sama." : "Node belum sepakat.");
     views.replaceChildren(viewCard("A"), viewCard("B"), viewCard("anda"));
     const blocks = Object.values(s.blocks).sort((a, b) => a.height - b.height || a.id.localeCompare(b.id));
-    tree.replaceChildren(scroll("Tabel semua blok", h("table", { class: "kv" },
+    tree.replaceChildren(scroll("Tabel semua blok", h("table", { class: "grid" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Blok"), h("th", { scope: "col" }, "Tinggi"), h("th", { scope: "col" }, "Induk"), h("th", { scope: "col" }, "Isi"), h("th", { scope: "col" }, "Aktif di rantai"))),
       h("tbody", {}, ...blocks.map((b) => {
         const activeAt = (Object.keys(s.views) as NodeId[]).filter((n) => chainTo(s, s.views[n].tip).includes(b.id)).map((n) => NODE_LABEL[n]);
@@ -172,7 +172,7 @@ export function attackWidget(): HTMLElement {
         ? h("p", { class: "result bad", id: "atk-p" }, `q = ${fmt(qv * 100)}%: penyerang PASTI menyusul cepat atau lambat. Tidak ada jumlah konfirmasi yang cukup. Inilah serangan mayoritas (51%).`)
         : h("p", { class: p < 0.001 ? "result ok" : "result", id: "atk-p" }, `Peluang penyerang menyusul setelah ${zv} konfirmasi: ${p < 1e-7 && p > 0 ? p.toExponential(2) : fmt(p, 7)} (≈ ${pctTxt(p, 4)}).`),
       h("p", { class: "note", id: "atk-need" }, need === null ? "Konfirmasi minimum untuk peluang < 0,1%: tidak ada (q ≥ 50%)." : `Konfirmasi minimum untuk peluang < 0,1% pada q = ${fmt(qv * 100)}%: ${need}.`),
-      scroll("Tabel peluang per konfirmasi", h("table", { class: "kv" },
+      scroll("Tabel peluang per konfirmasi", h("table", { class: "grid" },
         h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "z (konfirmasi)"), h("th", { scope: "col" }, "Peluang penyerang menyusul"))),
         h("tbody", {}, ...zs.map((zz) => h("tr", {}, h("th", { scope: "row" }, String(zz)), h("td", {}, fmt(attackerSuccess(qv, zz), 7))))),
       )),
@@ -324,7 +324,7 @@ export function halvingWidget(): HTMLElement {
         row("Halving berikutnya", sub === 0n ? "tidak ada lagi: subsidi sudah 0, penambang hanya menerima fee" : `blok ${fmt(nextH)} (${fmt(nextH - ht)} blok lagi ≈ ${fmt(((nextH - ht) * TARGET_SPACING) / 86400 / 365.25, 2)} tahun pada 10 menit/blok)`),
       ),
       h("p", { class: "note" }, "Angka “dicetak” adalah batas atas menurut aturan. Pasokan nyata sedikit lebih kecil, misalnya coinbase genesis tidak bisa dibelanjakan dan ada penambang yang mengklaim kurang. Perkiraan tahun di tabel hanya ILUSTRASI: dihitung dari halving April 2024 dengan asumsi tepat 10 menit per blok."),
-      scroll("Tabel era subsidi", h("table", { class: "kv" },
+      scroll("Tabel era subsidi", h("table", { class: "grid" },
         h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Era"), h("th", { scope: "col" }, "Mulai blok"), h("th", { scope: "col" }, "Subsidi"), h("th", { scope: "col" }, "Kumulatif"), h("th", { scope: "col" }, "Tanggal"))),
         h("tbody", {}, ...all.filter((e) => e.era <= 8 || e.era >= 31).map((e) => h("tr", { class: e.era === era ? "current" : undefined, "aria-current": e.era === era ? "true" : undefined },
           h("th", { scope: "row" }, String(e.era)), h("td", {}, fmt(e.startHeight)), h("td", {}, formatBtc(e.subsidy)), h("td", {}, formatBtc(e.cumulative)),

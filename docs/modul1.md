@@ -4,7 +4,7 @@
 - **Pemula:** tersedia (5 bagian konsep, 2 widget interaktif, 3 latihan, 5 checklist, kuis 8 soal, 5 sumber primer).
 - **Menengah:** tersedia (lihat bagian bawah).
 - **Mahir:** tersedia (lihat bagian bawah).
-- Expert: belum dibuat.
+- **Expert:** tersedia (lihat bagian bawah).
 
 ## Konsep di level Pemula
 Blockchain, hash SHA-256 (efek longsor), blok sederhana, kunci privat/publik/alamat, transaksi peer-to-peer.
@@ -56,3 +56,26 @@ Lihat `README.md` di akar proyek.
   - Aturan khusus testnet (min-difficulty, BIP94) hanya dijelaskan, tidak dihitung.
   - Visual 3D level ini belum dibuat.
   - Tautan sumber primer diperiksa sekali dengan HTTP (semua 200) pada saat penulisan.
+
+## Level Expert (tersedia): model keamanan dan batas desain
+- **Bagian:** (1) model keamanan dan double spend (race, Finney, reorg; full-RBF), (2) selfish mining, (3) dust dan serangan dust, (4) celah desain yang diketahui (time warp, pohon Merkle/CVE-2012-2459 dan transaksi 64 byte, anggaran keamanan), (5) trade-off skalabilitas, (6) SegWit, (7) Taproot, (8) pengantar Lightning. Ada 4 widget, 5 latihan, 7 checklist, kuis 10 soal, 14 sumber primer (BIP125/141/143/340/341/350/54/94, BOLT #2/#3, makalah Eyal & Sirer, kode Core), dan 12 istilah glosarium baru.
+- **Kode:**
+  - `src\core\security.ts`: rumus dan simulasi selfish mining, batas dust (sama dengan `GetDustThreshold`), dan kapasitas on-chain.
+  - `src\core\channel.ts`: simulasi kanal dua pihak dengan commitment, pencabutan, `to_self_delay`, dan hukuman.
+  - Widget: `src\ui\securityWidgets.ts`. Konten: `src\content\m1-expert.ts`.
+- **Bukti kebenaran (Vitest, `security.test.ts`, 18 tes):**
+  - Simulasi mesin keadaan selfish mining (Algoritma 1 makalah) cocok dengan rumus tertutup Eyal & Sirer dalam ±0,4 poin persen pada 5 kombinasi α/γ (2 juta blok). Ambangnya 1/3 (γ = 0) dan 1/4 (γ = ½), dan pendapatan tepat sama dengan α di ambang.
+  - Batas dust 546 (P2PKH) dan 294 (P2WPKH) sama dengan komentar di `policy.cpp`. P2SH 540, P2WSH/P2TR 330, OP_RETURN 0. Pembulatan ke atas mengikuti `EvaluateFeeUp`.
+  - Simulasi kanal: tutup kooperatif, tutup paksa (dana penutup tertahan), kecurangan dihukum bila dipantau, dan lolos bila tidak.
+- **Diuji di browser (`tools\check-m1x.mjs`, 19/19):**
+  - Level terkunci sebelum Mahir selesai.
+  - Hasil selfish mining (α = 35%, γ = 50%): SIMULASI 41,65%, rumus 41,60%.
+  - Tabel dust, nilai bersih −46 sat, dan kapasitas 7.092 tx/blok (P2WPKH 141 vB) sesuai.
+  - Tiga skenario kanal sesuai.
+  - axe tanpa pelanggaran, tanpa galat konsol/CSP, dan tanpa luapan di 375 px.
+- **Batasan:**
+  - Model selfish mining mengabaikan jeda jaringan dan efek retarget.
+  - Kapasitas adalah batas atas kasar (semua blok penuh, transaksi seragam).
+  - Simulasi kanal tanpa fee, HTLC, anchor output, atau transaksi nyata.
+  - Status BIP54 ditulis sesuai teks BIP saat pemeriksaan: “Complete”, belum aktif di mainnet. Periksa ulang bila berubah.
+  - Visual 3D level ini belum dibuat.
