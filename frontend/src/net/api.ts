@@ -228,3 +228,8 @@ export interface PipelineState {
   ttl: Record<string, number>;
 }
 export const fetchPipeline = (f: Fetch = fetch): Promise<PipelineState> => getJson<PipelineState>("/api/price/pipeline", f);
+
+// ---------- Modul 4 Mahir: harga emas (pembanding korelasi) ----------
+export type GoldHistory = Omit<PriceHistory, "currency"> & { pair: "XAU/USD"; unit: string };
+export const fetchGoldHistory = (range: PriceRange, f: Fetch = fetch): Promise<GoldHistory> =>
+  getJson<GoldHistory>(`/api/market/gold?range=${encodeURIComponent(range)}`, f);

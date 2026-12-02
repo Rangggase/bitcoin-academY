@@ -19,7 +19,7 @@ export interface Section {
   /** HTML statis tepercaya (ditulis di repo, bukan dari pengguna). */
   html: string;
   /** Widget interaktif yang ditempel setelah teks. */
-  widget?: "hash" | "block" | "wallet" | "mnemonic-lab" | "pow" | "target" | "merkle" | "chain" | "hd" | "watch" | "curve" | "ecdsa" | "nonce" | "encoding" | "passphrase" | "multisig-psbt" | "schnorr" | "taproot" | "descriptor" | "utxoplay" | "addresswatch" | "txdecoder" | "txbuilder" | "txsize" | "feemarket" | "coinselect" | "rbfcpfp" | "txstatus" | "msstudio" | "sighashlab" | "nodelab" | "stalesim" | "forkrace" | "attack51" | "retarget" | "halving" | "selfish" | "dust" | "throughput" | "channel" | "pricechart" | "dca" | "pipeline" | "liveprice" | "fxchart" | "compare";
+  widget?: "hash" | "block" | "wallet" | "mnemonic-lab" | "pow" | "target" | "merkle" | "chain" | "hd" | "watch" | "curve" | "ecdsa" | "nonce" | "encoding" | "passphrase" | "multisig-psbt" | "schnorr" | "taproot" | "descriptor" | "utxoplay" | "addresswatch" | "txdecoder" | "txbuilder" | "txsize" | "feemarket" | "coinselect" | "rbfcpfp" | "txstatus" | "msstudio" | "sighashlab" | "nodelab" | "stalesim" | "forkrace" | "attack51" | "retarget" | "halving" | "selfish" | "dust" | "throughput" | "channel" | "pricechart" | "dca" | "pipeline" | "liveprice" | "fxchart" | "compare" | "returns" | "risk" | "correlation" | "backtest" | "costs";
   /** Isi panel "Lihat di balik layar" (HTML statis tepercaya). */
   behindTheScenes?: string;
 }

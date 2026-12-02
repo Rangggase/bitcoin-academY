@@ -26,6 +26,10 @@ export interface ChartOpts {
   log?: boolean;
   /** false: sumbu Y linear mengikuti rentang data (untuk perubahan kecil jangka pendek). Bawaan: mulai dari 0. */
   yZero?: boolean;
+  /** Domain Y tetap (mis. [−1, 1] untuk korelasi), agar skala tidak melebih-lebihkan perubahan kecil. */
+  yDomain?: [number, number];
+  /** Garis acuan horizontal (mis. 0). */
+  refLine?: number;
   height?: number;
   yFormat: (v: number) => string;
   xFormat: (t: number) => string;
@@ -67,6 +71,7 @@ export function lineChart(initial: ChartOpts): Chart {
     const useLog = !!o.log && lo > 0;
     const y = useLog
       ? scaleLog().domain([lo, hi]).range([H - m.bottom, m.top]).nice()
+      : o.yDomain ? scaleLinear().domain(o.yDomain).range([H - m.bottom, m.top])
       : scaleLinear().domain(o.yZero === false ? (lo === hi ? [lo * 0.995, hi * 1.005] : [lo, hi]) : [Math.min(0, lo), hi]).range([H - m.bottom, m.top]).nice();
     const g = svgEl("g");
     // Kisi dan sumbu Y
@@ -86,6 +91,7 @@ export function lineChart(initial: ChartOpts): Chart {
       g.append(svgEl("line", { x1: xx, x2: xx, y1: H - m.bottom, y2: H - m.bottom + 4, class: "pchart-grid" }));
       g.append(svgEl("text", { x: xx, y: H - 8, "text-anchor": "middle", class: "pchart-axis" }, o.xFormat(d.getTime() / 1000)));
     }
+    if (o.refLine !== undefined && !useLog) g.append(svgEl("line", { x1: m.left, x2: width - m.right, y1: y(o.refLine), y2: y(o.refLine), class: "pchart-ref" }));
     // Garis
     for (const s of o.series) {
       const gen = line<{ t: number; v: number }>().x((p) => x(new Date(p.t * 1000))).y((p) => y(useLog ? Math.max(p.v, lo) : p.v));

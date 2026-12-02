@@ -153,3 +153,17 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 .pipe-steps { margin: 0 0 .8rem; padding-left: 1.3rem; } .pipe-steps li { margin: .15rem 0; }
 .outcome { font-weight: 600; white-space: nowrap; }
 .oc-cache { color: var(--mut); } .oc-upstream { color: var(--ok); } .oc-fallback, .oc-sqlite { color: var(--warn); } .oc-error { color: var(--bad); }
+/* Modul 4 Mahir */
+.ln-gold { stroke: var(--warn); }
+.ln-bad { stroke: var(--bad); stroke-dasharray: 2 3; }
+.pchart-legend .lg.ln-gold::before { border-top: 3px solid var(--warn); }
+.pchart-legend .lg.ln-bad::before { border-top: 3px dotted var(--bad); }
+.pchart-ref { stroke: var(--mut); stroke-width: 1; stroke-dasharray: 4 3; }
+.pchart-title { font-size: 11px; }
+.hist-bar { fill: var(--acc); opacity: .55; }
+.hist-normal { fill: none; stroke: var(--warn); stroke-width: 2; }
+.pchart-legend .lg.hist-bar-lg::before { border-top: 8px solid var(--acc); opacity: .55; }
+.pchart-legend .lg.hist-normal-lg::before { border-top: 3px solid var(--warn); }
+.sc-dot { fill: var(--acc); opacity: .5; }
+.axis-note { font-size: .82rem; }
+#risk-table td, #risk-table th, #bt-table td, #bt-table th, #cost-table td, #cost-table th { overflow-wrap: normal; word-break: normal; }

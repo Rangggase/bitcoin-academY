@@ -3,8 +3,8 @@
 > **Aturan keras modul ini:** tidak ada sinyal beli atau jual dan tidak ada rekomendasi investasi. Setiap halaman modul (ruang modul, halaman level, dan setiap widget) memuat catatan bahwa hasilnya **simulasi edukatif** atas data masa lalu. Teks catatan ada di satu tempat: `frontend/src/content/eduNote.ts`.
 
 ## Status level
-- **Pemula, Menengah:** tersedia (konten + widget; visual 3D belum).
-- **Mahir, Expert:** belum dibuat.
+- **Pemula, Menengah, Mahir:** tersedia (konten + widget; visual 3D belum).
+- **Expert:** belum dibuat.
 
 ## Level Pemula
 - **Bagian:** dari mana "harga Bitcoin" berasal (bursa, agregator; harga tidak ada di blockchain), alur data browser → backend → cache → API publik → cadangan, membaca fluktuasi (persentase, skala logaritmik, turun 50% butuh naik 100%), kalkulator DCA, dan batasan simulasi. 2 widget, 5 latihan, 5 checklist, kuis 8 soal, 5 sumber, 7 istilah glosarium baru.
@@ -143,7 +143,84 @@
   - Kepala kolom kosong ditandai axe; kini diberi label.
   - Garis lump sum dan garis setoran sama-sama putus-putus dengan warna mirip. Kini lump sum garis penuh oranye.
 
+## Level Mahir
+- **Bagian (8):** log return dan ekor gemuk, volatilitas dan max drawdown, rasio Sharpe sederhana, rata-rata biaya per koin, korelasi (emas dan Rupiah), backtest dan look-ahead bias, skenario fee dan slippage, batasan. 5 widget (semuanya dengan catatan SIMULASI EDUKATIF dan catatan sumbu/satuan), 6 latihan, 6 checklist, kuis 10 soal, 7 sumber, 12 istilah glosarium baru.
+- **Aturan keras di level ini:**
+  - Aturan backtest selain DCA tetap diberi label "aturan contoh, bukan strategi"; parameternya (rata-rata 200 hari, 2× / 0,5×) dipilih bebas untuk latihan.
+  - Tidak ada keadaan aturan "hari ini" yang ditampilkan, hanya hasil atas tanggal yang sudah lewat.
+  - Materi menyebut jendela ketika aturan contoh kalah, modal yang berbeda, dan rugi USD yang lebih besar, bukan hanya rata-rata biaya yang lebih rendah.
+
+### Keputusan data
+- **Frekuensi campuran.** Data BTC mempool.space mingguan sampai sekitar 24 Feb 2022, harian sesudahnya.
+  - Metrik memakai grid tetap (`regularize`): harian hanya di periode data harian; periode panjang memakai grid MINGGUAN yang dijangkarkan ke tanggal data BTC (basi 0 hari).
+  - Disetahunkan dengan 365 (harian) atau 365/7 (mingguan); BTC diperdagangkan setiap hari.
+- **Emas:** XAU/USD harian dari NBP (bank sentral Polandia) lewat Frankfurter v2, sejak 2 Jan 2013 (3.512 titik, celah terpanjang 6 hari).
+  - Satu penyedia dipilih karena nilai "campuran" Frankfurter berbeda sampai ±3% antar penyedia. Nilai campuran hanya dipakai sebagai cadangan dan diberi label CADANGAN.
+  - Data S&P 500 sengaja tidak dipakai (hak cipta S&P Dow Jones Indices).
+- **Korelasi:** log return MINGGUAN pada tanggal yang punya harga segar (≤ 3 hari) di kedua deret. Akhir pekan emas/kurs dan data BTC lama yang mingguan membuat korelasi harian menyesatkan.
+- **Backtest:** grid harian tanpa celah. Sebelum Feb 2022 tiap hari memakai harga mingguan terakhir (basi ≤ 6 hari), dan catatan ini ditampilkan bila rentang menyentuhnya.
+  - Keputusan hari t hanya membaca harga sampai t−1 (`PastView`); eksekusi di harga hari t ditambah slippage.
+
+### Backend: `GET /api/market/gold?range=` (`backend/app/prices.py`)
+- NBP lewat Frankfurter (`/v2/providers/nbp/rates?from=2013-01-01&base=XAU&quotes=USD`), lalu cadangan campuran (`/v2/rates`).
+- Disimpan ke SQLite sebagai `xau_usd`, TTL 6 jam, single-flight, dan data basi dari SQLite bila semua sumber gagal (pipeline yang sama dengan Menengah).
+- `normalize_frankfurter` kini menerima pasangan yang diharapkan (base/quote) dan menolak kurs ≤ 0.
+
+### Frontend
+- `core/risk.ts`: `regularize`, `dailySince`, log/simple return, simpangan baku sampel, kurtosis berlebih, volatilitas tahunan, max drawdown (puncak, lembah, pemulihan, deret underwater), Sharpe ex post, Pearson, return sejajar, korelasi bergulir (jendela tanpa gerak dilewati), ringkasan.
+- `core/backtest.ts`: `PastView` + `LookAheadError`, 4 aturan (DCA tetap, aturan contoh rata-rata 200 hari, versi bocor off-by-one, "terendah 7 hari ke depan"), fee persen, fee tetap per order (order ≤ fee tetap dilewati), slippage dalam basis poin, dan `costScenarios` (anggaran bulanan sama untuk harian/mingguan/bulanan).
+- `ui/riskWidgets.ts` (5 widget) dan `ui/statCharts.ts`:
+  - Histogram dengan kurva normal pembanding.
+  - Diagram pencar dalam satuan simpangan baku (z), skala X = Y.
+- `ui/priceChart.ts`: opsi `yDomain` (korelasi selalu −1…+1) dan `refLine`.
+
+### Bukti kebenaran (Mahir)
+- **Unit frontend** (data SINTETIS, dihitung tangan):
+  - `core/risk.test.ts` (15 tes):
+    - ln(1,1) + ln(0,9) = ln(0,99); +100% lalu −50% = ±ln 2.
+    - σ sampel [1,2,3,4] = √(5/3); kurtosis [−1,1,−1,1] = −2.
+    - Max drawdown 100,120,90,130,65,70 = −50% (puncak 130, belum pulih).
+    - Sharpe [10%, −5%, 2%, 3%] per kuartal = 0,8147.
+    - Pearson contoh buku = √0,6.
+    - Grid harian di atas data mingguan basi 6 hari; return sejajar melewati tanggal basi; korelasi bergulir melewati jendela σ = 0.
+  - `core/backtest.test.ts` (11 tes):
+    - Penjaga melempar `LookAheadError` dengan tanggal yang tepat; mode curang menghitung intipan.
+    - Fee 1% + 1 + slippage 100 bp: BTC = 98/101 + 98/202.
+    - Order ≤ fee tetap dilewati.
+    - Aturan jujur dihitung tangan (5 + 14×20 + 13×5 = 350); aturan bocor ditolak penjaga.
+    - "Terendah" memberi rata-rata biaya palsu = harga terendah.
+    - Data mingguan ditolak untuk backtest harian; fee tetap 1 pada anggaran 300/bulan = 365/3600 (harian) vs 1/300 (bulanan).
+  - Total frontend **633**.
+- **Backend** (`tests/test_gold.py`, 3 tes; tes rute diperbarui): normalisasi pasangan XAU/USD, NBP → cadangan campuran → semua gagal, endpoint disimpan ke SQLite (`xau_usd`), cache, data basi, rentang tidak valid 400. Total backend **121**.
+- **Browser** (`tools/check-m4ma.mjs` **33/33**; backend di-mock dengan data SINTETIS yang dibuat sejajar):
+  - Level: terkunci tanpa Menengah; 8 bagian + banner; 5 catatan SIMULASI EDUKATIF dan 5 catatan sumbu.
+  - Log return: Σ log return = ln(akhir/awal).
+  - Risiko: max drawdown BTC −58,3% dan emas −35,5% sama dengan hitungan tangan; Sharpe turun saat bebas risiko 5%.
+  - Korelasi: r = +1,00 (emas = 10·√BTC) dan r = −1,00 (kurs); skala −1…+1.
+  - Backtest:
+    - Aturan jujur dihitung tangan; aturan bocor dihentikan dengan tanggal yang tepat.
+    - Penjaga mati → MUSTAHIL + jumlah intipan; "terendah" 14 intipan dan rata-rata biaya palsu 50.
+  - Skenario fee: harian 10,14%, mingguan 1,45%, bulanan 0,33%.
+  - Lainnya: ILUSTRASI saat backend mati (korelasi tanpa versi ilustrasi), galat emas saja, tanpa bahasa sinyal, axe desktop dan ponsel, 375 px tanpa luapan, tanpa galat konsol, tanpa permintaan ke luar origin.
+- **Regresi:** M4 Pemula 28/28, M4 Menengah 38/38, ruang level 31/31, UI 21/21, ruang/transisi 18/18, M1 Expert 19/19, axe + luapan semua 15 level 15/15.
+- **Verifikasi nyata** (3 Des 2026, baca-saja, SQLite sementara di luar proyek):
+  - Emas NBP: 3.512 titik sejak 2 Jan 2013; BTC mempool 2.349 titik; kurs ECB 4.196 titik.
+  - Angka di materi dihitung dengan fungsi `core/risk.ts` dan `core/backtest.ts` dari data itu:
+    - Harian sejak Feb 2022: kurtosis berlebih 4,25; hari terburuk −15,4% (log) pada 9 Nov 2022.
+    - Puncak 21 Okt 2021 → lembah 21 Nov 2022: −76,1%.
+    - Korelasi mingguan sejak 2014 (673 minggu): emas +0,13 (bergulir 52 minggu −0,24 s.d. +0,60), USD/IDR −0,16.
+    - Aturan contoh vs DCA tetap pada 28 jendela 1 tahun (2012–2025): rata-rata biaya lebih rendah 19, sama 6, lebih tinggi 3; modal US$2.650–10.600 vs ±US$5.200.
+    - "Terendah 7 hari" sejak Sep 2022: rata-rata biaya −2,8% (mustahil).
+    - Fee 0,5% + US$1 + 20 bp pada US$300/bulan: hilang 10,8% / 2,1% / 1,0%.
+  - Halaman Mahir dibuka di browser lewat backend lokal dengan data nyata. Hasilnya cocok dengan perhitungan di atas, mis. korelasi emas +0,13 dari 673 minggu.
+- **Temuan koreksi:**
+  - Aturan contoh selalu "menang" bila hanya diuji pada data harian (sejak 2022). Kini backtest bisa memakai seluruh histori (dengan catatan harga basi), dan materi menyebut jendela yang kalah dan modal yang berbeda.
+  - Diagram pencar berskala persen membuat emas tampak sebagai garis tegak (fluktuasi emas jauh lebih kecil). Kini memakai satuan simpangan baku dengan skala X = Y.
+  - Korelasi bergulir menghasilkan NaN pada jendela tanpa gerak; kini dilewati.
+  - Label sumbu laba/rugi negatif tampil "$-2000,00"; kini "−$2 rb".
+  - Axe: urutan heading di widget (h4 → h3).
+
 ### Menjalankan
 - Butuh backend agar grafik memakai data nyata: `uvicorn app.main:app --port 8000` dan `npm.cmd run dev`.
 - Tanpa backend, widget tetap bisa dicoba dengan data ILUSTRASI.
-- Uji browser: `npm.cmd run build`, `npx.cmd vite preview`, lalu `$env:PLAYWRIGHT_BROWSERS_PATH="0"; node tools/check-m4p.mjs`.
+- Uji browser: `npm.cmd run build`, `npx.cmd vite preview`, lalu `$env:PLAYWRIGHT_BROWSERS_PATH="0"; node tools/check-m4p.mjs` (juga `check-m4m.mjs`, `check-m4ma.mjs`).

@@ -167,7 +167,7 @@ export function livePriceWidget(): HTMLElement {
 const OUTCOME: Record<PipelineState["log"][number]["outcome"], string> = {
   cache: "cache (tidak ke sumber)", upstream: "sumber utama", fallback: "sumber cadangan", sqlite: "data tersimpan (basi)", error: "galat",
 };
-const KIND: Record<string, string> = { btc_usd: "Harga BTC (USD)", usd_idr: "Kurs USD/IDR" };
+const KIND: Record<string, string> = { btc_usd: "Harga BTC (USD)", usd_idr: "Kurs USD/IDR", xau_usd: "Harga emas (USD/troy ounce)" };
 
 export function pipelineWidget(): HTMLElement {
   const out = h("div", { id: "pl-out" });

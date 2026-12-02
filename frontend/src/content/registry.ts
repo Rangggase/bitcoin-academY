@@ -4,6 +4,7 @@ import { m1Mahir } from "./m1-mahir";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m4Mahir } from "./m4-mahir";
 import { m4Menengah } from "./m4-menengah";
 import { m4Pemula } from "./m4-pemula";
 import { m3Expert } from "./m3-expert";
@@ -23,7 +24,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula, m4Menengah];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula, m4Menengah, m4Mahir];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -55,6 +56,18 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "Single-flight", definition: "Teknik cache: bila beberapa permintaan untuk data yang sama datang bersamaan, hanya satu yang pergi ke sumber dan yang lain menunggu hasilnya." },
   { term: "SQLite", definition: "Basis data SQL dalam satu berkas, tanpa server terpisah. Dipakai backend untuk menyimpan histori harga dan kurs." },
   { term: "TTL (time to live)", definition: "Umur maksimum entri cache. Setelah lewat, data diambil ulang dari sumber." },
+  { term: "Backtest", definition: "Menjalankan aturan pada data masa lalu seolah-olah waktu berjalan maju. Hasilnya deskripsi masa lalu, bukan jaminan masa depan." },
+  { term: "Basis poin (bp)", definition: "Seperseratus persen: 1 bp = 0,01%, 100 bp = 1%." },
+  { term: "Ekor gemuk (fat tails)", definition: "Sebaran yang kejadian ekstremnya lebih sering daripada perkiraan distribusi normal; tampak sebagai kurtosis berlebih yang positif." },
+  { term: "Korelasi (Pearson)", definition: "Ukuran −1 sampai +1 seberapa kuat dua deret return bergerak searah secara linear. Bukan sebab-akibat dan bisa berubah dari waktu ke waktu." },
+  { term: "Log return", definition: "ln(P_t / P_t−1). Dapat dijumlahkan antar periode: jumlahnya sama dengan ln(P_akhir / P_awal)." },
+  { term: "Look-ahead bias", definition: "Kesalahan backtest ketika keputusan pada suatu waktu memakai data yang baru diketahui sesudahnya. Membuat hasil tampak lebih baik daripada yang mungkin." },
+  { term: "Max drawdown", definition: "Penurunan terdalam dari puncak sebelumnya ke lembah berikutnya, dalam persen." },
+  { term: "Overfitting", definition: "Menyetel aturan atau parameter sampai cocok dengan data masa lalu, sehingga hasil backtest bagus tetapi tidak berlaku di data lain." },
+  { term: "Rasio Sharpe", definition: "Rata-rata return di atas bebas risiko dibagi simpangan bakunya, disetahunkan. Mengukur return per unit fluktuasi pada periode tertentu." },
+  { term: "Rata-rata biaya per koin", definition: "Total uang yang keluar (termasuk fee) dibagi jumlah koin yang didapat. Untuk DCA tanpa biaya sama dengan rata-rata harmonik harga." },
+  { term: "Slippage", definition: "Selisih antara harga yang diharapkan dan harga eksekusi sebenarnya." },
+  { term: "Volatilitas tahunan", definition: "Simpangan baku log return per periode × √(periode per tahun); untuk BTC harian dipakai 365." },
   { term: "UPSERT", definition: "INSERT yang memperbarui baris bila kuncinya sudah ada (SQLite: INSERT … ON CONFLICT DO UPDATE), sehingga tidak ada baris ganda." },
   { term: "Volatilitas", definition: "Besarnya fluktuasi harga. Harga Bitcoin pernah turun lebih dari 70% dari puncaknya beberapa kali." },
   { term: "Finney attack", definition: "Double spend oleh penambang yang menyimpan blok berisi transaksi pembatal, membayar korban, lalu merilis bloknya." },
