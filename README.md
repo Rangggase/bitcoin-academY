@@ -11,6 +11,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 ## Arsitektur
 - `frontend\` — TypeScript + Vite (tanpa framework). Seluruh operasi kunci privat dan seed akan dijalankan di sini.
 - `backend\` — FastAPI. Hanya proxy explorer, cache, histori harga, dan meneruskan transaksi yang **sudah ditandatangani** di browser. Tidak ada endpoint yang menerima kunci (dijaga tes).
+- Harga (Modul 4): `GET /api/price/history?range=1y|3y|5y|max` di backend, dari CoinGecko dan mempool.space (saling cadangan, dengan cache dan penanganan rate limit). Browser tidak memanggil API pihak ketiga. Grafik memakai d3-array/d3-scale/d3-shape (ISC) dengan versi disematkan. Rincian: `docs\modul4.md`. **Simulasi edukatif, bukan saran investasi.**
 - Jaringan uji tidak ditetapkan di kode: daftar dan URL ada di `backend\config\networks.json`; bawaan **signet** (alternatif testnet4, lokal regtest), bisa diganti dengan `ACADEMY_NETWORK`. Mainnet dan testnet3 ditolak. Alasan dan hasil pemeriksaan: `docs\jaringan-uji.md`.
 - Kode referensi lama: `..\bitcoin-lab` (tidak diubah).
 
@@ -20,7 +21,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 | 1 Edukasi | ✅ | ✅ | ✅ (visual 3D menyusul) | ✅ (visual 3D menyusul) |
 | 2 Dompet & kripto | ✅ | ✅ | ✅ | ✅ |
 | 3 Simulasi transaksi | ✅ | ✅ | ✅ | ✅ |
-| 4 Harga & DCA | – | – | – | – |
+| 4 Harga & DCA | ✅ (simulasi edukatif; visual 3D menyusul) | – | – | – |
 
 Kerangka (navigasi level, penguncian level, kuis, checklist, glosarium, penyimpanan progres) sudah ada.
 

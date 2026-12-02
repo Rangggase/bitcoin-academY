@@ -53,6 +53,7 @@ legend { font-weight: 600; padding: 0 .3rem; }
 .opt input { margin-top: .4rem; }
 button { padding: .6rem 1.1rem; border: 0; border-radius: 8px; background: var(--acc); color: var(--accfg); font: inherit; font-weight: 600; cursor: pointer; }
 button.ghost { background: var(--chip); color: var(--txt); border: 1px solid var(--line); }
+.pc-ranges button[aria-pressed="true"] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
 .gloss dt { font-weight: 700; margin-top: .8rem; } .gloss dd { margin: 0; color: var(--mut); }
 
 .row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0; }
@@ -69,7 +70,7 @@ table.grid tr[aria-current="true"] th, table.grid tr[aria-current="true"] td { c
 code.cs { background: var(--warn); color: var(--on-accent); }
 textarea { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }
 
-input[type="number"], select { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }
+input[type="number"], input[type="date"], select { width: 100%; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--txt); font: inherit; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .statsline { color: var(--mut); font-size: .9rem; min-height: 1.4em; font-variant-numeric: tabular-nums; }
 .txrow { display: grid; grid-template-columns: 3.2rem 1fr; gap: .5rem; align-items: center; margin: .3rem 0; } .idx { color: var(--mut); font-size: .85rem; }
@@ -129,3 +130,18 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 
 /* Judul di dalam widget (h3/h4) tetap kecil seperti sebelumnya; tingkat heading kini berurutan untuk pembaca layar. */
 .widget h3 { font-size: 1.05rem; margin: 1rem 0 .4rem; } .widget h4 { font-size: .95rem; margin: .8rem 0 .3rem; }
+/* Grafik harga Modul 4 (SVG D3; warna lewat kelas karena CSP melarang atribut style) */
+.pchart { width: 100%; min-width: 0; margin: .6rem 0; }
+.pchart-svg { display: block; max-width: 100%; height: auto; touch-action: pan-y; }
+.pchart-grid { stroke: var(--line); stroke-width: 1; }
+.pchart-axis { fill: var(--mut); font-size: 11px; font-family: var(--font-body); }
+.pchart-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.ln-price, .ln-value { stroke: var(--acc); }
+.ln-invested { stroke: var(--warn); stroke-dasharray: 5 4; }
+.pchart-marker { fill: var(--warn); }
+.pchart-cursor { stroke: var(--mut); stroke-dasharray: 3 3; }
+.pchart-dot { fill: var(--bg); stroke-width: 2; }
+.pchart-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--mut); margin-top: .6rem; }
+.pchart-legend .lg::before { content: ""; display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--acc); margin-right: .4rem; vertical-align: middle; }
+.pchart-legend .lg.ln-invested::before { border-top: 3px dashed var(--warn); }
+.edu-note { border-left: 3px solid var(--warn); padding-left: .6rem; }

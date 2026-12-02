@@ -28,6 +28,8 @@ import { curveWidget, ecdsaWidget, nonceWidget } from "./ecWidgets";
 import { encodingWidget, passphraseWidget } from "./encWidgets";
 import { hdExplorerWidget, watchOnlyWidget } from "./hdWidgets";
 import { chainWidget, merkleWidget, powWidget, targetWidget } from "./chainWidgets";
+import { EDU_BANNER } from "../content/eduNote";
+import { dcaWidget, priceChartWidget } from "./priceWidgets";
 import { channelWidget, dustWidget, selfishWidget, throughputWidget } from "./securityWidgets";
 import { attackWidget, forkRaceWidget, halvingWidget, retargetWidget, staleSimWidget } from "./consensusWidgets";
 import { walletFlowWidget, mnemonicLabWidget } from "./walletWidgets";
@@ -76,6 +78,7 @@ export function modulePage(store: ProgressStore, id: ModuleId): HTMLElement {
     {},
     h("nav", { "aria-label": "Jejak halaman", class: "crumb" }, h("a", { href: "#/" }, "Beranda"), " / ", meta.title),
     h("h1", {}, meta.title),
+    id === "m4" ? eduBanner() : null,
     h("p", { class: "lead" }, meta.goal),
     h(
       "ol",
@@ -127,6 +130,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
     {},
     h("nav", { "aria-label": "Jejak halaman", class: "crumb" }, h("a", { href: "#/" }, "Beranda"), " / ", h("a", { href: `#/modul/${m}` }, "Modul"), " / ", LEVEL_LABEL[l]),
     h("h1", {}, c.title),
+    m === "m4" ? eduBanner() : null,
     h("p", { class: "lead" }, c.intro),
     bar(frac),
     h("small", {}, `Kemajuan level: ${pct(frac)}${store.isComplete(m, l, req) ? " · level selesai ✅" : ""}`),
@@ -154,7 +158,7 @@ function sectionEl(s: LevelContent["sections"][number], keep?: Map<string, HTMLE
 
 function widgetEl(s: LevelContent["sections"][number]): HTMLElement | null {
   return (
-    s.widget === "hash" ? hashWidget() : s.widget === "block" ? blockWidget() : s.widget === "wallet" ? walletFlowWidget() : s.widget === "mnemonic-lab" ? mnemonicLabWidget() : s.widget === "pow" ? powWidget() : s.widget === "target" ? targetWidget() : s.widget === "merkle" ? merkleWidget() : s.widget === "chain" ? chainWidget() : s.widget === "hd" ? hdExplorerWidget() : s.widget === "watch" ? watchOnlyWidget() : s.widget === "curve" ? curveWidget() : s.widget === "ecdsa" ? ecdsaWidget() : s.widget === "nonce" ? nonceWidget() : s.widget === "encoding" ? encodingWidget() : s.widget === "passphrase" ? passphraseWidget() : s.widget === "multisig-psbt" ? multisigPsbtWidget() : s.widget === "schnorr" ? schnorrWidget() : s.widget === "taproot" ? taprootWidget() : s.widget === "descriptor" ? descriptorWidget() : s.widget === "utxoplay" ? utxoPlayWidget() : s.widget === "addresswatch" ? addressWatchWidget() : s.widget === "txdecoder" ? txDecoderWidget() : s.widget === "txbuilder" ? txBuilderWidget(walletPorts) : s.widget === "txsize" ? txSizeWidget() : s.widget === "feemarket" ? feeMarketWidget() : s.widget === "coinselect" ? coinSelectWidget() : s.widget === "rbfcpfp" ? rbfCpfpLabWidget() : s.widget === "txstatus" ? txStatusWidget() : s.widget === "msstudio" ? multisigStudioWidget(walletPorts, nodePorts) : s.widget === "sighashlab" ? sighashLabWidget() : s.widget === "nodelab" ? nodeWidget(nodePorts) : s.widget === "stalesim" ? staleSimWidget() : s.widget === "forkrace" ? forkRaceWidget() : s.widget === "attack51" ? attackWidget() : s.widget === "retarget" ? retargetWidget() : s.widget === "halving" ? halvingWidget() : s.widget === "selfish" ? selfishWidget() : s.widget === "dust" ? dustWidget() : s.widget === "throughput" ? throughputWidget() : s.widget === "channel" ? channelWidget() : null
+    s.widget === "hash" ? hashWidget() : s.widget === "block" ? blockWidget() : s.widget === "wallet" ? walletFlowWidget() : s.widget === "mnemonic-lab" ? mnemonicLabWidget() : s.widget === "pow" ? powWidget() : s.widget === "target" ? targetWidget() : s.widget === "merkle" ? merkleWidget() : s.widget === "chain" ? chainWidget() : s.widget === "hd" ? hdExplorerWidget() : s.widget === "watch" ? watchOnlyWidget() : s.widget === "curve" ? curveWidget() : s.widget === "ecdsa" ? ecdsaWidget() : s.widget === "nonce" ? nonceWidget() : s.widget === "encoding" ? encodingWidget() : s.widget === "passphrase" ? passphraseWidget() : s.widget === "multisig-psbt" ? multisigPsbtWidget() : s.widget === "schnorr" ? schnorrWidget() : s.widget === "taproot" ? taprootWidget() : s.widget === "descriptor" ? descriptorWidget() : s.widget === "utxoplay" ? utxoPlayWidget() : s.widget === "addresswatch" ? addressWatchWidget() : s.widget === "txdecoder" ? txDecoderWidget() : s.widget === "txbuilder" ? txBuilderWidget(walletPorts) : s.widget === "txsize" ? txSizeWidget() : s.widget === "feemarket" ? feeMarketWidget() : s.widget === "coinselect" ? coinSelectWidget() : s.widget === "rbfcpfp" ? rbfCpfpLabWidget() : s.widget === "txstatus" ? txStatusWidget() : s.widget === "msstudio" ? multisigStudioWidget(walletPorts, nodePorts) : s.widget === "sighashlab" ? sighashLabWidget() : s.widget === "nodelab" ? nodeWidget(nodePorts) : s.widget === "stalesim" ? staleSimWidget() : s.widget === "forkrace" ? forkRaceWidget() : s.widget === "attack51" ? attackWidget() : s.widget === "retarget" ? retargetWidget() : s.widget === "halving" ? halvingWidget() : s.widget === "selfish" ? selfishWidget() : s.widget === "dust" ? dustWidget() : s.widget === "throughput" ? throughputWidget() : s.widget === "channel" ? channelWidget() : s.widget === "pricechart" ? priceChartWidget() : s.widget === "dca" ? dcaWidget() : null
   );
 }
 
@@ -233,6 +237,11 @@ export function securityPage(store: ProgressStore): HTMLElement {
     h("h2", {}, "Data progres"),
     h("button", { type: "button", class: "ghost", onclick: () => { if (confirm("Hapus semua progres belajar di browser ini?")) { store.reset(); location.hash = "#/"; location.reload(); } } }, "Hapus semua progres"),
   );
+}
+
+/** Wajib di setiap halaman Modul 4: hasilnya simulasi edukatif, bukan saran investasi. */
+export function eduBanner(): HTMLElement {
+  return h("p", { class: "banner-inline", role: "note", id: "m4-edu" }, h("b", {}, "Simulasi edukatif. "), EDU_BANNER);
 }
 
 export function notFound(msg = "Halaman tidak ditemukan."): HTMLElement {

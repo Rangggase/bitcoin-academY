@@ -4,6 +4,7 @@ import { m1Mahir } from "./m1-mahir";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m4Pemula } from "./m4-pemula";
 import { m3Expert } from "./m3-expert";
 import { m3Mahir } from "./m3-mahir";
 import { m3Menengah } from "./m3-menengah";
@@ -21,7 +22,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -39,6 +40,13 @@ export function allLevels(): { m: ModuleId; l: LevelId }[] {
 }
 
 export const GLOSSARY: GlossaryEntry[] = [
+  { term: "Agregator harga", definition: "Layanan yang menggabungkan harga dari banyak bursa menjadi satu angka indeks (mis. CoinGecko, mempool.space). Metode tiap agregator berbeda." },
+  { term: "API publik", definition: "Antarmuka yang menyediakan data (biasanya JSON) untuk dibaca program. Versi gratis sering dibatasi rentang data dan jumlah permintaan." },
+  { term: "Cache", definition: "Salinan sementara hasil permintaan agar tidak perlu memanggil sumber yang sama berulang kali selama data masih dianggap baru." },
+  { term: "DCA (dollar-cost averaging)", definition: "Membeli dengan nominal uang tetap pada interval tetap tanpa melihat harga. Rata-rata biayanya adalah rata-rata harmonik harga. Tidak menjamin untung." },
+  { term: "Rate limit (HTTP 429)", definition: "Pembatasan jumlah permintaan oleh server. Klien yang baik menunggu, mencoba ulang secukupnya, atau memakai sumber cadangan." },
+  { term: "Skala logaritmik", definition: "Sumbu grafik tempat perubahan persentase yang sama punya tinggi yang sama (10 → 100 setinggi 1.000 → 10.000)." },
+  { term: "Volatilitas", definition: "Besarnya fluktuasi harga. Harga Bitcoin pernah turun lebih dari 70% dari puncaknya beberapa kali." },
   { term: "Finney attack", definition: "Double spend oleh penambang yang menyimpan blok berisi transaksi pembatal, membayar korban, lalu merilis bloknya." },
   { term: "HTLC", definition: "Hash time-locked contract: output yang bisa diambil dengan rahasia (preimage) sebelum batas waktu, atau dikembalikan setelahnya. Dasar penerusan pembayaran Lightning." },
   { term: "Kunci pencabutan (revocation key)", definition: "Kunci yang diserahkan ke pihak lawan saat sebuah commitment Lightning diganti; dipakai untuk menghukum bila commitment lama disiarkan." },

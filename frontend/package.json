@@ -18,11 +18,17 @@
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "@scure/base": "^2.4.0",
+    "d3-array": "3.2.4",
+    "d3-scale": "4.0.2",
+    "d3-shape": "3.2.0",
     "lucide": "1.77.0",
     "postprocessing": "6.39.6",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@types/d3-array": "3.2.1",
+    "@types/d3-scale": "4.0.8",
+    "@types/d3-shape": "3.1.6",
     "@types/node": "^26.6.6",
     "@types/three": "0.187.0",
     "@types/topojson-client": "3.1.5",
@@ -34,5 +40,17 @@
     "vite": "^8.3.8",
     "vitest": "^5.1.0",
     "world-atlas": "2.0.2"
+  },
+  "overrides": {
+    "d3-path": "3.1.0",
+    "d3-time": "3.1.0",
+    "d3-format": "3.1.0",
+    "d3-interpolate": "3.0.1",
+    "d3-time-format": "4.1.0",
+    "d3-color": "3.1.0",
+    "internmap": "2.0.3",
+    "d3-array": "3.2.4",
+    "@types/d3-time": "3.0.3",
+    "@types/d3-path": "3.1.0"
   }
 }

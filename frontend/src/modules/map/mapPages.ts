@@ -1,5 +1,6 @@
 // Halaman peta modul (#/peta) dan ruang modul (#/modul/mX). Scene 3D milik stage (ruang orbit); halaman ini hanya DOM:
 // teks, daftar yang bisa difokus dengan Tab (fokus = menyorot stasiun/segmen di 3D), dan label yang mengikuti anchor 3D.
+import { EDU_BANNER } from "../../content/eduNote";
 import { MODULES, getLevel, requirementsOf } from "../../content/registry";
 import { icon } from "../../components/icon";
 import { type StatusKind, statusBadge, withTooltip } from "../../components/ui";
@@ -129,6 +130,7 @@ export function moduleRoomPage(store: ProgressStore, stage: Stage, id: ModuleId)
       h("p", { class: "hud-label" }, `Ruang modul · ${stationSummary(levels).text}`),
       h("h1", { id: "modul-t" }, meta.title),
       h("p", { class: "lead" }, meta.goal),
+      id === "m4" ? h("p", { class: "banner-inline", role: "note", id: "m4-edu" }, h("b", {}, "Simulasi edukatif. "), EDU_BANNER) : null,
       h("ol", { class: "levels-room" }, ...items),
       h("nav", { class: "room-nav", "aria-label": "Pindah modul" },
         prev ? h("a", { class: "btn ghost", href: `#/modul/${prev.id}` }, "← ", shortTitle(prev.title)) : h("span"),

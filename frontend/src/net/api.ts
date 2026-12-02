@@ -163,3 +163,25 @@ export interface RecentBlocks {
 }
 export const fetchRecentBlocks = (network: string, f: Fetch = fetch): Promise<RecentBlocks> =>
   getJson<RecentBlocks>(`/api/blocks/recent?network=${encodeURIComponent(network)}`, f, 20000);
+
+// ---------- Modul 4: histori harga (data pasar publik, bukan data pengguna) ----------
+export type PriceRange = "1y" | "3y" | "5y" | "max";
+export interface PriceHistory {
+  range: PriceRange;
+  currency: "USD";
+  source: "coingecko" | "mempool";
+  source_label: string;
+  source_web: string;
+  fallback_used: boolean;
+  truncated: boolean;
+  stale: boolean;
+  stale_reason?: string;
+  cached?: boolean;
+  fetched_at: string;
+  attempts: { source: string; ok: boolean; error: string | null }[];
+  resolution_note: string;
+  points: [number, number][];
+}
+
+export const fetchPriceHistory = (range: PriceRange, f: Fetch = fetch): Promise<PriceHistory> =>
+  getJson<PriceHistory>(`/api/price/history?range=${encodeURIComponent(range)}`, f);
