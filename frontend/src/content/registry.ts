@@ -1,4 +1,5 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
+import { m1Mahir } from "./m1-mahir";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
@@ -19,7 +20,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -37,6 +38,18 @@ export function allLevels(): { m: ModuleId; l: LevelId }[] {
 }
 
 export const GLOSSARY: GlossaryEntry[] = [
+  { term: "Blok stale", definition: "Blok valid yang akhirnya tidak berada di rantai utama karena cabang lain mengumpulkan kerja lebih banyak." },
+  { term: "Blok orphan", definition: "Dalam arti sempit: blok yang induknya belum diketahui node. Sering dipakai keliru untuk blok stale." },
+  { term: "Chainwork", definition: "Total kerja seluruh header di sebuah rantai. Node mengikuti rantai valid dengan chainwork terbesar." },
+  { term: "Coinbase", definition: "Transaksi pertama di setiap blok yang mencetak subsidi baru dan mengambil fee untuk penambang." },
+  { term: "Compact block (BIP152)", definition: "Cara meneruskan blok dengan mengirim ringkasan transaksi, karena sebagian besar sudah ada di mempool penerima." },
+  { term: "First-seen", definition: "Aturan seri: bila dua ujung rantai punya kerja sama, node tetap pada ujung yang lebih dulu diterima." },
+  { term: "Halving", definition: "Pemotongan subsidi blok menjadi separuh setiap 210.000 blok (sekitar 4 tahun)." },
+  { term: "Penyesuaian kesulitan (retarget)", definition: "Perhitungan target baru tiap 2016 blok agar rata-rata blok ±10 menit; perubahan dibatasi maksimal 4× per periode." },
+  { term: "powLimit", definition: "Target termudah yang diizinkan jaringan. Di mainnet setara bits 0x1d00ffff (kesulitan 1)." },
+  { term: "Reorganisasi (reorg)", definition: "Node melepas blok di cabang lama dan menyambung cabang lain yang lebih berat; transaksi yang terlepas kembali ke mempool." },
+  { term: "Serangan 51%", definition: "Penyerang dengan hashrate mayoritas bisa membatalkan transaksinya sendiri dan menyensor, tetapi tidak bisa mencuri koin orang lain atau melanggar aturan." },
+  { term: "Subsidi blok", definition: "Koin baru yang boleh dicetak per blok: 50 BTC dibelah dua tiap 210.000 blok. Total maksimum 20.999.999,9769 BTC." },
   { term: "Akun (account')", definition: "Lapisan jalur derivasi (hardened) yang memisahkan dompet logis. xpub dibuat pada tingkat ini." },
   { term: "Chain code", definition: "32 byte tambahan pada kunci extended yang dipakai HMAC saat menurunkan anak." },
   { term: "Derivasi hardened", definition: "Penurunan anak yang memakai kunci privat induk; tidak bisa dilakukan dari xpub. Ditulis dengan tanda petik (')." },
