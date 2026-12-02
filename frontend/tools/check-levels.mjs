@@ -140,12 +140,13 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
     localStorage.setItem("bitcoin-academy:progress:v1", JSON.stringify({
       "m1/pemula": { quizBest: 1, checklist: t(["c-chain", "c-hash", "c-keys", "c-sign", "c-tx"]), exercises: t(["e-hash", "e-blok", "e-tulis"]) },
       "m2/pemula": { quizBest: 1, checklist: t(["c-alur", "c-cs", "c-rand", "c-pass", "c-tb"]), exercises: t(["e-buat", "e-nol", "e-salah", "e-pass"]) },
+      "m3/pemula": { quizBest: 1, checklist: t(["c-utxo", "c-saldo", "c-fee", "c-conf", "c-net", "c-faucet"]), exercises: t(["e-utxo", "e-bandingkan", "e-salah", "e-faucet"]) },
     }));
     const orig = window.requestAnimationFrame.bind(window);
     window.__n = 0;
     window.requestAnimationFrame = (f) => orig((t) => { window.__n++; f(t); });
   });
-  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah", "#/modul/m2/menengah", "#/modul/m3/pemula"]) {
+  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah", "#/modul/m2/menengah", "#/modul/m3/pemula", "#/modul/m3/menengah"]) {
     await page.goto(BASE + hsh);
     await page.waitForTimeout(4000);
     if (hsh.endsWith("m1/pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }

@@ -158,5 +158,35 @@ Screenshot: `docs/screenshots/tahap5/`.
 - Versi pertama: koin tampak datar, tumpukan gelap dan berongga, label menimpa koin di Bayar. Diperbaiki: kamera agak dari samping-atas, bahan lebih terang tanpa kabut, koin redup di tumpukan tetap padat, output diberi jarak, label fee di bawah serpihan.
 - Satu kegagalan uji berasal dari uji sendiri (badge ditampilkan huruf besar). Galat 502 di uji UI/ruang muncul karena preview dijalankan tanpa `ACADEMY_API`; setelah diarahkan ke backend uji, lulus.
 
+## Bagian 5: Modul 3 Menengah, mesin transaksi (`rooms/machineRoom.ts`, `modules/level/m3mVisual.ts`)
+- **Mesin transaksi:** koin dompet ada di kiri. Koin yang dipilih sebagai input antre di depan mesin (kotak kaca). Setelah “Susun dan tandatangani”, linimasa 2,6 detik berjalan: input ditarik masuk dan dilebur habis (inti mesin berpendar oranye), lalu koin baru keluar di kanan, yaitu penerima (cyan) dan kembalian (hijau). Fee bukan koin. Ia digambar sebagai serpihan oranye yang terbang ke penambang di atas mesin. Linimasa diputar ulang setiap kali transaksinya berubah (wtxid baru). Saat gerakan dikurangi, keadaan akhir langsung tampil.
+- **Keadaan yang terlihat:** kosong, siap (antre), tersusun, ditolak (mesin merah + pesan), tanda tangan tidak valid (output bertepi merah, misalnya setelah eksperimen “rusak 1 byte tanda tangan”), dan tersiar (inti hijau).
+- **Raw transaction berwarna dan bisa disorot (zona Data):** hex dipecah per field (versi, marker/flag, jumlah, input, output, witness, locktime) dengan warna yang sama seperti di Materi. Arahkan kursor ke hex, klik tombol “Input i / Output i / Fee”, atau klik koin di canvas, maka bagian hex dan objek 3D yang sama ikut tersorot. Input yang sudah dilebur dipanggil keluar lagi dari mesin selama disorot. Zona Data juga memuat kekekalan nilai `input = output + kembalian + fee ✓`, verifikasi tanda tangan lokal per input, txid/wtxid, dan alamat output.
+- **Konfirmasi siaran (modal fokus penuh):** kotak centang dan kata ketik di dalam halaman dihapus dan diganti satu tombol “Tinjau dan siarkan ke <jaringan>…” (di Materi dan di Visual). Tombol itu hanya membuka modal. Scene di belakang modal diredupkan. Modal memuat jaringan, setiap penerima dengan jumlahnya, jumlah, fee (sat dan sat/vB), kembalian, dan total keluar. Tombol “Siarkan sekarang” baru aktif setelah dua langkah: centang “Saya mengerti ini jaringan uji…” lalu ketik kata konfirmasi dari backend. Klik paksa pada tombol nonaktif ditolak oleh pemeriksaan kedua. Setelah modal, gerbang siaran (`broadcastgate.ts`) diperiksa ulang tepat sebelum `ports.broadcast(` dipanggil (dijaga tes: hanya satu pemanggilan, setelah gerbang). Tidak ada siaran otomatis, dan koin SIMULASI tidak bisa disiarkan.
+- **Pemisahan kunci:** visual tidak pernah melihat kunci. Pembuat transaksi (di Materi) mengirim snapshot PUBLIK lewat `ui/txSession.ts` (berkas tanpa impor). Snapshot diperiksa terhadap mnemonic dan semua kunci privat sebelum dikirim. Visual hanya mengirim perintah sederhana (pilih koin, otomatis, susun, coba cepat, buka konfirmasi) dan tidak bisa memanggil jaringan (dijaga tes).
+- **Coba cepat:** satu tombol membuat dompet uji baru + koin SIMULASI + tujuan ke alamat latihan milik sendiri, lalu menyusun transaksi. Semuanya berlabel SIMULASI.
+- **Bertahan saat digambar ulang, dibuang saat pergi:** pembuat transaksi disimpan bersama cache level, jadi mencentang latihan tidak menghapus dompet dan transaksi. Meninggalkan level membuang dompet uji dan memutus jembatan.
+- **Bersama:** objek koin dipindah ke `three/objects/coin.ts` dan dipakai oleh Modul 3 Pemula dan Menengah. Label 3D kini ditahan di dalam zona Visual (sebelumnya label fee bisa keluar di atas zona di ponsel). Ilustrasi 2D level disesuaikan dengan lebar zona.
+
+### Hasil uji bagian 5
+- `tools/check-m3m.mjs`: **33/33**. Cakupan: coba cepat dan peleburan, kekekalan nilai, sorot hex ↔ 3D (kursor, tombol, klik canvas), eksperimen tanda tangan rusak, koin dari explorer TIRUAN, dan alur siaran. Pada alur siaran tidak ada permintaan sebelum dua langkah. Centang saja dan kata saja tetap nonaktif. Klik paksa tidak mengirim. Langkah lengkap mengirim **tepat satu** permintaan `/api/broadcast`, yang **dicegat `page.route` dan dijawab tiruan**, sehingga tidak ada yang sampai ke jaringan. Badan permintaan hanya `network, hex, txid, confirm`. Juga diuji: gambar ulang halaman, meninggalkan level, axe (halaman, modal, ponsel), gerakan dikurangi, mode 2D, ponsel tanpa luapan, URL/judul tanpa data dompet, dan tanpa galat konsol/CSP. Semua `/api` ditiru.
+- Uji unit baru 12 (`txMachine.test.ts`, `txSession.test.ts`, `m3mVisual.test.ts`): tata letak/linimasa mesin, jembatan menolak nilai rahasia, pemetaan segmen hex → objek, keadaan mesin, dan visual tanpa impor kunci/jaringan. Total unit **509**.
+- Regresi: M3 Pemula 23/23, ruang level 27/27 (M3 Menengah ditambahkan ke uji satu loop render), M1 Menengah 13/13, M2 Menengah 11/11, ruang/transisi 18/18, UI 21/21 (termasuk modal siaran di katalog), axe semua level 10/10.
+- **FPS** (Intel UHD, 1440×900, build produksi):
+
+| Kualitas | M3 Pemula (pembanding) | M3 Menengah tersusun (beberapa pengukuran) | Draw call |
+|---|---|---|---|
+| Tinggi | 57 | 54–60 | 37 |
+| Sedang | 58 | 50–57 | 37 |
+| Rendah | 60 | 56–59 | 21 |
+
+  Saat menekan “Susun”, ada satu bingkai panjang ~110–160 ms (tanda tangan ECDSA + shader koin baru). Bingkai lain lancar.
+- Siaran sungguhan ke signet **tidak** dilakukan (aturan proyek). Yang diverifikasi hanya alur UI dengan backend tiruan.
+
+### Koreksi selama bagian 5
+- Bingkai pertama setelah “Susun” awalnya ~0,8 detik. Penyebabnya: verifikasi tanda tangan dan turunan kunci publik dihitung ulang 4× per aksi, dan batas kamera dihitung tiap frame. Sekarang keduanya di-cache, visual menggambar sekali per aksi, dan klik susun turun ke ~40 ms.
+- Kamera sempat berpindah di tengah peleburan karena ruang output baru disediakan saat koin keluar. Sekarang ruang output selalu disediakan.
+- Legenda hex tampil bertumpuk satu per baris di zona Data, dan ilustrasi 2D terpotong. Keduanya sudah diperbaiki.
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 3 Menengah (mesin transaksi + modal siaran) → Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
+Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
