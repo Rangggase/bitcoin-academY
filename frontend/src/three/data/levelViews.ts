@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -163,6 +163,26 @@ export interface VaultView {
   keys: VaultKeyView[];
   tap: VaultTapView | null;
   path: "kunci" | "skrip";
+}
+
+// ---------- Modul 3 Mahir: perjalanan transaksi mempool → blok (SIMULASI) ----------
+export interface MempoolTxView {
+  id: string;
+  rate: number; // fee rate transaksi itu sendiri (sat/vB)
+  eff: number; // fee rate unit yang ditambang (paket CPFP = fee rate paket)
+  kind: "lain" | "anda" | "anak";
+  parent: string | null;
+  proj: number; // blok proyeksi (0 = berikutnya), −1 = di luar proyeksi
+}
+export interface MempoolView {
+  kind: "mempool";
+  txs: MempoolTxView[];
+  thresholds: number[]; // fee rate minimum tiap blok proyeksi
+  chain: { height: number; n: number; yours: boolean }[]; // potongan rantai yang digambar (bawah → atas)
+  yoursHeight: number | null;
+  lastMined: { height: number; ids: string[] } | null;
+  replaced: { id: string; rate: number } | null; // transaksi Anda yang baru saja diganti (RBF)
+  evicted: string[];
 }
 
 // ---------- Modul 3 Pemula: koin UTXO ----------

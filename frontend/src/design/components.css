@@ -260,3 +260,4 @@ body[data-scene="2d"] .lr-labels { display: none; }
 .lr-roles li { color: var(--text-mid); }
 .lr-roles li.done { color: var(--text-high); }
 .lr-table .glyph { display: block; }
+.lr-rules { margin: .2rem 0 .6rem; padding-left: 1rem; font-size: var(--fs-12); display: grid; gap: .25rem; }
