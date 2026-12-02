@@ -15,6 +15,7 @@ import { IN, type Psbt, combinePsbts, createPsbt, decodeWitnessUtxo, extractTx, 
 import { type TapTree, controlBlock, schnorrPubkey, schnorrSignTrace, schnorrVerifyTrace, tapLeafHash, tapTreeInfo, tapTweakPubkey, tapTweakSecret, verifyControlBlock } from "../core/schnorr";
 import { type Tx, p2wpkhScript, sizes } from "../core/tx";
 import { behind, fill, h } from "./dom";
+import { type MsCommand, type MsPublic, type MsSignerPublic, type TapPublic, type Who, assertPublicVault, handleMsCommands, handleTapCommands, publishMs, publishTap } from "./vaultSession";
 
 const sha256Of = (b: Uint8Array): Uint8Array => sha256(b);
 const hex = (s: string) => h("code", { class: "hex" }, s);
@@ -25,7 +26,6 @@ const rnd32 = (): Uint8Array => secp256k1.utils.randomSecretKey();
 const step = (title: string, summary: string, ...more: (HTMLElement | null)[]) => h("li", { class: "step" }, h("h3", {}, title), h("p", {}, summary), ...more);
 
 // ---------- Multisig + PSBT ----------
-type Who = "Alice" | "Bob" | "Carol";
 const WHO: Who[] = ["Alice", "Bob", "Carol"];
 
 export function multisigPsbtWidget(): HTMLElement {
@@ -49,6 +49,90 @@ export function multisigPsbtWidget(): HTMLElement {
     inputs: [{ txid: "aa".repeat(32), vout: 0, scriptSig: new Uint8Array(0), sequence: 0xfffffffd, witness: [] }],
     outputs: [{ value: 90000n, script: dest }],
   });
+  // Transaksi yang sama bila dibelanjakan lewat jalur kunci Taproot: witness = satu tanda tangan Schnorr 64 byte.
+  const keyPathVsize = (() => { const t = unsignedTx(); t.inputs[0].witness = [new Uint8Array(64)]; return sizes(t).vsize; })();
+
+  // ---------- Peran PSBT (dipakai tombol di sini dan perintah dari visual 3D) ----------
+  const updated = () => !!base && base.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO);
+  const can = {
+    updater: () => !!base && !updated(),
+    sign: (w: Who) => updated() && !signerCopy[w] && !combined,
+    combine: () => Object.keys(signerCopy).length > 0 && !combined,
+    finalize: () => !!combined && !finalized,
+  };
+  const QUICK: Who[] = ["Alice", "Carol", "Bob"]; // sengaja tidak berurutan: tanda tangan mana pun yang cukup m
+  const roles = {
+    creator: () => { reset(); base = createPsbt(unsignedTx()); say("PSBT dibuat dari transaksi tak bertanda tangan. UTXO pendanaan di sini TIRUAN.", true); },
+    updater: () => { const script = ws(); updateInput(base!, 0, { witnessUtxo: { value: 100000n, script: hexToBytes("0020" + bytesToHex(sha256Of(script))) }, witnessScript: script }); say("Menambahkan UTXO witness dan witnessScript.", true); },
+    sign: (w: Who) => {
+      const copy = parsePsbt(serializePsbt(base!)); // salinan terpisah: seperti perangkat lain
+      signInput(copy, 0, privs[WHO.indexOf(w)]);
+      signerCopy[w] = copy;
+      say(`${w} menandatangani salinannya sendiri; kunci privat tidak keluar dari perangkatnya.`, true);
+    },
+    combine: () => { combined = combinePsbts(WHO.map((w) => signerCopy[w]).filter((x): x is Psbt => !!x)); say("Menggabungkan tanda tangan sebagian dari semua salinan.", true); },
+    finalize: () => { const c = parsePsbt(serializePsbt(combined!)); finalizeInput(c, 0); finalized = c; say("Witness akhir dibuat.", true); },
+  };
+  const setTamper = (on: boolean) => {
+    tampered = on;
+    for (const d of [base, combined, ...Object.values(signerCopy)]) if (d) d.tx.outputs[0].value = tampered ? 89999n : 90000n;
+  };
+  const guarded = (fn: () => void) => { try { fn(); } catch (e) { say((e as Error).message, false); } };
+
+  const runCommand = (c: MsCommand) => {
+    guarded(() => {
+      if (c.kind === "m") { if ([1, 2, 3].includes(c.m) && c.m !== m) { m = c.m; reset(); } }
+      else if (c.kind === "creator") roles.creator();
+      else if (c.kind === "updater") { if (can.updater()) roles.updater(); }
+      else if (c.kind === "sign") { if (can.sign(c.who)) roles.sign(c.who); }
+      else if (c.kind === "combine") { if (can.combine()) roles.combine(); }
+      else if (c.kind === "finalize") { if (can.finalize()) roles.finalize(); }
+      else if (c.kind === "reset") reset();
+      else if (c.kind === "tamper") { if (base || combined) setTamper(c.on); }
+      else if (c.kind === "quick") {
+        roles.creator(); roles.updater();
+        for (const w of QUICK.slice(0, m)) roles.sign(w);
+        roles.combine(); roles.finalize();
+        say(`Coba cepat: ${QUICK.slice(0, m).join(" dan ")} menandatangani salinan masing-masing, lalu digabung dan difinalisasi.`, true);
+      }
+    });
+    draw();
+  };
+  handleMsCommands(runCommand);
+
+  const publish = (script: Uint8Array) => {
+    const pubs = privs.map(pubOf);
+    const keys = parseMultisig(script)!.keys.map((k) => bytesToHex(k));
+    const doc = combined ?? base;
+    const combinedSigs = combined ? partialSigs(combined.inputs[0]) : [];
+    const signers: MsSignerPublic[] = WHO.map((w, i) => {
+      const pk = bytesToHex(pubs[i]);
+      const copy = signerCopy[w];
+      const own = copy ? partialSigs(copy.inputs[0]).find((s) => bytesToHex(s.pubkey) === pk) : undefined;
+      const inC = combinedSigs.find((s) => bytesToHex(s.pubkey) === pk);
+      return {
+        who: w, pubkey: pk, glyph: bytesToHex(sha256Of(pubs[i])), scriptIndex: keys.indexOf(pk), signed: !!copy,
+        sigValid: inC && doc ? verifyPartialSig(doc, 0, inC) : own && copy ? verifyPartialSig(copy, 0, own) : null, inCombined: !!inC,
+      };
+    });
+    let final: MsPublic["final"] = null;
+    if (finalized) {
+      const x = extractTx(finalized);
+      const sz = sizes(x.tx);
+      const wit = x.tx.inputs[0].witness;
+      const used = wit.slice(1, -1)
+        .map((sig) => combinedSigs.find((s) => bytesToHex(s.sig) === bytesToHex(sig)))
+        .map((s) => (s ? WHO[pubs.findIndex((p) => bytesToHex(p) === bytesToHex(s.pubkey))] : undefined))
+        .filter((w): w is Who => !!w);
+      final = { txid: x.txid, vsize: sz.vsize, weight: sz.weight, witnessItems: wit.length, sigsUsed: used };
+    }
+    const snap: MsPublic = {
+      m, signers, stage: finalized ? "final" : combined ? "digabung" : updated() ? "diperbarui" : base ? "dibuat" : "kosong", tampered,
+      address: p2wshAddress(script, "tb"), scriptAsm: disasm(script), scriptBytes: script.length, final, p2trKeyPathVsize: keyPathVsize, message: msg,
+    };
+    assertPublicVault(snap, privs.map((d) => d.toString(16).padStart(64, "0")));
+    publishMs(snap);
+  };
 
   const draw = () => {
     const script = ws();
@@ -57,7 +141,7 @@ export function multisigPsbtWidget(): HTMLElement {
     const doc = finalized ?? combined ?? base;
     const btn = (label: string, fn: () => void, enabled = true, ghost = true) => {
       const b = h("button", { type: "button", class: ghost ? "ghost" : "", ...(enabled ? {} : { disabled: true }) }, label);
-      b.addEventListener("click", () => { try { fn(); } catch (e) { say((e as Error).message, false); } draw(); });
+      b.addEventListener("click", () => { guarded(fn); draw(); });
       return b;
     };
     const mSel = h("select", { id: "ms-m", "aria-label": "Ambang m" }, ...[1, 2, 3].map((v) => h("option", { value: String(v), ...(v === m ? { selected: true } : {}) }, `${v}-dari-3`))) as HTMLSelectElement;
@@ -80,11 +164,7 @@ export function multisigPsbtWidget(): HTMLElement {
       h("p", { class: "note" }, "Modul 3 membahas cara memeriksa dan menyiarkan transaksi ke jaringan uji dengan konfirmasi eksplisit Anda. Di sini tidak ada broadcast.")); })() : null;
 
     const tamper = h("label", { class: "check" }, h("input", { type: "checkbox", id: "ms-tamper", ...(tampered ? { checked: true } : {}), ...(combined || base ? {} : { disabled: true }) }), h("span", {}, "Eksperimen: ubah jumlah output setelah ditandatangani"));
-    (tamper.querySelector("input") as HTMLInputElement).addEventListener("change", (e) => {
-      tampered = (e.target as HTMLInputElement).checked;
-      for (const d of [base, combined, ...Object.values(signerCopy)]) if (d) d.tx.outputs[0].value = tampered ? 89999n : 90000n;
-      draw();
-    });
+    (tamper.querySelector("input") as HTMLInputElement).addEventListener("change", (e) => { setTamper((e.target as HTMLInputElement).checked); draw(); });
 
     fill(holder,
       h("div", { class: "row" }, h("label", { for: "ms-m" }, "Skema", mSel), btn("Kunci baru", () => { privs = WHO.map(randKey); reset(); })),
@@ -93,16 +173,11 @@ export function multisigPsbtWidget(): HTMLElement {
       behind("witnessScript", h("p", { class: "note" }, "Skrip (disassembly):"), hex(disasm(script)), h("p", { class: "note" }, "Hex:"), hex(bytesToHex(script)), h("p", { class: "note" }, "Alamat = Bech32(“tb”, v0, SHA-256(witnessScript)): program 32 byte, sehingga alamat lebih panjang (62 karakter) daripada P2WPKH (42).")),
       h("h3", {}, "Alur PSBT"),
       h("div", { class: "row" },
-        btn("1. Creator", () => { reset(); base = createPsbt(unsignedTx()); say("PSBT dibuat dari transaksi tak bertanda tangan. UTXO pendanaan di sini TIRUAN.", true); }, true, false),
-        btn("2. Updater", () => { updateInput(base!, 0, { witnessUtxo: { value: 100000n, script: hexToBytes("0020" + bytesToHex(sha256Of(script))) }, witnessScript: script }); say("Menambahkan UTXO witness dan witnessScript.", true); }, !!base && !base.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO)),
-        ...WHO.map((w, i) => btn(`3. ${w} menandatangani`, () => {
-          const copy = parsePsbt(serializePsbt(base!)); // salinan terpisah: seperti perangkat lain
-          signInput(copy, 0, privs[i]);
-          signerCopy[w] = copy;
-          say(`${w} menandatangani salinannya sendiri; kunci privat tidak keluar dari perangkatnya.`, true);
-        }, !!base && base.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO) && !signerCopy[w] && !combined)),
-        btn("4. Combiner", () => { combined = combinePsbts(WHO.map((w) => signerCopy[w]).filter((x): x is Psbt => !!x)); say("Menggabungkan tanda tangan sebagian dari semua salinan.", true); }, Object.keys(signerCopy).length > 0 && !combined),
-        btn("5. Finalizer", () => { const c = parsePsbt(serializePsbt(combined!)); finalizeInput(c, 0); finalized = c; say("Witness akhir dibuat.", true); }, !!combined && !finalized),
+        btn("1. Creator", roles.creator, true, false),
+        btn("2. Updater", roles.updater, can.updater()),
+        ...WHO.map((w) => btn(`3. ${w} menandatangani`, () => roles.sign(w), can.sign(w))),
+        btn("4. Combiner", roles.combine, can.combine()),
+        btn("5. Finalizer", roles.finalize, can.finalize()),
         btn("6. Extractor", () => { extractTx(finalized!); say("Transaksi diekstrak (lihat di bawah).", true); }, !!finalized),
         btn("Reset", () => reset())),
       msg ? h("p", { class: msg.ok ? "result ok" : "result bad", role: "status" }, msg.text) : null,
@@ -110,6 +185,7 @@ export function multisigPsbtWidget(): HTMLElement {
       decoded,
       doc ? h("div", {}, h("p", { class: "note" }, "PSBT (base64) saat ini:"), hex(toBase64(serializePsbt(doc)))) : null,
       result);
+    publish(script);
   };
   draw();
   return h("div", { class: "widget", role: "group", "aria-label": "Multisig P2WSH dan PSBT" },
@@ -208,7 +284,17 @@ export function taprootWidget(): HTMLElement {
         withTree ? h("tr", {}, h("td", {}, "Jalur skrip (daun A)"), h("td", {}, `3 item: tanda tangan 64 B + skrip ${leafA.script.length} B + control block ${cbA.length} B`), h("td", {}, "hanya daun A; daun B tetap rahasia"), h("td", {}, scriptOk ? "✔" : "✘")) : null)),
       withTree ? behind("control block daun A", hex(bytesToHex(cbA)), h("p", { class: "note" }, "= (versi daun | paritas Q) ‖ kunci internal ‖ hash saudara. Verifikator menghitung ulang akar dari skrip + jalur lalu memeriksa bahwa P + t·G sama dengan Q.")) : null,
       h("p", { class: "note" }, "Manfaat privasi: kontrak rumit (multisig, timelock) yang di-cooperate-spend lewat jalur kunci tampak identik dengan pembayaran satu tanda tangan."));
+    const snap: TapPublic = {
+      withTree, internal: bytesToHex(internal), keyA: bytesToHex(xA), keyB: bytesToHex(xB),
+      leafA: bytesToHex(tapLeafHash(leafA)), leafB: bytesToHex(tapLeafHash(leafB)), root: root ? bytesToHex(root) : null,
+      tweak: bytesToHex(tw.tweak), outputKey: bytesToHex(tw.outputKey), parity: tw.parity, address: addr,
+      glyphP: bytesToHex(sha256Of(internal)), glyphQ: bytesToHex(sha256Of(tw.outputKey)),
+      keyPathOk: keyOk, scriptPathOk: withTree ? scriptOk : null, controlBlockBytes: withTree ? cbA.length : null, leafScriptBytes: leafA.script.length,
+    };
+    assertPublicVault(snap, [internalSk, skA, skB, tapTweakSecret(internalSk, root)].map(bytesToHex));
+    publishTap(snap);
   };
+  handleTapCommands((c) => { if (c.kind === "tree" && c.on !== withTree) { withTree = c.on; draw(); } });
   draw();
   return h("div", { class: "widget", role: "group", "aria-label": "Output Taproot" },
     h("p", { class: "banner-inline" }, "Kunci acak di memori tab, jaringan uji, tanpa dana."), out);

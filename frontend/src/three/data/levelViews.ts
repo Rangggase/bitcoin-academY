@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -135,6 +135,34 @@ export interface CurveView {
   Q: { x: number; y: number } | null;
   k: number; // untuk k·G (hanya mod 17)
   step: number; // add: 0..3 (lihat ADD_STEPS); mul: indeks langkah double-and-add
+}
+
+// ---------- Modul 2 Expert: brankas multisig dan penggabungan kunci (Schnorr/Taproot) ----------
+export type VaultWho = "Alice" | "Bob" | "Carol";
+export interface VaultKeyView {
+  who: VaultWho;
+  glyph: string; // SHA-256 kunci PUBLIK (untuk glif). Tidak pernah kunci privat.
+  scriptIndex: number; // urutan kunci di witnessScript (BIP67)
+  signed: boolean;
+  valid: boolean | null;
+  inCombined: boolean;
+  used: boolean; // tanda tangannya dipakai di witness final
+}
+export interface VaultTapView {
+  withTree: boolean;
+  glyphP: string;
+  glyphQ: string;
+  ok: boolean; // jalur yang dipilih terverifikasi
+}
+export interface VaultView {
+  kind: "vault";
+  mode: "multisig" | "taproot";
+  m: number;
+  stage: "kosong" | "dibuat" | "diperbarui" | "digabung" | "final";
+  tampered: boolean;
+  keys: VaultKeyView[];
+  tap: VaultTapView | null;
+  path: "kunci" | "skrip";
 }
 
 // ---------- Modul 3 Pemula: koin UTXO ----------
