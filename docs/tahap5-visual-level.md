@@ -188,5 +188,41 @@ Screenshot: `docs/screenshots/tahap5/`.
 - Kamera sempat berpindah di tengah peleburan karena ruang output baru disediakan saat koin keluar. Sekarang ruang output selalu disediakan.
 - Legenda hex tampil bertumpuk satu per baris di zona Data, dan ilustrasi 2D terpotong. Keduanya sudah diperbaiki.
 
+## Bagian 6: Modul 2 Mahir dan Expert
+
+### Modul 2 Mahir: kurva eliptik ILUSTRASI (`rooms/curveRoom.ts`, `modules/level/m2maVisual.ts`, `three/data/curveViz.ts`)
+- **Dua bidang, satu kurva y² = x³ + 7.** “Bidang mod 17”: 18 titik + O di kisi 17 × 17, garis “membungkus” (y mod 17) sehingga tampak sebagai beberapa potongan sejajar. “Bilangan real (intuisi)”: kurva mulus dengan 8 titik pilihan (A–H) untuk melihat garis, perpotongan ketiga, dan pantulan.
+- **Penjumlahan titik langkah demi langkah:** P dan Q → garis (lewat dua titik, singgung bila P = Q, tegak bila Q = −P) → perpotongan ketiga −R → pantulan menjadi R. Tombol ◀ / ▶ dan “Putar dari awal”. Zona Data menulis λ, x₃, y₃ dengan angka, cek “R ada di kurva ✓”, dan catatan garis terbungkus.
+- **k·G double-and-add:** urutan langkah sama persis dengan `core/ec.scalarMul` (tiap bit: gandakan, lalu tambah G bila bit = 1). Akumulator meninggalkan jejak berlabel 1·G, 2·G, 3·G, … Tabel langkah dan daftar kelipatan G ada di zona Data. Orde G pada kurva mainan ini 9, jadi 9·G = O.
+- **Label ILUSTRASI selalu tampil:** “kurva mainan, bukan secp256k1 256-bit”, dan zona Data menjelaskan bedanya (p ≈ 2²⁵⁶, kisi tidak mungkin digambar). Matematika visual (`curveViz.ts`) sengaja terpisah dari `core/ec` (lapisan visual tidak boleh mengimpor kode kunci); kesetaraannya dijaga tes untuk SEMUA pasangan titik dan semua k sampai orde.
+- Klik titik di canvas memilih P lalu Q bergantian. Tidak ada kunci di level ini.
+
+### Modul 2 Expert: brankas multisig dan penggabungan kunci (`rooms/vaultRoom.ts`, `modules/level/m2xVisual.ts`, `three/data/vault.ts`)
+- **Multisig m-dari-3 sebagai brankas:** tiga kunci (Alice, Bob, Carol) di kiri, masing-masing bertanda glif dari SHA-256 kunci PUBLIK-nya, dan satu pintu brankas bundar dengan m lubang kunci. Alur PSBT menggerakkan adegan: Creator/Updater → tiap penanda tangan mendapat token oranye (tanda tangan sebagian di salinannya sendiri) → Combiner memasukkan kunci ke lubang menurut urutan kunci di skrip (BIP67), tanda tangan berlebih menjadi “cadangan” → Finalizer dengan tanda tangan valid memutar kunci, roda pengunci berputar, dan pintu berayun terbuka. Eksperimen “ubah jumlah output setelah ditandatangani” memerahkan lubang dan pintu tetap tertutup. 3-dari-3 dengan dua tanda tangan: dua dari tiga lubang terisi dan Finalizer menolak dengan pesan dari kode PSBT.
+- **Zona Data:** kunci + glif + kunci publik + urutan skrip + status, alamat P2WSH, disassembly witnessScript, peran PSBT yang sudah dijalankan, witness akhir (‹kosong› · tanda tangan · witnessScript), txid, dan ukuran dibandingkan dengan transaksi yang sama bila dibelanjakan lewat jalur kunci Taproot (satu tanda tangan 64 byte; dihitung, bukan perkiraan tangan).
+- **Schnorr & Taproot sebagai penggabungan kunci:** kunci internal P dan akar Merkle (daun A, daun B) di-hash menjadi tweak t; P + t·G = Q, satu-satunya kunci yang tampak di rantai. “Jalur kunci” menyorot P → Q; “Jalur skrip (daun A)” menyorot daun A → akar → t → Q sementara daun B tetap gelap (rahasia). Mematikan pohon skrip menghapus daun dan t menjadi H(P). Semua nilai (P, akar, t, Q, alamat, control block, hasil verifikasi) berasal dari widget Taproot di Materi.
+- **ILUSTRASI MuSig2, dinyatakan jujur:** tiga kunci dihubungkan ke P dengan garis putus-putus berlabel “ILUSTRASI · MuSig2”. Zona Data menjelaskan bahwa di MuSig2 (BIP327) kunci gabungan memakai koefisien dari hash daftar kunci (bukan penjumlahan biasa), dan bahwa P di widget adalah satu kunci acak yang TIDAK dihitung dari kunci Alice, Bob, dan Carol.
+- **Pemisahan kunci:** widget multisig dan Taproot (di Materi) mengirim snapshot PUBLIK lewat `ui/vaultSession.ts` (berkas tanpa impor). Snapshot diperiksa terhadap semua kunci privat (termasuk kunci privat Taproot yang sudah di-tweak) sebelum dikirim. Visual hanya mengirim perintah (peran PSBT, ubah m, coba cepat, reset, ubah output, pohon skrip). Ke WebGL hanya masuk hash glif dari kunci publik. Kedua widget disimpan bersama cache level (mencentang latihan tidak mengganti kunci) dan dibuang saat level ditinggalkan.
+- **Kinerja widget:** kunci publik kini dihitung sekali per set kunci dan hasil verifikasi ECDSA disimpan. Satu langkah PSBT turun dari 60–460 ms menjadi 1–26 ms (sinkron, diukur di halaman); “Coba cepat” (dua tanda tangan + finalisasi) ~200 ms.
+
+### Hasil uji bagian 6
+- `tools/check-m2ma.mjs`: **21/21** (langkah penjumlahan maju/mundur, garis tegak = O, garis singgung, klik titik di canvas, k·G = 6 dan k = orde → O, bilangan real, axe, gerakan dikurangi, ponsel, 2D, tanpa permintaan keluar, tanpa galat konsol).
+- `tools/check-m2x.mjs`: **31/31** (alur PSBT lewat tombol visual dan klik kunci di canvas, kunci masuk lubang menurut urutan skrip, pintu terbuka, witness akhir, txid dan alamat sama dengan widget Materi, gambar ulang halaman, eksperimen ubah output, reset dari Materi tersinkron, 3-dari-3 ditolak Finalizer, mode Taproot: Q sama dengan widget, jalur skrip, tanpa pohon skrip tersinkron ke checkbox Materi, axe kedua mode, judul tab dan URL tidak berubah, tanpa permintaan keluar, tanpa galat konsol, meninggalkan level membuang kunci, gerakan dikurangi, ponsel, 2D).
+- Uji unit baru 10 (`curveViz.test.ts`, `vault.test.ts`, `vaultSession.test.ts`). Total unit **519**, termasuk penjaga impor lapisan visual.
+- Regresi: ruang level 29/29 (Modul 2 Mahir dan Expert ditambahkan ke uji satu loop render), M1 Menengah 13/13, M2 Menengah 11/11, M3 Pemula 23/23, M3 Menengah 33/33, ruang/transisi 18/18, UI 21/21, axe semua level 10/10.
+- **FPS** (Intel UHD, 1440×900, build produksi, rata-rata 4 detik):
+
+| Kualitas | M2 Mahir mod 17 | M2 Mahir k·G diputar | M2 Expert brankas terbuka | M2 Expert Taproot |
+|---|---|---|---|---|
+| Tinggi | 60 | 55–59 | 49–59 | 60 |
+| Sedang | 59 | 60 | 52–57 | 58–59 |
+| Rendah | 60 | 54–60 | 56–60 | 57–60 |
+
+  Rentang = beberapa pengukuran. Angka terendah di Expert diukur tepat setelah “Coba cepat” (tanda tangan ECDSA berjalan di thread utama). Jumlah draw call untuk bagian ini belum dicatat.
+
+### Belum diverifikasi / keterbatasan bagian 6
+- Agregasi MuSig2 tidak dihitung (hanya ilustrasi berlabel), jadi tidak diuji terhadap vektor BIP327.
+- Pintu brankas yang terbuka menutupi sebagian kunci di lubang pada sudut kamera tertentu; status di zona Data tetap lengkap.
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 2 Mahir/Expert → Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
+Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
