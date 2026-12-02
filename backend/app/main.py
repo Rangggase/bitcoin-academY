@@ -1,4 +1,4 @@
-"""Backend Bitcoin Academy. Modul 3 Pemula: proxy baca-saja ke explorer jaringan uji (dengan cache dan penanganan error).
+"""Backend Bitcoin Academy. Proxy baca-saja ke explorer jaringan uji (Modul 3) dan ke API harga publik (Modul 4), dengan cache dan penanganan error.
 
 Aturan keras: tidak ada endpoint yang menerima kunci privat/seed; tidak ada log isi permintaan; tidak ada mainnet.
 """
@@ -15,6 +15,7 @@ from .addrcheck import AddressError, validate_address
 from .config import NetworkNotAllowed, load_config, resolve_network
 from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, recent_blocks, tx_status
 from .noderoutes import router as node_router
+from .prices import router as price_router
 from .txcheck import TxError, explain_reject, parse_hex
 
 CONFIRM_WORD = "SIARKAN"
@@ -31,6 +32,7 @@ for _name in ("uvicorn.access", "httpx", "httpcore"):
 
 app = FastAPI(title="Bitcoin Academy API", docs_url=None, redoc_url=None)
 app.include_router(node_router)
+app.include_router(price_router)
 
 
 @asynccontextmanager
