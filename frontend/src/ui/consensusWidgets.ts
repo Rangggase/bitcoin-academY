@@ -58,7 +58,7 @@ export function staleSimWidget(): HTMLElement {
   return h(
     "div",
     { class: "widget", role: "group", "aria-label": "Simulasi propagasi dan blok stale" },
-    h("div", { class: "grid" }, h("label", { for: "st-delay" }, "Jeda propagasi (detik)", delay), h("label", { for: "st-share" }, "Hashrate kelompok A (%)", share), h("label", { for: "st-blocks" }, "Jumlah blok", blocks)),
+    h("div", { class: "grid2" }, h("label", { for: "st-delay" }, "Jeda propagasi (detik)", delay), h("label", { for: "st-share" }, "Hashrate kelompok A (%)", share), h("label", { for: "st-blocks" }, "Jumlah blok", blocks)),
     h("div", { class: "row" }, reseed),
     out,
   );
@@ -78,7 +78,7 @@ export function forkRaceWidget(): HTMLElement {
   const scen = btn("fk-scenario", "Skenario: reorg 1 blok");
   const reset = btn("fk-reset", "Reset");
   const status = h("p", { id: "fk-status", "aria-live": "polite" });
-  const views = h("div", { class: "grid", id: "fk-views" });
+  const views = h("div", { class: "chain", id: "fk-views" });
   const tree = h("div", { id: "fk-tree" });
   const log = h("ol", { id: "fk-log" });
   let msg = "Mulai: siaran otomatis MATI, jadi blok baru tidak langsung sampai ke node lain. Siarkan pembayaran, lalu tambang dari A dan B.";
@@ -89,7 +89,7 @@ export function forkRaceWidget(): HTMLElement {
     const stale = staleBlocks(s, n);
     const mp = mempoolOf(s, n);
     const conf = confirmations(s, n);
-    return h("article", { class: "blk", id: `fk-view-${n}` },
+    return h("article", { class: "blk forkview", id: `fk-view-${n}` },
       h("h3", {}, NODE_LABEL[n]),
       h("p", { class: "note" }, "Rantai aktif: ", h("code", {}, chain.join(" → "))),
       h("p", { class: "note" }, `Ujung: ${v.tip} · tinggi ${s.blocks[v.tip].height} · kerja ${chain.length}`),
@@ -241,7 +241,7 @@ export function retargetWidget(): HTMLElement {
     }
     const up = r.difficultyRatio >= 1;
     out.replaceChildren(
-      h("p", { class: "result", id: "rt-result" }, `Bits baru: 0x${r.newBits.toString(16).padStart(8, "0")} · kesulitan ${up ? "naik" : "turun"} ${fmt(Math.abs(r.difficultyRatio - 1) * 100, 2)}% (×${fmt(r.difficultyRatio, 4)}).`),
+      h("p", { class: "result", id: "rt-result" }, `Bits baru: 0x${r.newBits.toString(16).padStart(8, "0")} · ${Math.abs(r.difficultyRatio - 1) < 5e-5 ? "kesulitan tidak berubah" : `kesulitan ${up ? "naik" : "turun"} ${fmt(Math.abs(r.difficultyRatio - 1) * 100, 2)}%`} (×${fmt(r.difficultyRatio, 4)}).`),
       kv(
         row("Waktu aktual 2016 blok", `${fmt(r.actualTimespan)} dtk (${fmt(r.actualTimespan / 86400, 2)} hari)`),
         row("Waktu yang dipakai", `${fmt(r.usedTimespan)} dtk (${fmt(r.usedTimespan / 86400, 2)} hari)`, r.clamped ? h("b", {}, ` · dibatasi ${r.clamped === "bawah" ? "¼ × 14 hari (kesulitan maks. ×4)" : "4 × 14 hari (kesulitan min. ÷4)"}`) : ""),
@@ -285,7 +285,7 @@ export function retargetWidget(): HTMLElement {
     { class: "widget", role: "group", "aria-label": "Kalkulator penyesuaian kesulitan" },
     h("p", { class: "note" }, "Contoh dari vektor uji resmi Bitcoin Core (pow_tests.cpp):"),
     h("div", { class: "row" }, ...presetBtns),
-    h("div", { class: "grid" },
+    h("div", { class: "grid2" },
       h("label", { for: "rt-bits" }, "Bits periode lama (heks)", bits),
       h("label", { for: "rt-days" }, "Durasi 2016 blok (hari)", days),
       h("label", { for: "rt-hash" }, "Perubahan hashrate", hr, hrOut)),
