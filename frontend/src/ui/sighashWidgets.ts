@@ -24,7 +24,7 @@ export function sighashLabWidget(): HTMLElement {
     fill(out,
       h("p", {}, "Transaksi uji: 2 input, 2 output. Input 0 ditandatangani dengan tiap jenis sighash, lalu transaksi diubah. ",
         h("b", {}, "“batal ✔”"), " = tanda tangan tidak lagi cocok (perubahan itu terkunci). ", h("b", {}, "“tetap valid ⚠”"), " = pihak lain boleh mengubahnya tanpa membatalkan tanda tangan Anda."),
-      h("div", { class: "table-scroll" }, h("table", { class: "kv" }, h("thead", {}, head), h("tbody", {}, ...rows))),
+      h("div", { class: "table-scroll", tabindex: "0", role: "group", "aria-label": "Tabel hasil sighash (bisa digulir ke samping)" }, h("table", { class: "kv" }, h("thead", {}, head), h("tbody", {}, ...rows))),
       h("p", { class: "note" }, "Semua jenis selalu mengunci locktime dan versi. Kolom “tetap valid” pada SIGHASH_NONE/ANYONECANPAY menunjukkan mengapa jenis selain ALL harus dipakai dengan sadar penuh."),
       behind("tanda tangan tiap jenis",
         h("table", { class: "kv" }, h("tbody", {}, ...HASH_TYPES.map((t) => h("tr", {}, h("th", {}, t.label), h("td", {}, h("code", { class: "hex" }, [...lab.sigs[t.id]].map((b) => b.toString(16).padStart(2, "0")).join("")))))),

@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -183,6 +183,26 @@ export interface MempoolView {
   lastMined: { height: number; ids: string[] } | null;
   replaced: { id: string; rate: number } | null; // transaksi Anda yang baru saja diganti (RBF)
   evicted: string[];
+}
+
+// ---------- Modul 3 Expert: PSBT sebagai dokumen yang berpindah antar penanda tangan ----------
+export type StudioStageView = "kosong" | "kunci" | "tersusun" | "digabung" | "final" | "tersiar";
+export interface StudioSignerView {
+  n: number; // 1..3
+  glyph: string; // SHA-256 kunci PUBLIK
+  scriptIndex: number;
+  signed: boolean;
+  inCombined: boolean;
+  used: boolean;
+}
+export interface StudioView {
+  kind: "studio";
+  m: number;
+  stage: StudioStageView;
+  signers: StudioSignerView[];
+  combinedValid: boolean | null;
+  mode: "sim" | "node";
+  canReview: boolean; // gerbang siaran terbuka (tanpa langkah modal); selalu false di mode simulasi
 }
 
 // ---------- Modul 3 Pemula: koin UTXO ----------

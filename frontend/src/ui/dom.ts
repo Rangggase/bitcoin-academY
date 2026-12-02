@@ -35,6 +35,10 @@ export function trusted(html: string): HTMLElement {
   d.querySelectorAll("table").forEach((t) => {
     const wrap = document.createElement("div");
     wrap.className = "table-scroll";
+    // Bisa difokus keyboard agar tabel yang meluap tetap bisa digulir tanpa tetikus (axe: scrollable-region-focusable).
+    wrap.tabIndex = 0;
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", t.querySelector("caption")?.textContent?.trim() || "Tabel (bisa digulir ke samping)");
     t.replaceWith(wrap);
     wrap.append(t);
   });
