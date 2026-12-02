@@ -224,5 +224,42 @@ Screenshot: `docs/screenshots/tahap5/`.
 - Agregasi MuSig2 tidak dihitung (hanya ilustrasi berlabel), jadi tidak diuji terhadap vektor BIP327.
 - Pintu brankas yang terbuka menutupi sebagian kunci di lubang pada sudut kamera tertentu; status di zona Data tetap lengkap.
 
+## Bagian 7: Modul 3 Mahir dan Expert
+
+### Modul 3 Mahir: perjalanan transaksi mempool → blok, SIMULASI (`rooms/mempoolRoom.ts`, `modules/level/m3maVisual.ts`, `three/data/mempoolSim.ts`)
+- **Mempool sebagai awan partikel yang diurutkan menurut fee rate:** tinggi partikel = fee rate (skala log 1–200 sat/vB), warnanya = blok proyeksi tempat ia akan masuk (oranye = blok berikutnya). Garis tipis menandai batas fee blok proyeksi +1; batas lainnya ada di tabel Data.
+- **Transaksi Anda** (oktahedron oranye besar) disiarkan dengan fee rate pilihan dan opsi sinyal RBF. “Tambang 1 blok” menerbangkan partikel blok berikutnya ke tumpukan rantai di kanan. **Konfirmasi tampil sebagai blok yang menumpuk di atas blok transaksi Anda** (label “n konfirmasi”, rantai di Data menandai blok Anda). Tambang otomatis berhenti sendiri pada 6 konfirmasi.
+- **RBF:** memakai aturan nyata `core/rbfcpfp.checkReplacement` (sinyal BIP125 kecuali full-RBF, fee absolut lebih besar, bandwidth/incremental relay). Ditolak: status merah dan daftar aturan ✔/✘ di Data. Diterima: transaksi lama memudar merah di posisinya, pengganti muncul di tarif baru, anak CPFP-nya ikut terusir.
+- **CPFP:** anak terhubung garis ke induk; paket naik ke fee rate paket (garis putus-putus dari tarif induk sendiri). Rumus fee anak ditulis dengan angka di Data; induk + anak ditambang di blok yang sama.
+- **SIMULASI dinyatakan jujur:** blok 20.000 vB (bukan 1.000.000), lalu lintas sepi/normal/sibuk, mempool dibatasi (transaksi bertarif terendah dibuang, seperti `maxmempool`). Model deterministik per benih dan diuji (`mempoolSim.test.ts`). Tidak ada jaringan dan tidak ada kunci di level ini.
+
+### Modul 3 Expert: PSBT sebagai dokumen yang berpindah antar penanda tangan (`rooms/studioRoom.ts`, `modules/level/m3xVisual.ts`, `three/data/docFlow.ts`)
+- **Stasiun:** Creator + Updater di kiri, tiga penanda tangan (“Signer 1–3”, glif = SHA-256 kunci PUBLIK) di tengah, Combiner, Finalizer + Extractor, dan node regtest (heksagon).
+- **Dokumen yang berpindah:** dokumen induk (tanpa cap) tersusun di Creator. Memilih penanda tangan membuat **SALINAN** terbang dari induk ke mejanya dan mendapat satu cap oranye bertanda glif kunci publiknya; kunci privat tidak pernah berpindah. Combiner mengumpulkan cap dari semua salinan ke satu dokumen gabungan dengan slot sebanyak m (cap diurutkan menurut urutan kunci di skrip, BIP67; cap ke-(m+1) “cadangan”). Finalizer + Extractor menyegel m cap menjadi transaksi bertepi oranye. Label Combiner menulis “k/m cap” (merah bila kurang atau tidak valid).
+- **Dua arah dengan Studio PSBT di Materi:** widget `msstudio` kini menerbitkan snapshot PUBLIK lewat `ui/studioSession.ts` (berkas tanpa impor; diperiksa terhadap semua kunci privat sebelum keluar) dan menerima perintah yang menjalankan fungsi tombol yang sama (kunci, m, susun, tanda tangan, gabung, finalisasi, coba cepat, tinjau). Klik cincin di canvas juga bekerja. Widget disimpan bersama cache level dan dibuang saat level ditinggalkan.
+- **Konfirmasi siaran fokus penuh di Studio:** kotak centang dan kata ketik di dalam widget diganti tombol “Tinjau dan siarkan ke node regtest lokal…” yang membuka modal yang sama dengan Modul 3 Menengah (scene diredupkan; jaringan, penerima, jumlah, fee + sat/vB, kembalian, total; centang “Saya mengerti ini jaringan uji…” lalu ketik kata). Gerbang diperiksa ulang tepat sebelum satu-satunya `node.broadcast(` (dijaga tes penjaga). Tombol “Tinjau siaran…” di visual hanya meminta Studio membuka modal itu, dan hanya bila gerbang terbuka. Mode simulasi tidak pernah menyiarkan.
+- **Perbaikan aksesibilitas umum:** pembungkus tabel bergulir di konten Materi (`trusted()`) dan tabel lab sighash kini bisa difokus keyboard (axe `scrollable-region-focusable`; muncul karena kolom Materi lebih sempit di ruang level).
+- **Kinerja Studio:** kunci publik dihitung sekali per set kunci, verifikasi dokumen gabungan disimpan per dokumen, dan “Coba cepat” menggambar sekali di akhir. Klik “Coba cepat” (diukur Playwright, termasuk overhead klik) turun dari 0,8–0,9 detik menjadi 0,17–0,34 detik.
+
+### Hasil uji bagian 7
+- `tools/check-m3ma.mjs`: **19/19** (awan + batas blok proyeksi + label SIMULASI, fee 1 sat/vB tertinggal saat sibuk, RBF ditolak karena sinyal dan karena bandwidth, RBF diterima dengan hantu merah, CPFP dengan rumus fee anak, induk + anak dalam satu blok, 6 konfirmasi menumpuk, tambang otomatis berhenti di 6, axe, tanpa permintaan keluar, tanpa galat konsol, gerakan dikurangi, ponsel, 2D).
+- `tools/check-m3x.mjs`: **31/31**. Cakupan: kunci dibuat lewat visual dan ikut di Studio; induk tanpa cap; salinan per penanda tangan dengan satu cap; sinkron dua arah (tombol visual → Studio, Combiner di Studio → visual); cap gabungan menurut urutan skrip; txid visual = Studio; mode simulasi tanpa siaran; 3-dari-3 dengan satu cap ditolak (label 1/3 merah, Finalizer nonaktif di kedua tempat); klik cincin di canvas; URL/judul tanpa data. **Mode node regtest:** koin node TIRUAN, modal fokus penuh dengan scene diredupkan; centang saja, kata saja, dan klik paksa tidak mengirim apa pun; dua langkah lengkap mengirim **tepat satu** `/api/node/broadcast` yang **dicegat `page.route` dan dijawab tiruan** (badan hanya `hex, txid, confirm`); setelah tersiar tidak ada siaran kedua. Juga axe, tanpa permintaan keluar, tanpa galat konsol/CSP, meninggalkan level membuang kunci, gerakan dikurangi, ponsel, dan 2D.
+- Uji unit baru 11 (`mempoolSim.test.ts` 7, `docFlow.test.ts` 4). Total unit **530**, termasuk penjaga impor lapisan visual dan penjaga “satu `node.broadcast(` di balik gerbang”.
+- Regresi: ruang level 31/31 (M3 Mahir dan Expert ditambahkan ke uji satu loop render), M1 Menengah 13/13, M2 Menengah 11/11, M2 Mahir 21/21, M2 Expert 31/31, M3 Pemula 23/23, M3 Menengah 33/33, ruang/transisi 18/18, UI 21/21, axe semua level 10/10.
+- **FPS** (Intel UHD, 1440×900, build produksi, rata-rata 4 detik):
+
+| Kualitas | M3 Mahir diam | M3 Mahir menambang (sibuk + CPFP) | M3 Expert diam | M3 Expert dokumen terbang | M3 Expert final |
+|---|---|---|---|---|---|
+| Tinggi | 60 | 60 | 60 | 55–57 | 54–57 |
+| Sedang | 60 | 60 | 59–60 | 54–55 | 55–56 |
+| Rendah | 60 | 60 | 60 | 57–59 | 58–60 |
+
+  Rentang = dua pengukuran (sebelum dan sesudah perbaikan kinerja Studio). Frame terburuk 33–67 ms terjadi tepat setelah “Coba cepat” (tanda tangan ECDSA di thread utama). Jumlah draw call belum dicatat.
+
+### Belum diverifikasi / keterbatasan bagian 7
+- Siaran ke node regtest hanya diuji dengan permintaan yang dicegat dan dijawab tiruan; alur dengan Bitcoin Core regtest sungguhan tidak dijalankan di bagian ini.
+- Model mempool adalah SIMULASI skala kecil: tidak memodelkan batas paket anak/induk (25/101 kvB), aturan RBF #5 (jumlah transaksi terganti), atau fee rate minimum mempool yang naik saat penuh.
+- Di ponsel (375 px) label stasiun Expert berdesakan; status lengkap tetap ada di zona Data.
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 3 Mahir/Expert. Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat.
+Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat; visualnya menyusul setelah konten ada.
