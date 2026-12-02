@@ -141,12 +141,14 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
       "m1/pemula": { quizBest: 1, checklist: t(["c-chain", "c-hash", "c-keys", "c-sign", "c-tx"]), exercises: t(["e-hash", "e-blok", "e-tulis"]) },
       "m2/pemula": { quizBest: 1, checklist: t(["c-alur", "c-cs", "c-rand", "c-pass", "c-tb"]), exercises: t(["e-buat", "e-nol", "e-salah", "e-pass"]) },
       "m3/pemula": { quizBest: 1, checklist: t(["c-utxo", "c-saldo", "c-fee", "c-conf", "c-net", "c-faucet"]), exercises: t(["e-utxo", "e-bandingkan", "e-salah", "e-faucet"]) },
+      "m2/menengah": { quizBest: 1, checklist: t(["c-hd", "c-hard", "c-path", "c-types", "c-xpub"]), exercises: t(["e-beda", "e-akun", "e-watch", "e-leak"]) },
+      "m2/mahir": { quizBest: 1, checklist: t(["c-grup", "c-sign", "c-lows", "c-nonce", "c-enc", "c-pass"]), exercises: t(["e-toy", "e-kg", "e-sign", "e-nonce", "e-enc"]) },
     }));
     const orig = window.requestAnimationFrame.bind(window);
     window.__n = 0;
     window.requestAnimationFrame = (f) => orig((t) => { window.__n++; f(t); });
   });
-  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah", "#/modul/m2/menengah", "#/modul/m3/pemula", "#/modul/m3/menengah"]) {
+  for (const hsh of ["#/", "#/peta", "#/modul/m1/pemula", "#/modul/m1/menengah", "#/modul/m2/menengah", "#/modul/m3/pemula", "#/modul/m3/menengah", "#/modul/m2/mahir", "#/modul/m2/expert"]) {
     await page.goto(BASE + hsh);
     await page.waitForTimeout(4000);
     if (hsh.endsWith("m1/pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }

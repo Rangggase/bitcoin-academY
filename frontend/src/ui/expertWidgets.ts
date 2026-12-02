@@ -30,6 +30,7 @@ const WHO: Who[] = ["Alice", "Bob", "Carol"];
 
 export function multisigPsbtWidget(): HTMLElement {
   let privs: bigint[] = WHO.map(randKey);
+  let pubKeys: Uint8Array[] = privs.map(pubOf); // dihitung sekali per set kunci (perkalian skalar bigint itu mahal)
   let m = 2;
   let base: Psbt | null = null; // dokumen Updater
   const signerCopy: Partial<Record<Who, Psbt>> = {};
@@ -40,7 +41,7 @@ export function multisigPsbtWidget(): HTMLElement {
   const holder = h("div", { "aria-live": "polite" });
   const dest = p2wpkhScript(hash160(pubOf(randKey())));
 
-  const ws = () => multisigScript(m, privs.map(pubOf), true);
+  const ws = () => multisigScript(m, pubKeys, true);
   const reset = () => { base = null; combined = null; finalized = null; tampered = false; msg = null; for (const k of WHO) delete signerCopy[k]; };
   const say = (text: string, ok: boolean) => { msg = { text, ok }; };
 
@@ -77,6 +78,16 @@ export function multisigPsbtWidget(): HTMLElement {
     tampered = on;
     for (const d of [base, combined, ...Object.values(signerCopy)]) if (d) d.tx.outputs[0].value = tampered ? 89999n : 90000n;
   };
+  // Verifikasi ECDSA (bigint murni) itu mahal dan dipanggil tabel Materi maupun snapshot visual: simpan hasilnya.
+  // Kuncinya cukup tanda tangan + kunci publik + nilai output (satu-satunya bagian transaksi yang bisa diubah di sini);
+  // skrip atau kunci lain menghasilkan tanda tangan deterministik yang berbeda.
+  const vcache = new Map<string, boolean>();
+  const verifySig = (doc: Psbt, s: { pubkey: Uint8Array; sig: Uint8Array }) => {
+    const k = `${doc.tx.outputs[0].value}|${bytesToHex(s.pubkey)}|${bytesToHex(s.sig)}`;
+    let v = vcache.get(k);
+    if (v === undefined) { v = verifyPartialSig(doc, 0, s); vcache.set(k, v); }
+    return v;
+  };
   const guarded = (fn: () => void) => { try { fn(); } catch (e) { say((e as Error).message, false); } };
 
   const runCommand = (c: MsCommand) => {
@@ -101,7 +112,7 @@ export function multisigPsbtWidget(): HTMLElement {
   handleMsCommands(runCommand);
 
   const publish = (script: Uint8Array) => {
-    const pubs = privs.map(pubOf);
+    const pubs = pubKeys;
     const keys = parseMultisig(script)!.keys.map((k) => bytesToHex(k));
     const doc = combined ?? base;
     const combinedSigs = combined ? partialSigs(combined.inputs[0]) : [];
@@ -112,7 +123,7 @@ export function multisigPsbtWidget(): HTMLElement {
       const inC = combinedSigs.find((s) => bytesToHex(s.pubkey) === pk);
       return {
         who: w, pubkey: pk, glyph: bytesToHex(sha256Of(pubs[i])), scriptIndex: keys.indexOf(pk), signed: !!copy,
-        sigValid: inC && doc ? verifyPartialSig(doc, 0, inC) : own && copy ? verifyPartialSig(copy, 0, own) : null, inCombined: !!inC,
+        sigValid: inC && doc ? verifySig(doc, inC) : own && copy ? verifySig(copy, own) : null, inCombined: !!inC,
       };
     });
     let final: MsPublic["final"] = null;
@@ -137,7 +148,7 @@ export function multisigPsbtWidget(): HTMLElement {
   const draw = () => {
     const script = ws();
     const parsed = parseMultisig(script)!;
-    const who = (pub: Uint8Array) => WHO[privs.findIndex((d) => bytesToHex(pubOf(d)) === bytesToHex(pub))];
+    const who = (pub: Uint8Array) => WHO[pubKeys.findIndex((k) => bytesToHex(k) === bytesToHex(pub))];
     const doc = finalized ?? combined ?? base;
     const btn = (label: string, fn: () => void, enabled = true, ghost = true) => {
       const b = h("button", { type: "button", class: ghost ? "ghost" : "", ...(enabled ? {} : { disabled: true }) }, label);
@@ -153,7 +164,7 @@ export function multisigPsbtWidget(): HTMLElement {
           h("tr", {}, h("th", {}, "Input"), h("td", {}, doc.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO) ? `${decodeWitnessUtxo(doc.inputs[0].find((e) => e.key[0] === IN.WITNESS_UTXO)!.value).value} sat (UTXO tiruan, bukan dana nyata)` : "belum diisi")),
           h("tr", {}, h("th", {}, "Output"), h("td", {}, `${doc.tx.outputs[0].value} sat`)),
           h("tr", {}, h("th", {}, "Fee"), h("td", {}, doc.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO) ? `${decodeWitnessUtxo(doc.inputs[0].find((e) => e.key[0] === IN.WITNESS_UTXO)!.value).value - doc.tx.outputs[0].value} sat` : "-")),
-          h("tr", {}, h("th", {}, "Tanda tangan sebagian"), h("td", {}, sigsOnDoc.length ? sigsOnDoc.map((s) => `${who(s.pubkey)} ${verifyPartialSig(doc, 0, s) ? "✔" : "✘"}`).join(" · ") : "belum ada")),
+          h("tr", {}, h("th", {}, "Tanda tangan sebagian"), h("td", {}, sigsOnDoc.length ? sigsOnDoc.map((s) => `${who(s.pubkey)} ${verifySig(doc, s) ? "✔" : "✘"}`).join(" · ") : "belum ada")),
           h("tr", {}, h("th", {}, "Final"), h("td", {}, doc.inputs[0].some((e) => e.key[0] === IN.FINAL_SCRIPTWITNESS) ? "ya" : "belum"))))
       : null;
 
@@ -167,7 +178,7 @@ export function multisigPsbtWidget(): HTMLElement {
     (tamper.querySelector("input") as HTMLInputElement).addEventListener("change", (e) => { setTamper((e.target as HTMLInputElement).checked); draw(); });
 
     fill(holder,
-      h("div", { class: "row" }, h("label", { for: "ms-m" }, "Skema", mSel), btn("Kunci baru", () => { privs = WHO.map(randKey); reset(); })),
+      h("div", { class: "row" }, h("label", { for: "ms-m" }, "Skema", mSel), btn("Kunci baru", () => { privs = WHO.map(randKey); pubKeys = privs.map(pubOf); reset(); })),
       h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Penanda tangan", "Kunci publik (urutan skrip BIP67)"].map((x) => h("th", {}, x)))), h("tbody", {}, ...parsed.keys.map((k) => h("tr", {}, h("td", {}, who(k)), h("td", {}, h("code", {}, short(bytesToHex(k), 12))))))),
       h("p", {}, "Alamat P2WSH: ", h("b", {}, p2wshAddress(script, "tb"))),
       behind("witnessScript", h("p", { class: "note" }, "Skrip (disassembly):"), hex(disasm(script)), h("p", { class: "note" }, "Hex:"), hex(bytesToHex(script)), h("p", { class: "note" }, "Alamat = Bech32(“tb”, v0, SHA-256(witnessScript)): program 32 byte, sehingga alamat lebih panjang (62 karakter) daripada P2WPKH (42).")),
