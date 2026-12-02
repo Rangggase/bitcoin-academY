@@ -255,3 +255,4 @@ body[data-scene="2d"] .lr-labels { display: none; }
 @media (prefers-reduced-motion: reduce) { .txview .seg[data-ref] { transition: none; } }
 .txview .legend { display: flex; flex-wrap: wrap; gap: 0; }
 .lr-fallback .fallback-svg { width: 100%; max-width: 100%; max-height: 100%; }
+.lr-table tr.on td { background: rgba(95, 245, 232, 0.1); }

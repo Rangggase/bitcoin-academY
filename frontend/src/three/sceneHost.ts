@@ -5,16 +5,17 @@ import type { StationData } from "./data/orbit";
 import { type Anchor, Director } from "./engine/director";
 import { type CoreRoom, createCoreRoom } from "./rooms/coreRoom";
 import { type OrbitRoom, createOrbitRoom } from "./rooms/orbitRoom";
-import type { ChainView, CoinView, HdView, MachineView, MineView, PipeView } from "./data/levelViews";
+import type { ChainView, CoinView, CurveView, HdView, MachineView, MineView, PipeView } from "./data/levelViews";
 import { type ChainRoom, createChainRoom } from "./rooms/chainRoom";
 import { type PipeRoom, createPipeRoom } from "./rooms/pipeRoom";
 import { type MineRoom, createMineRoom } from "./rooms/mineRoom";
 import { type HdRoom, createHdRoom } from "./rooms/hdRoom";
 import { type CoinRoom, createCoinRoom } from "./rooms/coinRoom";
 import { type MachineRoom, createMachineRoom } from "./rooms/machineRoom";
+import { type CurveRoom, createCurveRoom } from "./rooms/curveRoom";
 
-export type LevelView = ChainView | PipeView | MineView | HdView | CoinView | MachineView;
-export const LEVEL_ROOMS = ["lv-m1-pemula", "lv-m2-pemula", "lv-m1-menengah", "lv-m2-menengah", "lv-m3-pemula", "lv-m3-menengah"] as const;
+export type LevelView = ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView;
+export const LEVEL_ROOMS = ["lv-m1-pemula", "lv-m2-pemula", "lv-m1-menengah", "lv-m2-menengah", "lv-m3-pemula", "lv-m3-menengah", "lv-m2-mahir"] as const;
 
 export interface HostOptions {
   quality: Exclude<QualityLevel, "off">;
@@ -33,7 +34,7 @@ export interface Host {
   ensureCore(onLoaded: () => void): Promise<CoreRoom>;
   orbit(): OrbitRoom;
   go(room: string, instant: boolean): void;
-  levelRoom(id: string): ChainRoom | PipeRoom | MineRoom | HdRoom | CoinRoom | MachineRoom | null;
+  levelRoom(id: string): ChainRoom | PipeRoom | MineRoom | HdRoom | CoinRoom | MachineRoom | CurveRoom | null;
   setBlocks(b: ChainBlock[]): void;
   setStations(s: StationData[]): void;
   dispose(): void;
@@ -54,9 +55,9 @@ export function createHost(canvas: HTMLCanvasElement, landUrl: string, o: HostOp
       return orbit;
     },
     levelRoom(id) {
-      const existing = director.room<ChainRoom | PipeRoom | MineRoom | HdRoom | CoinRoom | MachineRoom>(id);
+      const existing = director.room<ChainRoom | PipeRoom | MineRoom | HdRoom | CoinRoom | MachineRoom | CurveRoom>(id);
       if (existing) return existing;
-      const r = id === "lv-m1-pemula" ? createChainRoom(director.ctx) : id === "lv-m2-pemula" ? createPipeRoom(director.ctx) : id === "lv-m1-menengah" ? createMineRoom(director.ctx) : id === "lv-m2-menengah" ? createHdRoom(director.ctx) : id === "lv-m3-pemula" ? createCoinRoom(director.ctx) : id === "lv-m3-menengah" ? createMachineRoom(director.ctx) : null;
+      const r = id === "lv-m1-pemula" ? createChainRoom(director.ctx) : id === "lv-m2-pemula" ? createPipeRoom(director.ctx) : id === "lv-m1-menengah" ? createMineRoom(director.ctx) : id === "lv-m2-menengah" ? createHdRoom(director.ctx) : id === "lv-m3-pemula" ? createCoinRoom(director.ctx) : id === "lv-m3-menengah" ? createMachineRoom(director.ctx) : id === "lv-m2-mahir" ? createCurveRoom(director.ctx) : null;
       if (r) director.addRoom(r);
       return r;
     },

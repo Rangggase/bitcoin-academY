@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -124,6 +124,17 @@ export interface MachineView {
   fee: number | null;
   buildKey: string | null; // wtxid: berubah → animasi peleburan diputar ulang
   focus: string | null; // "in:0", "out:1", "fee", "mesin"
+}
+
+// ---------- Modul 2 Mahir: kurva eliptik (ILUSTRASI) ----------
+export interface CurveView {
+  kind: "curve";
+  field: "mod" | "real"; // bidang kecil mod 17, atau bilangan real (intuisi)
+  op: "add" | "mul";
+  P: { x: number; y: number } | null; // null = O
+  Q: { x: number; y: number } | null;
+  k: number; // untuk k·G (hanya mod 17)
+  step: number; // add: 0..3 (lihat ADD_STEPS); mul: indeks langkah double-and-add
 }
 
 // ---------- Modul 3 Pemula: koin UTXO ----------
