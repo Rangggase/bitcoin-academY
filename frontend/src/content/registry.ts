@@ -4,6 +4,7 @@ import { m1Mahir } from "./m1-mahir";
 import { m1Menengah } from "./m1-menengah";
 import { m1Pemula } from "./m1-pemula";
 import { m2Expert } from "./m2-expert";
+import { m4Menengah } from "./m4-menengah";
 import { m4Pemula } from "./m4-pemula";
 import { m3Expert } from "./m3-expert";
 import { m3Mahir } from "./m3-mahir";
@@ -22,7 +23,7 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula];
+const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula, m4Menengah];
 
 export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
   return CONTENT.find((c) => c.module === m && c.level === l);
@@ -46,6 +47,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "DCA (dollar-cost averaging)", definition: "Membeli dengan nominal uang tetap pada interval tetap tanpa melihat harga. Rata-rata biayanya adalah rata-rata harmonik harga. Tidak menjamin untung." },
   { term: "Rate limit (HTTP 429)", definition: "Pembatasan jumlah permintaan oleh server. Klien yang baik menunggu, mencoba ulang secukupnya, atau memakai sumber cadangan." },
   { term: "Skala logaritmik", definition: "Sumbu grafik tempat perubahan persentase yang sama punya tinggi yang sama (10 → 100 setinggi 1.000 → 10.000)." },
+  { term: "Backoff eksponensial", definition: "Setelah gagal, jeda sebelum mencoba lagi digandakan (mis. 60 → 120 → 240 detik) agar tidak memperparah sumber yang sedang kewalahan." },
+  { term: "Data basi (stale)", definition: "Data lama yang disajikan karena sumber sedang gagal. Wajib diberi label beserta waktu penyimpanannya." },
+  { term: "Kurs referensi", definition: "Kurs resmi yang diterbitkan bank sentral untuk informasi (mis. ECB sekitar 16.00 CET tiap hari kerja). Bisa berbeda dengan kurs jual/beli bank." },
+  { term: "Lump sum", definition: "Menempatkan seluruh uang sekaligus pada satu tanggal. Dibandingkan dengan DCA, yang menyebar setoran sesuai jadwal." },
+  { term: "Polling", definition: "Klien bertanya ke server secara berkala (mis. tiap 60 detik) untuk data baru. Alternatifnya push (WebSocket, Server-Sent Events)." },
+  { term: "Single-flight", definition: "Teknik cache: bila beberapa permintaan untuk data yang sama datang bersamaan, hanya satu yang pergi ke sumber dan yang lain menunggu hasilnya." },
+  { term: "SQLite", definition: "Basis data SQL dalam satu berkas, tanpa server terpisah. Dipakai backend untuk menyimpan histori harga dan kurs." },
+  { term: "TTL (time to live)", definition: "Umur maksimum entri cache. Setelah lewat, data diambil ulang dari sumber." },
+  { term: "UPSERT", definition: "INSERT yang memperbarui baris bila kuncinya sudah ada (SQLite: INSERT … ON CONFLICT DO UPDATE), sehingga tidak ada baris ganda." },
   { term: "Volatilitas", definition: "Besarnya fluktuasi harga. Harga Bitcoin pernah turun lebih dari 70% dari puncaknya beberapa kali." },
   { term: "Finney attack", definition: "Double spend oleh penambang yang menyimpan blok berisi transaksi pembatal, membayar korban, lalu merilis bloknya." },
   { term: "HTLC", definition: "Hash time-locked contract: output yang bisa diambil dengan rahasia (preimage) sebelum batas waktu, atau dikembalikan setelahnya. Dasar penerusan pembayaran Lightning." },

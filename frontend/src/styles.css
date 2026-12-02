@@ -145,3 +145,11 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 .pchart-legend .lg::before { content: ""; display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--acc); margin-right: .4rem; vertical-align: middle; }
 .pchart-legend .lg.ln-invested::before { border-top: 3px dashed var(--warn); }
 .edu-note { border-left: 3px solid var(--warn); padding-left: .6rem; }
+/* Modul 4 Menengah */
+.ln-lump { stroke: var(--btc-orange); }
+.pchart-legend .lg.ln-lump::before { border-top: 3px solid var(--btc-orange); }
+#cmp-table td, #cmp-table th { overflow-wrap: normal; word-break: normal; }
+.lp-big { font-family: var(--font-mono); font-size: var(--fs-24); font-weight: 600; margin: .1rem 0 .6rem; overflow-wrap: anywhere; }
+.pipe-steps { margin: 0 0 .8rem; padding-left: 1.3rem; } .pipe-steps li { margin: .15rem 0; }
+.outcome { font-weight: 600; white-space: nowrap; }
+.oc-cache { color: var(--mut); } .oc-upstream { color: var(--ok); } .oc-fallback, .oc-sqlite { color: var(--warn); } .oc-error { color: var(--bad); }

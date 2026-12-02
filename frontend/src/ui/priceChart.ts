@@ -24,6 +24,8 @@ export interface Series {
 export interface ChartOpts {
   series: Series[];
   log?: boolean;
+  /** false: sumbu Y linear mengikuti rentang data (untuk perubahan kecil jangka pendek). Bawaan: mulai dari 0. */
+  yZero?: boolean;
   height?: number;
   yFormat: (v: number) => string;
   xFormat: (t: number) => string;
@@ -65,7 +67,7 @@ export function lineChart(initial: ChartOpts): Chart {
     const useLog = !!o.log && lo > 0;
     const y = useLog
       ? scaleLog().domain([lo, hi]).range([H - m.bottom, m.top]).nice()
-      : scaleLinear().domain([Math.min(0, lo), hi]).range([H - m.bottom, m.top]).nice();
+      : scaleLinear().domain(o.yZero === false ? (lo === hi ? [lo * 0.995, hi * 1.005] : [lo, hi]) : [Math.min(0, lo), hi]).range([H - m.bottom, m.top]).nice();
     const g = svgEl("g");
     // Kisi dan sumbu Y
     const logTicks = () => {

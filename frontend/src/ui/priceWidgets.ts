@@ -8,20 +8,20 @@ import { behind, h } from "./dom";
 import { lineChart } from "./priceChart";
 
 
-const usd = (v: number, d = 0) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
-const usdAuto = (v: number) => usd(v, v < 1 ? 4 : v < 100 ? 2 : 0);
-const usdShort = (v: number) => (v >= 1000 ? `$${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, notation: "compact" }).format(v)}` : `$${v < 1 ? v.toFixed(2).replace(".", ",") : Math.round(v)}`);
-const dateFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const yearFmt = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });
+export const usd = (v: number, d = 0) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+export const usdAuto = (v: number) => usd(v, v < 1 ? 4 : v < 100 ? 2 : 0);
+export const usdShort = (v: number) => (v >= 1000 ? `$${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, notation: "compact" }).format(v)}` : `$${v < 1 ? v.toFixed(2).replace(".", ",") : Math.round(v)}`);
+export const dateFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const yearFmt = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });
 export const fmtDate = (t: number) => dateFmt.format(new Date(t * 1000));
-const fmtPct = (f: number) => `${f >= 0 ? "+" : "−"}${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(Math.abs(f * 100))}%`;
-const fmtBtc = (b: number) => `${new Intl.NumberFormat("id-ID", { minimumFractionDigits: 8, maximumFractionDigits: 8 }).format(b)} BTC`;
-const isoDate = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
-const parseDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00:00Z`) / 1000 : NaN);
-const row = (k: string, ...v: (Node | string)[]) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, ...v));
-const kv = (...rows: HTMLElement[]) => h("table", { class: "kv" }, h("tbody", {}, ...rows));
-const btn = (id: string, text: string, ghost = true) => h("button", { type: "button", id, class: ghost ? "ghost" : undefined }, text);
-const eduNote = () => h("p", { class: "note edu-note" }, EDU_NOTE);
+export const fmtPct = (f: number) => `${f >= 0 ? "+" : "−"}${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(Math.abs(f * 100))}%`;
+export const fmtBtc = (b: number) => `${new Intl.NumberFormat("id-ID", { minimumFractionDigits: 8, maximumFractionDigits: 8 }).format(b)} BTC`;
+export const isoDate = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+export const parseDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00:00Z`) / 1000 : NaN);
+export const row = (k: string, ...v: (Node | string)[]) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, ...v));
+export const kv = (...rows: HTMLElement[]) => h("table", { class: "kv" }, h("tbody", {}, ...rows));
+export const btn = (id: string, text: string, ghost = true) => h("button", { type: "button", id, class: ghost ? "ghost" : undefined }, text);
+export const eduNote = () => h("p", { class: "note edu-note" }, EDU_NOTE);
 
 // ---------- Data ----------
 export interface LoadedPrices {
@@ -55,18 +55,18 @@ export function illustrationPrices(): LoadedPrices {
   return { points: pts, meta: null };
 }
 
-function sourceNote(d: LoadedPrices): HTMLElement {
+export function sourceNote(d: { meta: Omit<PriceHistory, "currency"> | null }): HTMLElement {
   if (!d.meta) return h("p", { class: "result bad", "data-illustration": "1" }, "DATA ILUSTRASI: deret acak buatan, BUKAN harga Bitcoin. Dipakai hanya agar kalkulator bisa dicoba tanpa backend.");
   const m = d.meta;
   return h("div", { class: "note src-note" },
     h("p", {}, "Sumber data: ", h("a", { href: m.source_web, target: "_blank", rel: "noopener noreferrer" }, m.source_label), ` (harga USD, diambil ${new Date(m.fetched_at).toLocaleString("id-ID", { timeZone: "UTC" })} UTC lewat backend lokal). ${m.resolution_note}`),
     m.fallback_used ? h("p", {}, `Sumber utama gagal (${m.attempts.filter((a) => !a.ok).map((a) => `${a.source}: ${a.error}`).join("; ")}), jadi dipakai sumber cadangan.`) : null,
     m.truncated ? h("p", {}, "Data dipotong: sumber cadangan (API publik CoinGecko) hanya melayani 365 hari terakhir.") : null,
-    m.stale ? h("p", {}, `Semua sumber sedang gagal; ini data terakhir yang berhasil diambil. (${m.stale_reason ?? ""})`) : null,
+    m.stale ? h("p", { class: "result bad", "data-stale": "1" }, `DATA BASI: semua sumber sedang gagal; ini data terakhir yang berhasil diambil${m.stored_at ? ` (tersimpan ${new Date(m.stored_at).toLocaleString("id-ID", { timeZone: "UTC" })} UTC)` : ""}. Alasan: ${m.stale_reason ?? "-"}`) : null,
   );
 }
 
-const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Gagal memuat data harga.");
+export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Gagal memuat data harga.");
 
 // ---------- Grafik harga ----------
 const RANGES: { id: PriceRange; label: string }[] = [{ id: "1y", label: "1 tahun" }, { id: "3y", label: "3 tahun" }, { id: "5y", label: "5 tahun" }, { id: "max", label: "Semua (sejak 2010)" }];

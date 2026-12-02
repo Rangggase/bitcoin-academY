@@ -169,7 +169,7 @@ export type PriceRange = "1y" | "3y" | "5y" | "max";
 export interface PriceHistory {
   range: PriceRange;
   currency: "USD";
-  source: "coingecko" | "mempool";
+  source: string;
   source_label: string;
   source_web: string;
   fallback_used: boolean;
@@ -177,6 +177,9 @@ export interface PriceHistory {
   stale: boolean;
   stale_reason?: string;
   cached?: boolean;
+  age_s?: number | null;
+  ttl_s?: number;
+  stored_at?: string;
   fetched_at: string;
   attempts: { source: string; ok: boolean; error: string | null }[];
   resolution_note: string;
@@ -185,3 +188,43 @@ export interface PriceHistory {
 
 export const fetchPriceHistory = (range: PriceRange, f: Fetch = fetch): Promise<PriceHistory> =>
   getJson<PriceHistory>(`/api/price/history?range=${encodeURIComponent(range)}`, f);
+
+// ---------- Modul 4 Menengah: kurs, harga terkini, keadaan pipeline ----------
+export type FxHistory = Omit<PriceHistory, "currency"> & { pair: "USD/IDR" };
+export const fetchFxHistory = (range: PriceRange, f: Fetch = fetch): Promise<FxHistory> =>
+  getJson<FxHistory>(`/api/fx/history?range=${encodeURIComponent(range)}`, f);
+
+export interface LatestPrice {
+  source: string;
+  source_label: string;
+  source_web: string;
+  usd: number;
+  idr: number | null;
+  idr_source: string | null;
+  idr_note: string;
+  source_time: number | null; // waktu harga menurut sumber (detik unix)
+  fetched_at: string; // waktu backend mengambil dari sumber
+  fallback_used: boolean;
+  attempts: { source: string; ok: boolean; error: string | null }[];
+  stale: boolean;
+  stale_reason?: string;
+  cached: boolean;
+  age_s: number | null;
+  ttl_s: number;
+}
+export const fetchLatestPrice = (f: Fetch = fetch): Promise<LatestPrice> => getJson<LatestPrice>("/api/price/latest", f);
+
+export interface PipelineState {
+  cache: { key: string; age_s: number; ttl_s: number }[];
+  db: {
+    file: string;
+    bytes: number;
+    series: { kind: string; source: string; rows: number; first_day: number; last_day: number; updated_at: number }[];
+    ticks: { rows: number; first_at: number | null; last_at: number | null };
+    log_rows: number;
+  };
+  log: { at: number; endpoint: string; outcome: "cache" | "upstream" | "fallback" | "sqlite" | "error"; source: string | null; detail: string | null; ms: number | null }[];
+  ticks: { at: number; source: string; usd: number; idr: number | null; idr_source: string | null; source_time: number | null }[];
+  ttl: Record<string, number>;
+}
+export const fetchPipeline = (f: Fetch = fetch): Promise<PipelineState> => getJson<PipelineState>("/api/price/pipeline", f);
