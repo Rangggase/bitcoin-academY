@@ -246,3 +246,12 @@ body[data-scene="2d"] .lr-labels { display: none; }
 .odo-instant .odo-strip { transition: none; }
 .lr-mode[hidden] { display: none; }
 .fb-path { stroke: var(--cyan-core); fill: rgba(95, 245, 232, 0.25); } .fb-dup { stroke-dasharray: 3 2; opacity: .6; }
+
+/* Modul 3 Menengah: hex transaksi yang disorot bersama objek 3D-nya */
+.txview .seg[data-ref] { cursor: pointer; transition: opacity var(--dur-fast, .15s) ease, background-color var(--dur-fast, .15s) ease; }
+.txview.focusing .seg:not(.hl) { opacity: .38; }
+.txview .seg.hl { background: rgba(95, 245, 232, 0.18); opacity: 1; }
+.lr-why { color: var(--warning); }
+@media (prefers-reduced-motion: reduce) { .txview .seg[data-ref] { transition: none; } }
+.txview .legend { display: flex; flex-wrap: wrap; gap: 0; }
+.lr-fallback .fallback-svg { width: 100%; max-width: 100%; max-height: 100%; }

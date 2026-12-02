@@ -3,6 +3,7 @@ import { type LevelRoomMemory, type LevelVisual, levelRoom } from "../modules/le
 import { m1Visual } from "../modules/level/m1Visual";
 import { m1mVisual } from "../modules/level/m1mVisual";
 import { m3Visual } from "../modules/level/m3Visual";
+import { m3mVisual } from "../modules/level/m3mVisual";
 import type { Stage } from "../three/stage";
 import { m2Visual } from "./walletWidgets";
 import { m2mVisual } from "./hdWidgets";
@@ -89,12 +90,15 @@ export function modulePage(store: ProgressStore, id: ModuleId): HTMLElement {
 /** Level yang sudah punya visual 3D sendiri (ruang level tiga zona). Level lain memakai tata letak teks biasa. */
 export function levelSceneId(m: ModuleId, l: LevelId): string | null {
   const id = `lv-${m}-${l}`;
-  return ["lv-m1-pemula", "lv-m2-pemula", "lv-m1-menengah", "lv-m2-menengah", "lv-m3-pemula"].includes(id) ? id : null;
+  return ["lv-m1-pemula", "lv-m2-pemula", "lv-m1-menengah", "lv-m2-menengah", "lv-m3-pemula", "lv-m3-menengah"].includes(id) ? id : null;
 }
 
 // Visual level dipakai ulang selama pengguna tetap di level yang sama (mencentang latihan menggambar ulang halaman,
 // tetapi rantai yang sedang diubah atau dompet yang sudah dibuat tidak boleh hilang).
-let levelCache: { key: string; visual: LevelVisual; mem: LevelRoomMemory } | null = null;
+// Widget berkeadaan (pembuat transaksi: dompet uji + transaksi tersusun) juga disimpan di sini, supaya tidak hilang
+// saat halaman digambar ulang; ia dibuang bersama cache saat pengguna meninggalkan level.
+let levelCache: { key: string; visual: LevelVisual; mem: LevelRoomMemory; widgets: Map<string, HTMLElement> } | null = null;
+const KEEP_WIDGETS = new Set(["txbuilder"]);
 
 export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerender: () => void, stage?: Stage): HTMLElement {
   const c = getLevel(m, l);
@@ -109,7 +113,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
   const sceneId = stage ? levelSceneId(m, l) : null;
   const key = `${m}/${l}`;
   if (levelCache && levelCache.key !== key) levelCache = null;
-  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : sceneId === "lv-m1-menengah" ? m1mVisual(stage) : sceneId === "lv-m2-menengah" ? m2mVisual(stage) : sceneId === "lv-m3-pemula" ? m3Visual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false } };
+  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : sceneId === "lv-m1-menengah" ? m1mVisual(stage) : sceneId === "lv-m2-menengah" ? m2mVisual(stage) : sceneId === "lv-m3-pemula" ? m3Visual(stage) : sceneId === "lv-m3-menengah" ? m3mVisual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false }, widgets: new Map() };
   const visual = stage && sceneId ? levelCache!.visual : null;
 
   const materi = h(
@@ -120,7 +124,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
     h("p", { class: "lead" }, c.intro),
     bar(frac),
     h("small", {}, `Kemajuan level: ${pct(frac)}${store.isComplete(m, l, req) ? " · level selesai ✅" : ""}`),
-    ...c.sections.map(sectionEl),
+    ...c.sections.map((s) => sectionEl(s, stage && sceneId ? levelCache?.widgets : undefined)),
     h("section", { "aria-labelledby": "latihan" }, h("h2", { id: "latihan" }, "Latihan"), ...c.exercises.map((x) => checkItem(x.text, !!prog.exercises[x.id], (v) => { store.setExercise(m, l, x.id, v); rerender(); }, "Sudah saya kerjakan"))),
     h("section", { "aria-labelledby": "cek" }, h("h2", { id: "cek" }, "Saya sudah bisa menjelaskan…"), h("p", { class: "note" }, "Centang hanya jika Anda benar-benar bisa menjelaskannya dengan kata-kata sendiri, tanpa melihat teks."), ...c.checklist.map((x) => checkItem(x.text, !!prog.checklist[x.id], (v) => { store.setChecklist(m, l, x.id, v); rerender(); }))),
     quizEl(store, c),
@@ -135,14 +139,16 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
   });
 }
 
-function sectionEl(s: LevelContent["sections"][number]): HTMLElement {
-  return h(
-    "section",
-    { id: s.id },
-    h("h2", {}, s.title),
-    trusted(s.html),
-    s.widget === "hash" ? hashWidget() : s.widget === "block" ? blockWidget() : s.widget === "wallet" ? walletFlowWidget() : s.widget === "mnemonic-lab" ? mnemonicLabWidget() : s.widget === "pow" ? powWidget() : s.widget === "target" ? targetWidget() : s.widget === "merkle" ? merkleWidget() : s.widget === "chain" ? chainWidget() : s.widget === "hd" ? hdExplorerWidget() : s.widget === "watch" ? watchOnlyWidget() : s.widget === "curve" ? curveWidget() : s.widget === "ecdsa" ? ecdsaWidget() : s.widget === "nonce" ? nonceWidget() : s.widget === "encoding" ? encodingWidget() : s.widget === "passphrase" ? passphraseWidget() : s.widget === "multisig-psbt" ? multisigPsbtWidget() : s.widget === "schnorr" ? schnorrWidget() : s.widget === "taproot" ? taprootWidget() : s.widget === "descriptor" ? descriptorWidget() : s.widget === "utxoplay" ? utxoPlayWidget() : s.widget === "addresswatch" ? addressWatchWidget() : s.widget === "txdecoder" ? txDecoderWidget() : s.widget === "txbuilder" ? txBuilderWidget(walletPorts) : s.widget === "txsize" ? txSizeWidget() : s.widget === "feemarket" ? feeMarketWidget() : s.widget === "coinselect" ? coinSelectWidget() : s.widget === "rbfcpfp" ? rbfCpfpLabWidget() : s.widget === "txstatus" ? txStatusWidget() : s.widget === "msstudio" ? multisigStudioWidget(walletPorts, nodePorts) : s.widget === "sighashlab" ? sighashLabWidget() : s.widget === "nodelab" ? nodeWidget(nodePorts) : null,
-    s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null,
+function sectionEl(s: LevelContent["sections"][number], keep?: Map<string, HTMLElement>): HTMLElement {
+  const kept = s.widget && KEEP_WIDGETS.has(s.widget) ? keep?.get(s.id) : undefined;
+  const widget = kept ?? widgetEl(s);
+  if (!kept && widget && keep && s.widget && KEEP_WIDGETS.has(s.widget)) keep.set(s.id, widget);
+  return h("section", { id: s.id }, h("h2", {}, s.title), trusted(s.html), widget, s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null);
+}
+
+function widgetEl(s: LevelContent["sections"][number]): HTMLElement | null {
+  return (
+    s.widget === "hash" ? hashWidget() : s.widget === "block" ? blockWidget() : s.widget === "wallet" ? walletFlowWidget() : s.widget === "mnemonic-lab" ? mnemonicLabWidget() : s.widget === "pow" ? powWidget() : s.widget === "target" ? targetWidget() : s.widget === "merkle" ? merkleWidget() : s.widget === "chain" ? chainWidget() : s.widget === "hd" ? hdExplorerWidget() : s.widget === "watch" ? watchOnlyWidget() : s.widget === "curve" ? curveWidget() : s.widget === "ecdsa" ? ecdsaWidget() : s.widget === "nonce" ? nonceWidget() : s.widget === "encoding" ? encodingWidget() : s.widget === "passphrase" ? passphraseWidget() : s.widget === "multisig-psbt" ? multisigPsbtWidget() : s.widget === "schnorr" ? schnorrWidget() : s.widget === "taproot" ? taprootWidget() : s.widget === "descriptor" ? descriptorWidget() : s.widget === "utxoplay" ? utxoPlayWidget() : s.widget === "addresswatch" ? addressWatchWidget() : s.widget === "txdecoder" ? txDecoderWidget() : s.widget === "txbuilder" ? txBuilderWidget(walletPorts) : s.widget === "txsize" ? txSizeWidget() : s.widget === "feemarket" ? feeMarketWidget() : s.widget === "coinselect" ? coinSelectWidget() : s.widget === "rbfcpfp" ? rbfCpfpLabWidget() : s.widget === "txstatus" ? txStatusWidget() : s.widget === "msstudio" ? multisigStudioWidget(walletPorts, nodePorts) : s.widget === "sighashlab" ? sighashLabWidget() : s.widget === "nodelab" ? nodeWidget(nodePorts) : null
   );
 }
 

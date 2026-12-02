@@ -113,12 +113,14 @@ export function placeLabels(items: { el: HTMLElement; x: number; y: number; visi
   const zone = zoneEl?.getBoundingClientRect();
   const floor = zoneEl?.querySelector(".lr-controls")?.getBoundingClientRect().top ?? Infinity; // label tidak boleh menimpa kendali
   const widths = items.map((it) => it.el.offsetWidth || 140);
+  const heights = items.map((it) => it.el.offsetHeight || 24);
   items.forEach((it, i) => {
     const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4 && it.y < floor;
     if (it.el.hidden !== !inside) it.el.hidden = !inside;
     if (!inside || !zone) return;
     const w = widths[i];
     const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, it.x));
-    it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(it.y)}px) translate(-50%, -100%)`;
+    const cy = Math.max(zone.top + 6 + heights[i], it.y); // label di atas tepi zona Visual ditahan di dalam zona
+    it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(cy)}px) translate(-50%, -100%)`;
   });
 }
