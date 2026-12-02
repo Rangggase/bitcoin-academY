@@ -27,7 +27,7 @@ export interface Stage {
   /** Kirim data tampilan ke ruang level (hanya struktur/nilai publik, lihat data/levelViews.ts). */
   levelView(id: string, v: LevelView): void;
   /** Pusatkan gambar 3D di zona Visual (koordinat layar), atau null untuk tengah layar. */
-  setViewRect(r: { x: number; w: number } | null): void;
+  setViewRect(r: { x: number; w: number; y?: number; h?: number } | null): void;
   onAnchors(cb: ((a: Anchors) => void) | null): void;
   onPick(cb: ((key: string) => void) | null): void;
   subscribe(cb: (s: StageStatus) => void): () => void;
@@ -67,7 +67,7 @@ export function createStage(settings: SettingsStore): Stage {
 
   const status = (): StageStatus => ({ level, note, fps, flying, room: spec?.room ?? null });
   const levelViews = new Map<string, LevelView>();
-  let viewRect: { x: number; w: number } | null = null;
+  let viewRect: { x: number; w: number; y?: number; h?: number } | null = null;
   const emit = () => { const s = status(); for (const f of subs) f(s); canvas.dataset.room = spec ? roomId(spec) : ""; canvas.dataset.flying = String(flying); };
 
   function drawFallback() {

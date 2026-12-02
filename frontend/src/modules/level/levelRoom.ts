@@ -51,16 +51,29 @@ export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual, mem
   const root = h("div", { class: "level-room" }, list, zones.materi, zones.visual, zones.data, v.labels);
 
   const tabsMode = () => matchMedia("(max-width: 899px)").matches;
+  /** Ruang yang terlihat di zona Visual: di bawah bilah tab/header, di atas panel kendali. null = terlalu sempit. */
+  function fitRect(zr: DOMRect): { x: number; w: number; y: number; h: number } | null {
+    const top = Math.max(zr.top, list.getBoundingClientRect().bottom, 0);
+    const bottom = Math.min(v.controls.getBoundingClientRect().top - 8, innerHeight);
+    const free = bottom - top;
+    if (zr.width <= 0 || free < 100) return null;
+    return { x: Math.round(zr.left), w: Math.round(zr.width), y: Math.round(top), h: Math.round(free) };
+  }
   function syncRect() {
     if (tabsMode()) {
-      stage.setViewRect(null);
-      stage.dim(TABS[current][0] !== "visual");
-      root.classList.toggle("lr-show-visual", TABS[current][0] === "visual");
+      const shown = TABS[current][0] === "visual";
+      stage.dim(!shown);
+      root.classList.toggle("lr-show-visual", shown);
+      // Layar sempit: scene dipaskan ke ruang antara bilah tab dan panel kendali, bukan ke seluruh jendela.
+      stage.setViewRect(shown ? fitRect(zones.visual.getBoundingClientRect()) : null);
       return;
     }
     stage.dim(false);
     const r = zones.visual.getBoundingClientRect();
-    stage.setViewRect(r.width > 0 ? { x: r.left, w: r.width } : null);
+    // Jendela pendek (< 700 px): panel kendali menutupi sebagian besar kolom, jadi scene dipaskan ke ruang di atasnya.
+    // Ukuran desktop biasa tetap memakai pemusatan horizontal saja (tata letak yang sudah diuji).
+    const fit = innerHeight < 700 ? fitRect(r) : null;
+    stage.setViewRect(fit ?? (r.width > 0 ? { x: r.left, w: r.width } : null));
   }
   function select(i: number, focus: boolean) {
     current = i;
@@ -88,10 +101,15 @@ export function levelRoom(stage: Stage, materi: HTMLElement, v: LevelVisual, mem
     requestAnimationFrame(syncRect);
   });
   const ro = new ResizeObserver(() => syncRect());
-  requestAnimationFrame(() => { ro.observe(zones.visual); select(mem.tab ?? (tabsMode() ? 1 : 0), false); });
+  // Di layar sempit halaman bisa digulir: persegi tampilan ikut bergeser.
+  let scrollQueued = false;
+  const onScroll = () => { if (scrollQueued) return; scrollQueued = true; requestAnimationFrame(() => { scrollQueued = false; syncRect(); }); };
+  addEventListener("scroll", onScroll, { passive: true });
+  requestAnimationFrame(() => { ro.observe(zones.visual); ro.observe(v.controls); select(mem.tab ?? (tabsMode() ? 1 : 0), false); });
   document.body.classList.add("on-level");
   onLeave(() => {
     ro.disconnect();
+    removeEventListener("scroll", onScroll);
     if (sameLevel()) return; // gambar ulang halaman yang sama: visual dan kait stage tetap hidup
     stage.setViewRect(null);
     stage.dim(false);
@@ -112,15 +130,32 @@ export function placeLabels(items: { el: HTMLElement; x: number; y: number; visi
   const zoneEl = document.getElementById("lr-visual");
   const zone = zoneEl?.getBoundingClientRect();
   const floor = zoneEl?.querySelector(".lr-controls")?.getBoundingClientRect().top ?? Infinity; // label tidak boleh menimpa kendali
+  const tabs = document.querySelector(".lr-tabs")?.getBoundingClientRect(); // layar sempit: bilah tab menutupi bagian atas
   const widths = items.map((it) => it.el.offsetWidth || 140);
   const heights = items.map((it) => it.el.offsetHeight || 24);
+  if (!zone) return;
+  const tabbed = !!tabs && tabs.height > 0;
+  const ceil = Math.max(zone.top, tabbed ? tabs.bottom : -Infinity);
+  // Label yang bertabrakan digeser naik/turun satu-dua baris (urutan = prioritas). Bila tetap bertabrakan (ruang
+  // terlalu sempit), label itu disembunyikan: tumpang tindih tidak terbaca, dan isinya tetap ada di zona Data.
+  const placed: { l: number; r: number; t: number; b: number }[] = [];
+  const hits = (l: number, r: number, t: number, b: number) => placed.some((p) => l < p.r && r > p.l && t < p.b && b > p.t);
   items.forEach((it, i) => {
-    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4 && it.y < floor;
+    const inside = it.visible && it.x > zone.left - 4 && it.x < zone.right + 4 && it.y < floor && (!tabbed || it.y > ceil - 4); // layar sempit: anchor di balik bilah tab disembunyikan
     if (it.el.hidden !== !inside) it.el.hidden = !inside;
-    if (!inside || !zone) return;
-    const w = widths[i];
+    if (!inside) return;
+    const w = widths[i], hh = heights[i];
     const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, it.x));
-    const cy = Math.max(zone.top + 6 + heights[i], it.y); // label di atas tepi zona Visual ditahan di dalam zona
+    const base = Math.max(ceil + 6 + hh, it.y); // label di atas tepi zona Visual ditahan di dalam zona
+    const step = hh + 3;
+    let cy: number | null = null;
+    for (const d of [0, -step, step, -2 * step, 2 * step]) {
+      const y = base + d;
+      if (y - hh < ceil + 2 || y > floor - 2) continue;
+      if (!hits(cx - w / 2 - 2, cx + w / 2 + 2, y - hh, y)) { cy = y; break; }
+    }
+    if (cy === null) { it.el.hidden = true; return; }
+    placed.push({ l: cx - w / 2 - 2, r: cx + w / 2 + 2, t: cy - hh, b: cy });
     it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(cy)}px) translate(-50%, -100%)`;
   });
 }

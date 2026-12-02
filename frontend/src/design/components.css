@@ -237,6 +237,14 @@ body[data-scene="2d"] .lr-labels { display: none; }
   .lr-collapse { display: none; }
   .level-room:not(.lr-show-visual) ~ * .lr-tag, .level-room:not(.lr-show-visual) .lr-labels { display: none; }
 }
+/* Jendela desktop pendek: panel kendali digulir sendiri, supaya semua tombol tetap terjangkau dan scene punya ruang. */
+@media (min-width: 900px) and (max-height: 699px) {
+  .lr-visual > .lr-controls { max-height: 50%; overflow-y: auto; }
+}
+/* Layar sempit DAN pendek (mis. jendela 700×700): panel kendali lebih pendek agar scene tetap punya ruang. */
+@media (max-width: 899px) and (max-height: 820px) {
+  .lr-visual > .lr-controls { max-height: 38vh; }
+}
 
 /* Odometer nonce (Modul 1 Menengah): tiap digit adalah strip 0–9 yang digeser */
 .odometer { display: inline-flex; gap: 2px; padding: .3rem .4rem; background: var(--bg-void); border: 1px solid var(--line-panel); font: 600 var(--fs-20)/1 var(--font-mono); }

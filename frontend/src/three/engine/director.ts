@@ -9,6 +9,9 @@ import { easeInOut, flightControl, flightDuration, quadBezier } from "../data/or
 import { disposeTree } from "./dispose";
 
 export type Anchor = { x: number; y: number; visible: boolean };
+/** Persegi tampilan dalam piksel CSS kanvas. Tanpa y/h: hanya pemusatan horizontal. */
+export interface ViewRect { x: number; w: number; y?: number; h?: number }
+
 export interface RoomContext {
   q: QualityParams;
   reduced: boolean;
@@ -86,7 +89,7 @@ export class Director {
 
     this.ctx = {
       q, reduced: opts.reduced, pixelRatio: r.getPixelRatio(),
-      portrait: () => (canvas.clientWidth || innerWidth) < (canvas.clientHeight || innerHeight),
+      portrait: () => !this.fitRect() && (canvas.clientWidth || innerWidth) < (canvas.clientHeight || innerHeight),
       invalidate: () => this.invalidate(),
       compile: () => void r.compileAsync(this.scene, this.camera).then(() => this.invalidate()),
       retarget: (id) => { if (this.active?.id === id) this.retarget(); },
@@ -191,17 +194,42 @@ export class Director {
     }
   }
 
-  private viewRect: { x: number; w: number } | null = null;
-  /** Pusatkan gambar di zona tertentu (mis. kolom Visual di ruang level) tanpa mengecilkan canvas. null = tengah layar. */
-  setViewRect(r: { x: number; w: number } | null): void {
+  private viewRect: ViewRect | null = null;
+  /**
+   * Pusatkan gambar di zona tertentu (mis. kolom Visual di ruang level) tanpa mengecilkan canvas. null = tengah layar.
+   * Dengan y dan h: isi scene DIPASKAN ke persegi itu (ruang yang terlihat di antara header dan panel kendali), dipakai
+   * di layar sempit atau jendela pendek agar scene tidak tertutup.
+   */
+  setViewRect(r: ViewRect | null): void {
+    const a = this.viewRect;
+    if (a && r && a.x === r.x && a.w === r.w && a.y === r.y && a.h === r.h) return;
     this.viewRect = r;
     this.applyViewOffset();
     this.invalidate();
   }
+  private fitRect(): Required<ViewRect> | null {
+    const r = this.viewRect;
+    return r && r.y !== undefined && r.h !== undefined && r.h >= 60 && r.w >= 60 ? (r as Required<ViewRect>) : null;
+  }
   private applyViewOffset() {
     const W = this.canvas.clientWidth || innerWidth, H = this.canvas.clientHeight || innerHeight;
-    if (!this.viewRect) this.camera.clearViewOffset();
-    else this.camera.setViewOffset(W, H, W / 2 - (this.viewRect.x + this.viewRect.w / 2), 0, W, H);
+    const f = this.fitRect();
+    if (f) {
+      // Bingkai rancangan pose ruang (lanskap 16:10, fov 42): isi selebar ±33% bingkai dan tingginya ≤ 43%, berpusat di
+      // 33% dari atas. Bingkai maya itu diskalakan supaya isinya mengisi persegi f, lalu jendela kanvas W×H digeser
+      // (1 piksel maya = 1 piksel kanvas) sehingga pusat isi jatuh di pusat persegi.
+      const A = 1.6;
+      let VW = f.w / 0.37, VH = VW / A;
+      if (VH * 0.46 > f.h) { VH = f.h / 0.46; VW = VH * A; }
+      this.camera.aspect = A;
+      this.camera.fov = 42;
+      this.camera.setViewOffset(VW, VH, VW / 2 - (f.x + f.w / 2), 0.33 * VH - (f.y + f.h / 2), W, H);
+    } else {
+      this.camera.aspect = W / H;
+      this.camera.fov = W < H ? 58 : 42;
+      if (!this.viewRect) this.camera.clearViewOffset();
+      else this.camera.setViewOffset(W, H, W / 2 - (this.viewRect.x + this.viewRect.w / 2), 0, W, H);
+    }
     this.camera.updateProjectionMatrix();
   }
 
@@ -209,8 +237,6 @@ export class Director {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.fov = w < h ? 58 : 42;
     this.applyViewOffset();
     this.invalidate();
   }

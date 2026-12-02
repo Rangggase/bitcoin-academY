@@ -204,6 +204,26 @@ const tags = (page) => page.locator(".lr-tag:not([hidden])").allTextContents();
   if (shots) await page.screenshot({ path: `${shots}/1440-m3x-2d.jpg`, type: "jpeg", quality: 75 });
   await ctx.close();
 }
+// Layar menengah dan jendela pendek: scene tidak tertutup, label tidak tumpang tindih, semua tombol terjangkau.
+for (const [w, hgt] of [[710, 716], [1019, 477]]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: hgt } });
+  const page = await ctx.newPage();
+  await mock(page, []);
+  await page.addInitScript(init("medium", "reduced"));
+  await page.goto(BASE + HASH);
+  await ready(page);
+  if (w < 900) await page.locator("#lr-tab-visual").click();
+  await page.waitForTimeout(1200);
+  let reach = true;
+  try { await page.locator("#m3x-keys").click({ timeout: 5000 }); await page.locator("#m3x-quick").click({ timeout: 5000 }); } catch { reach = false; }
+  await page.waitForTimeout(1200);
+  const boxes = await page.locator(".lr-tag:not([hidden])").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+  let ov = 0;
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) ov++; }
+  ok(`${w}×${hgt}: tombol terjangkau, ${boxes.length} label tanpa tumpang tindih`, reach && ov === 0 && boxes.length >= 3, `${ov} tumpang tindih`);
+  if (shots) await page.screenshot({ path: `${shots}/${w}x${hgt}-m3x.jpg`, type: "jpeg", quality: 75 });
+  await ctx.close();
+}
 await browser.close();
 const pass = results.filter(Boolean).length;
 console.log(`\n${pass}/${results.length} lulus`);

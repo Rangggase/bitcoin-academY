@@ -259,7 +259,15 @@ Screenshot: `docs/screenshots/tahap5/`.
 ### Belum diverifikasi / keterbatasan bagian 7
 - Siaran ke node regtest hanya diuji dengan permintaan yang dicegat dan dijawab tiruan; alur dengan Bitcoin Core regtest sungguhan tidak dijalankan di bagian ini.
 - Model mempool adalah SIMULASI skala kecil: tidak memodelkan batas paket anak/induk (25/101 kvB), aturan RBF #5 (jumlah transaksi terganti), atau fee rate minimum mempool yang naik saat penuh.
-- Di ponsel (375 px) label stasiun Expert berdesakan; status lengkap tetap ada di zona Data.
+
+### Perbaikan setelah review bagian 7: scene di layar sempit dan jendela pendek (berlaku untuk SEMUA level)
+- **Masalah (ditemukan saat review di panel ±710×716):** di mode tab (< 900 px) kamera membingkai seluruh jendela, sehingga isi scene sebagian tertutup header/bilah tab di atas dan panel kendali di bawah; label stasiun saling tumpang tindih. Di jendela desktop pendek (mis. 1019×477) panel kendali lebih tinggi dari kolom Visual yang sticky, sehingga tombol seperti “Buat 3 kunci uji” **tidak bisa dijangkau sama sekali**.
+- **Perbaikan:**
+  - `director.setViewRect` menerima persegi dengan `y`/`h`: bingkai rancangan pose ruang (lanskap 16:10, isi ±33% lebar, berpusat 33% dari atas) diskalakan sehingga isinya mengisi ruang yang terlihat. Rumus pose tiap ruang tidak diubah.
+  - `levelRoom` mengirim ruang yang terlihat (di bawah bilah tab/header, di atas panel kendali) di mode tab dan di jendela desktop < 700 px, dan ikut bergeser saat halaman digulir. Ukuran desktop biasa tetap memakai pemusatan horizontal yang sudah diuji.
+  - `placeLabels`: label yang bertabrakan digeser naik/turun; bila tetap tidak muat, label disembunyikan (isinya ada di zona Data). Label yang anchornya di balik bilah tab disembunyikan.
+  - CSS: panel kendali digulir sendiri di jendela desktop pendek (maks. 50% kolom) dan dibatasi 38vh di layar sempit yang pendek.
+- **Diverifikasi** di 375×812, 710×716, 768×1024, 1019×477, 1280×640, dan 1440×900 untuk M3 Mahir dan Expert: tidak ada label yang tumpang tindih. Di 1019×477 tiga label Expert disembunyikan karena kolomnya hanya ±280×180 px. `check-m3x.mjs` kini **33/33**: dua uji baru di 710×716 dan 1019×477 (tombol terjangkau, label tanpa tumpang tindih); uji jendela pendek ini gagal sebelum perbaikan karena tombol tidak terjangkau. Regresi penuh setelah perbaikan: unit 530, ruang level 31/31, M1 Menengah 13/13, M2 Menengah 11/11, M2 Mahir 21/21, M2 Expert 31/31, M3 Pemula 23/23, M3 Menengah 33/33, M3 Mahir 19/19, ruang/transisi 18/18, UI 21/21, axe semua level 10/10.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Modul 1 Mahir/Expert dan seluruh Modul 4 menunggu kontennya dibuat; visualnya menyusul setelah konten ada.
