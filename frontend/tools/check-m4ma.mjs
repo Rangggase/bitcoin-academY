@@ -211,6 +211,8 @@ const setVal = async (page, sel, v) => { await page.locator(sel).fill(String(v))
   await page.addInitScript(init, DONE);
   await mock(page);
   await page.goto(BASE + "#/modul/m4/mahir");
+  // Level ini kini ruang level tiga zona: di ponsel tab Visual terbuka lebih dulu, jadi buka tab Materi.
+  await page.locator("#lr-tab-materi").click();
   await page.waitForSelector("#bt-table", { timeout: 20000 });
   await page.waitForFunction(() => /r = /.test(document.querySelector("#cor-result")?.textContent ?? ""), null, { timeout: 10000, polling: 100 });
   await page.locator("#backtest-lookahead").scrollIntoViewIfNeeded();
