@@ -1,6 +1,8 @@
 // Penyimpanan progres belajar. Hanya di browser (localStorage); tanpa akun, tanpa server.
 // Storage disuntikkan agar mudah dites tanpa browser.
 
+import { type JourneyFacts, sanitizeFacts } from "../core/journey";
+
 export type ModuleId = "m1" | "m2" | "m3" | "m4";
 export type LevelId = "pemula" | "menengah" | "mahir" | "expert";
 export const LEVELS: LevelId[] = ["pemula", "menengah", "mahir", "expert"];
@@ -146,6 +148,83 @@ function sanitize(v: unknown): LevelProgress | null {
   };
   const q = typeof o.quizBest === "number" && isFinite(o.quizBest) ? Math.max(0, Math.min(1, o.quizBest)) : 0;
   return { quizBest: q, checklist: bools(o.checklist), exercises: bools(o.exercises) };
+}
+
+// ---------- Capstone "Perjalanan Sebuah Koin" ----------
+// Hanya fakta PUBLIK (alamat, jumlah, txid, data blok), teks penjelasan, dan centang konsep. Tidak ada rahasia di sini.
+const CAP_KEY = "bitcoin-academy:capstone:v1";
+export interface CapstoneState {
+  facts: JourneyFacts;
+  explanation: string;
+  concepts: Record<string, boolean>;
+}
+
+export class CapstoneStore {
+  private state: CapstoneState = { facts: {}, explanation: "", concepts: {} };
+  private listeners = new Set<() => void>();
+
+  constructor(private storage: KeyValueStorage | null) {
+    try {
+      const raw = this.storage?.getItem(CAP_KEY);
+      if (raw) {
+        const o = JSON.parse(raw) as Record<string, unknown>;
+        const concepts: Record<string, boolean> = {};
+        if (o.concepts && typeof o.concepts === "object") for (const [k, v] of Object.entries(o.concepts)) if (v === true) concepts[k] = true;
+        this.state = { facts: sanitizeFacts(o.facts), explanation: typeof o.explanation === "string" ? o.explanation.slice(0, 5000) : "", concepts };
+      }
+    } catch {
+      /* data rusak -> mulai bersih */
+    }
+  }
+
+  get(): CapstoneState {
+    return { facts: { ...this.state.facts }, explanation: this.state.explanation, concepts: { ...this.state.concepts } };
+  }
+
+  private save(): void {
+    try {
+      this.storage?.setItem(CAP_KEY, JSON.stringify(this.state));
+    } catch {
+      /* penyimpanan penuh/diblokir */
+    }
+    for (const f of [...this.listeners]) f();
+  }
+
+  /** Gabungkan fakta baru (sudah diperiksa bebas rahasia oleh pemanggil); field yang tidak dikenal dibuang. */
+  mergeFacts(f: JourneyFacts): void {
+    this.state.facts = sanitizeFacts({ ...this.state.facts, ...f });
+    this.save();
+  }
+
+  /** Mulai perjalanan baru: fakta lama dihapus, penjelasan dan centang dipertahankan. */
+  newJourney(network: string): void {
+    this.state.facts = sanitizeFacts({ network });
+    this.save();
+  }
+
+  setExplanation(t: string): void {
+    this.state.explanation = t.slice(0, 5000);
+    this.save();
+  }
+
+  setConcept(id: string, on: boolean): void {
+    if (on) this.state.concepts[id] = true; else delete this.state.concepts[id];
+    this.save();
+  }
+
+  subscribe(f: () => void): () => void {
+    this.listeners.add(f);
+    return () => { this.listeners.delete(f); };
+  }
+
+  reset(): void {
+    this.state = { facts: {}, explanation: "", concepts: {} };
+    try {
+      this.storage?.removeItem(CAP_KEY);
+    } catch {
+      /* abaikan */
+    }
+  }
 }
 
 export function browserStorage(): KeyValueStorage | null {

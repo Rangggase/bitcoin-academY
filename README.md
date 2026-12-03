@@ -23,6 +23,8 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 | 3 Simulasi transaksi | ✅ | ✅ | ✅ | ✅ |
 | 4 Harga & DCA | ✅ (simulasi edukatif; visual 3D menyusul) | ✅ (simulasi edukatif; visual 3D menyusul) | ✅ (simulasi edukatif; visual 3D menyusul) | ✅ (simulasi edukatif; visual 3D menyusul) |
 
+**Capstone "Perjalanan Sebuah Koin"** (`#/capstone`, terbuka setelah Modul 2 Menengah dan Modul 3 Menengah): ✅ dibangun dan diuji dengan backend tiruan; endpoint baru `GET /api/tx/{txid}/proof` (header blok + cabang Merkle, diverifikasi ulang di browser) sudah dicek baca-saja ke signet. Faucet dan penyiaran sungguhan adalah tindakan Anda dan **belum** dijalankan. Rincian: `docs\capstone.md`.
+
 Kerangka (navigasi level, penguncian level, kuis, checklist, glosarium, penyimpanan progres) sudah ada.
 
 **Lapisan visual 3D/4D** (rancangan: `docs\design-spec.md`): tahap 2 selesai, yaitu landing "Network Core" dengan three.js (dimuat malas), pengaturan kualitas/gerakan/mode baca, fallback 2D, dan CSP ketat di build. Laporan dan metrik: `docs\tahap2-prototipe-hero.md`. Tahap 3 (design system + katalog komponen di `#/katalog`) selesai: `docs\tahap3-design-system.md`. Tahap 4 (peta modul 3D `#/peta`, ruang modul, satu canvas bersama dengan penerbangan kamera antar ruang) selesai: `docs\tahap4-peta-modul.md`. Tahap 5 bagian 1–7 (ruang level 3 zona; visual Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah, Modul 3 Pemula, Modul 3 Menengah + konfirmasi siaran fokus penuh, Modul 2 Mahir (kurva eliptik ilustrasi), Modul 2 Expert (brankas multisig + penggabungan kunci Taproot), Modul 3 Mahir (SIMULASI mempool → blok, RBF, CPFP), Modul 3 Expert (PSBT sebagai dokumen antar penanda tangan)) selesai: `docs\tahap5-visual-level.md`.
@@ -45,7 +47,7 @@ python -m venv .venv
 
 ## Batas verifikasi
 - **Sudah diuji:** logika progres/penguncian, penilaian kuis, validasi konten, SHA-256 dengan vektor FIPS 180-4, konfigurasi jaringan backend. Antarmuka dicek manual di browser (desktop dan lebar ponsel 375 px, tanpa luapan horizontal).
-- **Belum diverifikasi:** semua yang butuh jaringan atau node sungguhan (explorer, faucet, penyiaran, Bitcoin Core). Belum ada fitur seperti itu di kerangka ini.
+- **Belum diverifikasi:** faucet dan penyiaran sungguhan dari aplikasi ini (tindakan Anda sendiri; backend menolak siaran kecuali `ACADEMY_ALLOW_BROADCAST=1`), dan Bitcoin Core lokal. Bacaan explorer untuk bukti blok Capstone sudah dicek baca-saja ke signet (3 Des 2026).
 - Audit aksesibilitas formal (pembaca layar) belum dilakukan; baru praktik dasar (landmark, label, fokus terlihat, kontras dua tema).
 
 Dokumen terkait: `CATATAN.md`, `docs\regtest-windows.md` (node regtest opsional).

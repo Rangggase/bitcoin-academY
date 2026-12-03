@@ -16,11 +16,12 @@ import { mapPage, moduleRoomPage, stationsFrom } from "./modules/map/mapPages";
 import { type SceneSpec, createStage } from "./three/stage";
 import { SettingsStore, settingsStorage } from "./settings/store";
 import { leavePage } from "./ui/lifecycle";
-import { LEVELS, type LevelId, type ModuleId, ProgressStore, browserStorage } from "./progress/store";
+import { CapstoneStore, LEVELS, type LevelId, type ModuleId, ProgressStore, browserStorage } from "./progress/store";
 import { h } from "./ui/dom";
-import { glossaryPage, levelPage, levelSceneId, notFound, securityPage } from "./ui/pages";
+import { capstonePage, glossaryPage, levelPage, levelSceneId, notFound, securityPage } from "./ui/pages";
 
 const store = new ProgressStore(browserStorage());
+const capStore = new CapstoneStore(browserStorage());
 const settings = new SettingsStore(settingsStorage());
 applyDocumentSettings(settings.get());
 settings.subscribe(applyDocumentSettings);
@@ -40,7 +41,7 @@ function layout(content: HTMLElement): HTMLElement {
       { class: "site-header" },
       h("a", { href: "#/", class: "brand" }, h("span", { class: "brand-mark", "aria-hidden": "true" }, "₿"), " Bitcoin Academy"),
       h("span", { class: "net-badge", role: "status" }, "TESTNET • TANPA UANG SUNGGUHAN"),
-      h("nav", { "aria-label": "Menu utama" }, h("a", { href: "#/" }, "Beranda"), h("a", { href: "#/glosarium" }, "Glosarium"), h("a", { href: "#/keamanan" }, "Keamanan"),
+      h("nav", { "aria-label": "Menu utama" }, h("a", { href: "#/" }, "Beranda"), h("a", { href: "#/glosarium" }, "Glosarium"), h("a", { href: "#/capstone" }, "Capstone"), h("a", { href: "#/keamanan" }, "Keamanan"),
         (() => { const b = h("button", { type: "button", class: "ghost hud-btn", "aria-keyshortcuts": "Control+K" }, icon("search"), h("span", { class: "btn-text" }, " Cari"), h("span", { class: "kbd-hint", "aria-hidden": "true" }, "Ctrl K")); b.addEventListener("click", palette.open); return b; })(),
         settingsButton(settings)),
     ),
@@ -66,7 +67,8 @@ function route(): HTMLElement {
     });
     return slot;
   }
-  if (parts[0] === "keamanan") return securityPage(store);
+  if (parts[0] === "keamanan") return securityPage(store, capStore);
+  if (parts[0] === "capstone") return capstonePage(store, capStore);
   if (parts[0] === "modul" && parts[1]) {
     const m = parts[1] as ModuleId;
     if (!["m1", "m2", "m3", "m4"].includes(m)) return notFound();

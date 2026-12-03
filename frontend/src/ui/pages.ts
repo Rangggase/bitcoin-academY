@@ -13,14 +13,15 @@ import { m2Visual } from "./walletWidgets";
 import { m2mVisual } from "./hdWidgets";
 import { gradeQuiz } from "../content/quiz";
 import type { LevelContent } from "../content/types";
-import { LEVEL_LABEL, LEVELS, PASS_MARK, type LevelId, type ModuleId, type ProgressStore } from "../progress/store";
+import { type CapstoneStore, LEVEL_LABEL, LEVELS, PASS_MARK, type LevelId, type ModuleId, type ProgressStore } from "../progress/store";
 import { behind, h, trusted } from "./dom";
 import { coinSelectWidget, feeMarketWidget, txSizeWidget, txStatusWidget } from "./feeWidgets";
 import { rbfCpfpLabWidget } from "./txLabWidgets";
 import { multisigStudioWidget } from "./msStudioWidgets";
 import { nodeWidget } from "./nodeWidgets";
 import { sighashLabWidget } from "./sighashWidgets";
-import { nodePorts, walletPorts } from "./portsImpl";
+import { journeyPorts, nodePorts, walletPorts } from "./portsImpl";
+import { capstoneWidget } from "./capstoneWidgets";
 import { txBuilderWidget } from "./txBuilderWidgets";
 import { addressWatchWidget, txDecoderWidget, utxoPlayWidget } from "./txWidgets";
 import { descriptorWidget, multisigPsbtWidget, schnorrWidget, taprootWidget } from "./expertWidgets";
@@ -224,7 +225,23 @@ export function glossaryPage(prefill = ""): HTMLElement {
   return h("div", {}, h("h1", {}, "Glosarium"), h("label", { for: "cari" }, "Cari", input), list);
 }
 
-export function securityPage(store: ProgressStore): HTMLElement {
+/** Capstone "Perjalanan Sebuah Koin": terbuka setelah Modul 2 Menengah dan Modul 3 Menengah selesai. */
+export const CAPSTONE_PREREQS: { m: ModuleId; l: LevelId; label: string }[] = [
+  { m: "m2", l: "menengah", label: "Modul 2 Menengah (HD wallet, BIP39/32/84)" },
+  { m: "m3", l: "menengah", label: "Modul 3 Menengah (menyusun dan menyiarkan transaksi)" },
+];
+export function capstonePage(store: ProgressStore, cap: CapstoneStore): HTMLElement {
+  const missing = CAPSTONE_PREREQS.filter((p) => !store.isComplete(p.m, p.l, requirementsOf(p.m, p.l)));
+  const head = [h("h1", {}, "Capstone: Perjalanan Sebuah Koin"),
+    h("p", {}, "Satu alur utuh di jaringan uji: buat dompet (Modul 2), minta koin dari faucet, susun dan siarkan transaksi sendiri (Modul 3), lalu buktikan transaksi itu ada di blok dengan konsep Modul 1. Setiap langkah menampilkan data mentahnya. Di akhir, Anda menjelaskan alurnya dengan kata-kata sendiri dan membandingkannya dengan ringkasan aplikasi.")];
+  if (missing.length)
+    return h("div", { class: "capstone-locked" }, ...head, h("h2", {}, "Capstone terkunci"),
+      h("p", {}, "Selesaikan dulu (kuis lulus, semua latihan dan checklist):"),
+      h("ul", {}, ...missing.map((p) => h("li", {}, h("a", { href: `#/modul/${p.m}/${p.l}` }, p.label)))));
+  return h("div", {}, ...head, capstoneWidget(journeyPorts, cap));
+}
+
+export function securityPage(store: ProgressStore, cap?: CapstoneStore): HTMLElement {
   return h(
     "div",
     {},
@@ -238,7 +255,7 @@ export function securityPage(store: ProgressStore): HTMLElement {
         <li><b>Kode kripto di sini untuk belajar</b> dan belum diaudit sebagai produk dompet.</li>
       </ul>`),
     h("h2", {}, "Data progres"),
-    h("button", { type: "button", class: "ghost", onclick: () => { if (confirm("Hapus semua progres belajar di browser ini?")) { store.reset(); location.hash = "#/"; location.reload(); } } }, "Hapus semua progres"),
+    h("button", { type: "button", class: "ghost", onclick: () => { if (confirm("Hapus semua progres belajar di browser ini?")) { store.reset(); cap?.reset(); location.hash = "#/"; location.reload(); } } }, "Hapus semua progres"),
   );
 }
 

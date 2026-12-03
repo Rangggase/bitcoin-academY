@@ -174,3 +174,10 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 .pchart-legend .lg.ln-q-out::before { border-top: 3px solid var(--acc); opacity: .3; }
 .pchart-legend .lg.ln-ref::before { border-top: 2px dashed var(--mut); }
 #mc-table td, #mc-table th, #sens-table td, #sens-table th, #of-table td, #of-table th, #oc-adj-table td, #oc-adj-table th { overflow-wrap: normal; word-break: normal; }
+/* Capstone */
+.ok-text { color: var(--ok); } .bad-text { color: var(--bad); }
+.capstone p, .capstone td, .capstone li, .capstone b { overflow-wrap: anywhere; }
+.capstone .cap-step { margin-top: 2rem; }
+.capstone fieldset.concepts { border: 1px solid var(--line, #333); border-radius: 8px; padding: .6rem .9rem; margin: 1rem 0; }
+.capstone label.inline { display: inline-flex; gap: .4rem; align-items: center; font-weight: 400; }
+.journey-summary li { margin: .5rem 0; } .journey-summary li.todo { opacity: .7; }

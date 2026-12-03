@@ -1,19 +1,12 @@
 // Widget node regtest lokal: status node dan verifikasi blok sendiri (header 80 byte, proof of work, akar Merkle).
 // Tidak memegang kunci. Hanya membaca data publik lewat NodePorts.
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { parseHeader } from "../core/blockproof";
 import { buildMerkle } from "../core/merkle";
 import { type Header, bitsToTarget, blockHash, meetsTarget } from "../core/pow";
 import { behind, fill, h } from "./dom";
 import { type NodePorts, PortError } from "./ports";
 
-const rev = (b: Uint8Array) => bytesToHex(Uint8Array.from(b).reverse());
-const le32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
-
-export function parseHeader(hex: string): Header {
-  const b = hexToBytes(hex);
-  if (b.length !== 80) throw new Error("Header harus 80 byte.");
-  return { version: le32(b, 0) | 0, prevHash: rev(b.slice(4, 36)), merkleRoot: rev(b.slice(36, 68)), time: le32(b, 68), bits: le32(b, 72), nonce: le32(b, 76) };
-}
+export { parseHeader };
 
 export interface BlockVerdict {
   hashOk: boolean;

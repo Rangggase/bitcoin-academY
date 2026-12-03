@@ -15,7 +15,7 @@ const files = walk("src").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.
 
 describe("penjaga keamanan kunci", () => {
   it("kode kripto dan widget dompet tidak memakai jaringan, penyimpanan, atau log", () => {
-    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets|components[\\/](secretField|modal)\.ts/.test(f));
+    const guarded = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert|capstone)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets|components[\\/](secretField|modal)\.ts/.test(f));
     expect(guarded.length).toBeGreaterThan(3);
     const banned = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "indexedDB", "console.", "document.cookie", "location."];
     for (const f of guarded) {
@@ -65,10 +65,12 @@ describe("penjaga keamanan kunci", () => {
       const p = posix(f);
       if (src(f).includes("broadcastTx")) expect(["src/net/api.ts", "src/ui/portsImpl.ts"], `${p} merujuk broadcastTx`).toContain(p);
     }
-    const w = src("src/ui/txBuilderWidgets.ts");
-    expect(w.split("ports.broadcast(").length - 1).toBe(1);
-    expect(w).toContain("if (!currentGate().allowed) return;");
-    expect(w.indexOf("if (!currentGate().allowed) return;")).toBeLessThan(w.indexOf("ports.broadcast("));
+    for (const p of ["src/ui/txBuilderWidgets.ts", "src/ui/capstoneWidgets.ts"]) {
+      const w = src(p);
+      expect(w.split("ports.broadcast(").length - 1, p).toBe(1);
+      expect(w, p).toContain("if (!currentGate().allowed) return;");
+      expect(w.indexOf("if (!currentGate().allowed) return;"), p).toBeLessThan(w.indexOf("ports.broadcast("));
+    }
   });
 
   it("penyiaran ke node regtest: nodeBroadcastTx hanya di klien API dan akar komposisi; studio memanggil node.broadcast tepat sekali, di balik gerbang", () => {
@@ -89,7 +91,7 @@ describe("penjaga keamanan kunci", () => {
   });
 
   it("kode kunci tidak mengimpor modul jaringan", () => {
-    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets|components[\\/](secretField|modal)\.ts/.test(f));
+    const keyFiles = files.filter((f) => posix(f).startsWith("src/core/") || /(wallet|hd|ec|enc|expert|capstone)Widgets|txBuilderWidgets|txLabWidgets|msStudioWidgets|sighashWidgets|components[\\/](secretField|modal)\.ts/.test(f));
     for (const f of keyFiles) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
       expect(imports.some((i) => i.includes("net/api") || i.includes("txWidgets") || i.includes("feeWidgets")), `${f} mengimpor modul jaringan`).toBe(false);
@@ -121,5 +123,15 @@ describe("penjaga keamanan kunci", () => {
     }
     const stage = readFileSync("src/three/stage.ts", "utf8");
     expect(/import \{[^}]*\} from "\.\/sceneHost"/.test(stage)).toBe(false); // hanya import() dinamis / type
+  });
+});
+
+describe("penjaga Capstone", () => {
+  it("widget Capstone hanya menyimpan fakta lewat save() yang memeriksa rahasia, tanpa akses penyimpanan langsung", () => {
+    const w = src("src/ui/capstoneWidgets.ts");
+    expect(w.split("cap.mergeFacts(").length - 1).toBe(1);
+    expect(w.indexOf("assertPublicFacts(")).toBeLessThan(w.indexOf("cap.mergeFacts("));
+    expect(/mnemonic|seedHex|recvKey|chgKey/.test(w.slice(w.indexOf("cap.mergeFacts("), w.indexOf("cap.mergeFacts(") + 40))).toBe(false);
+    expect(w.includes("localStorage") || w.includes("sessionStorage")).toBe(false);
   });
 });

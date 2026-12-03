@@ -138,6 +138,12 @@ main:focus-visible, main:focus { outline: none; }
   .site-header nav { flex-wrap: nowrap; gap: .1rem .55rem; align-items: center; }
   .site-header nav a { font-size: var(--fs-14); }
 }
+/* Ponsel sempit (≤ 430 px): 4 tautan + 2 tombol ikon tidak muat satu baris. Tautan Beranda disembunyikan karena logo
+   juga menuju beranda; di layar yang lebih sempit lagi menu boleh membungkus daripada meluap. */
+@media (max-width: 430px) {
+  .site-header nav { flex-wrap: wrap; }
+  .site-header nav a[href="#/"] { display: none; }
+}
 .cp-bar input.cp-input { border: 0; background: transparent; padding: .2rem 0; width: auto; }
 
 /* Loader stage (scene 3D sedang disiapkan) */

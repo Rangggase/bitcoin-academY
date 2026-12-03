@@ -35,6 +35,19 @@ export interface WalletPorts {
   broadcast(req: { network: string; hex: string; txid: string; confirm: string }): Promise<{ txid: string; explorerUrl: string | null }>;
 }
 
+// Port Capstone "Perjalanan Sebuah Koin": dompet + faucet + fee + status + bukti blok. Tetap hanya data publik.
+export interface JourneyConfig extends PortConfig {
+  faucets: Record<string, { name: string; url: string; note: string }[]>;
+}
+export interface JourneyPorts {
+  loadConfig(): Promise<JourneyConfig>;
+  loadCoins: WalletPorts["loadCoins"];
+  broadcast: WalletPorts["broadcast"];
+  fees(network: string): Promise<{ hour: number; economy: number; minimum: number; source: string }>;
+  txStatus(txid: string, network: string): Promise<{ confirmed: boolean; confirmations: number; blockHeight: number | null; explorerUrl: string | null }>;
+  proof(txid: string, network: string): Promise<{ block_hash: string; block_height: number; header_hex: string; merkle: string[]; pos: number; explorerUrl: string | null }>;
+}
+
 // Port ke node regtest lokal (opsional). Sama seperti WalletPorts: hanya data publik.
 export interface NodePorts {
   status(): Promise<{ chain: string; blocks: number; bestblockhash: string }>;

@@ -139,6 +139,21 @@ export const fetchTxStatus = (txid: string, network: string, f: Fetch = fetch): 
   getJson<TxStatus>(`/api/tx/${encodeURIComponent(txid)}?network=${encodeURIComponent(network)}`, f);
 
 // ---------- Node regtest lokal (opsional, Modul 3 Expert). Hanya data publik: alamat, hex bertanda tangan, tinggi blok. ----------
+export interface TxProof {
+  network: string;
+  network_label: string;
+  explorer_url: string | null;
+  txid: string;
+  block_hash: string;
+  block_height: number;
+  header_hex: string;
+  merkle: string[];
+  pos: number;
+}
+/** Header blok + bukti Merkle untuk transaksi terkonfirmasi (baca-saja; Capstone). */
+export const fetchTxProof = (txid: string, network: string, f: Fetch = fetch): Promise<TxProof> =>
+  getJson<TxProof>(`/api/tx/${encodeURIComponent(txid)}/proof?network=${encodeURIComponent(network)}`, f);
+
 export interface NodeStatus { chain: string; blocks: number; headers: number | null; bestblockhash: string }
 export interface NodeCoin { txid: string; vout: number; value: number; height: number | null; coinbase: boolean }
 export interface NodeBlock { height: number; hash: string; header_hex: string; txids: string[]; merkleroot: string }
