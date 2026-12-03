@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -219,4 +219,23 @@ export interface CoinView {
   focus: string | null;
   picked: string[]; // koin yang dibayarkan (mode bayar)
   plan: { payment: number; change: number; fee: number } | null; // null = belum sah (mis. dana kurang)
+}
+
+// ---------- Modul 1 Mahir: jaringan, fork, reorg, halving (SIMULASI + data konsensus nyata) ----------
+export interface NetNodeView { id: string; label: string; miner: boolean; tip: string; height: number; mempool: string[]; splitSide: boolean }
+/** status menurut Node Anda: di rantai aktifnya, stale (diterima tetapi kalah), atau belum sampai (masih menyebar). */
+export interface NetBlockView { id: string; parent: string | null; height: number; miner: "A" | "B" | "genesis"; lane: number; active: boolean; status: "aktif" | "stale" | "belum-sampai"; holders: number; ntx: number }
+export interface NetWaveView { from: string; to: string; id: string; sent: number; at: number; miner: "A" | "B" | "genesis" }
+export interface NetReorgView { key: string; node: string; disconnected: string[]; connected: string[]; returned: string[] }
+export interface HalvingEraView { era: number; start: number; subsidyBtc: number; cumulativePct: number }
+export interface NetView {
+  kind: "net";
+  mode: "jaringan" | "halving";
+  tick: number;
+  stepMs: number;
+  nodes: NetNodeView[];
+  blocks: NetBlockView[]; // jendela tinggi terakhir, sudah diberi jalur (lane 0 = rantai aktif Node Anda)
+  waves: NetWaveView[];
+  reorg: NetReorgView | null; // reorg terakhir di Node Anda (untuk animasi)
+  halving: { height: number; eras: HalvingEraView[] };
 }

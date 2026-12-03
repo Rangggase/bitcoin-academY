@@ -133,6 +133,8 @@ const text = async (page, sel) => (await page.locator(sel).first().textContent()
   const page = await ctx.newPage();
   await page.addInitScript(init, PROGRESS);
   await page.goto(BASE + "#/modul/m1/mahir");
+  // Sejak ada visual 3D, level ini memakai ruang level: di ponsel tab Visual terbuka lebih dulu, Materi di tab sendiri.
+  await page.getByRole("tab", { name: "Materi" }).click();
   await page.waitForSelector("#fork-reorg", { timeout: 20000 });
   await page.locator("#fk-scenario").click();
   await page.locator("#fk-all").click();

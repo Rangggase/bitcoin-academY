@@ -18,7 +18,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 ## Status
 | Modul | Pemula | Menengah | Mahir | Expert |
 |---|---|---|---|---|
-| 1 Edukasi | ✅ | ✅ | ✅ (visual 3D menyusul) | ✅ (visual 3D menyusul) |
+| 1 Edukasi | ✅ | ✅ | ✅ | ✅ (visual 3D menyusul) |
 | 2 Dompet & kripto | ✅ | ✅ | ✅ | ✅ |
 | 3 Simulasi transaksi | ✅ | ✅ | ✅ | ✅ |
 | 4 Harga & DCA | ✅ (simulasi edukatif; visual 3D menyusul) | ✅ (simulasi edukatif; visual 3D menyusul) | ✅ (simulasi edukatif; visual 3D menyusul) | ✅ (simulasi edukatif; visual 3D menyusul) |
@@ -27,7 +27,7 @@ Aplikasi web belajar Bitcoin dari Pemula sampai Expert, dengan fokus pada **mema
 
 Kerangka (navigasi level, penguncian level, kuis, checklist, glosarium, penyimpanan progres) sudah ada.
 
-**Lapisan visual 3D/4D** (rancangan: `docs\design-spec.md`): tahap 2 selesai, yaitu landing "Network Core" dengan three.js (dimuat malas), pengaturan kualitas/gerakan/mode baca, fallback 2D, dan CSP ketat di build. Laporan dan metrik: `docs\tahap2-prototipe-hero.md`. Tahap 3 (design system + katalog komponen di `#/katalog`) selesai: `docs\tahap3-design-system.md`. Tahap 4 (peta modul 3D `#/peta`, ruang modul, satu canvas bersama dengan penerbangan kamera antar ruang) selesai: `docs\tahap4-peta-modul.md`. Tahap 5 bagian 1–7 (ruang level 3 zona; visual Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah, Modul 3 Pemula, Modul 3 Menengah + konfirmasi siaran fokus penuh, Modul 2 Mahir (kurva eliptik ilustrasi), Modul 2 Expert (brankas multisig + penggabungan kunci Taproot), Modul 3 Mahir (SIMULASI mempool → blok, RBF, CPFP), Modul 3 Expert (PSBT sebagai dokumen antar penanda tangan)) selesai: `docs\tahap5-visual-level.md`.
+**Lapisan visual 3D/4D** (rancangan: `docs\design-spec.md`): tahap 2 selesai, yaitu landing "Network Core" dengan three.js (dimuat malas), pengaturan kualitas/gerakan/mode baca, fallback 2D, dan CSP ketat di build. Laporan dan metrik: `docs\tahap2-prototipe-hero.md`. Tahap 3 (design system + katalog komponen di `#/katalog`) selesai: `docs\tahap3-design-system.md`. Tahap 4 (peta modul 3D `#/peta`, ruang modul, satu canvas bersama dengan penerbangan kamera antar ruang) selesai: `docs\tahap4-peta-modul.md`. Tahap 5 bagian 1–8 (ruang level 3 zona; visual Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah, Modul 3 Pemula, Modul 3 Menengah + konfirmasi siaran fokus penuh, Modul 2 Mahir (kurva eliptik ilustrasi), Modul 2 Expert (brankas multisig + penggabungan kunci Taproot), Modul 3 Mahir (SIMULASI mempool → blok, RBF, CPFP), Modul 3 Expert (PSBT sebagai dokumen antar penanda tangan), Modul 1 Mahir (SIMULASI jaringan enam node, fork, reorg; garis waktu halving)) selesai: `docs\tahap5-visual-level.md`.
 
 ## Menjalankan (PowerShell)
 Prasyarat: Node.js dan Python sudah terpasang (tidak ada instalasi global oleh proyek ini).
