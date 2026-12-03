@@ -1,6 +1,7 @@
 // Data tampilan untuk ruang 3D level. Objek di sini adalah SATU-SATUNYA yang boleh dikirim ke canvas.
 // Aturan: tidak pernah berisi nilai rahasia (entropi, mnemonic, seed, kunci privat, WIF). Hanya struktur
 // (jumlah bit/byte/kata) dan nilai publik (hash blok, SHA-256 kunci publik untuk glif).
+import type { FanView } from "./fanView";
 import type { VolView } from "./volView";
 
 // ---------- Modul 1 Pemula: rantai blok ----------
@@ -88,7 +89,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView | DcaView | RaceView | VolView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView | DcaView | RaceView | VolView | FanView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }

@@ -51,6 +51,23 @@ describe("Monte Carlo DCA (dihitung tangan)", () => {
     expect(a.bands[51].q05).toBeLessThan(a.bands[51].q50);
     expect(a.bands[51].q50).toBeLessThan(a.bands[51].q95);
   });
+  it("lintasan yang disimpan: tidak mengubah hasil, sama dengan pita bila semua jalur disimpan", () => {
+    const s = Array.from({ length: 50 }, (_, i) => ((i * 37) % 11) / 100 - 0.05);
+    const a = simulate({ ...base, horizon: 30, paths: 200, returns: s });
+    const b = simulate({ ...base, horizon: 30, paths: 200, returns: s, keep: 200 });
+    expect(Array.from(a.dca)).toEqual(Array.from(b.dca));
+    expect(a.keptN).toBe(0);
+    expect(b.keptN).toBe(200);
+    for (const k of [0, 14, 29]) {
+      const col = Array.from({ length: 200 }, (_, j) => b.kept[j * 30 + k]).sort((x, y) => x - y);
+      expect(quantile(col, 0.5)).toBeCloseTo(b.bands[k].q50, 5); // Float32: presisi ±1e-6
+    }
+    const last = Array.from({ length: 200 }, (_, j) => b.kept[j * 30 + 29]).sort((x, y) => x - y);
+    expect(last[0]).toBeCloseTo(b.dca[0], 5);
+    expect(last[199]).toBeCloseTo(b.dca[199], 5);
+    const r = simulate({ ...base, returns: rep(Math.LN2), keep: 3 });
+    expect(Array.from(r.kept)).toEqual([2, 3, 2, 3, 2, 3]);
+  });
   it("validasi", () => {
     expect(validateMc({ ...base, returns: [0.1] })).toMatch(/terlalu sedikit/);
     expect(validateMc({ ...base, returns: rep(0), paths: 5 })).toMatch(/jalur/);

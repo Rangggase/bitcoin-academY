@@ -173,6 +173,7 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 .pchart-legend .lg.ln-q-mid::before { border-top: 3px solid var(--acc); opacity: .6; }
 .pchart-legend .lg.ln-q-out::before { border-top: 3px solid var(--acc); opacity: .3; }
 .pchart-legend .lg.ln-ref::before { border-top: 2px dashed var(--mut); }
+.pchart-legend .lg.ln-q-mid, .pchart-legend .lg.ln-q-out { opacity: 1; } /* hanya penanda garisnya yang redup, teks legenda tetap terbaca */
 #mc-table td, #mc-table th, #sens-table td, #sens-table th, #of-table td, #of-table th, #oc-adj-table td, #oc-adj-table th { overflow-wrap: normal; word-break: normal; }
 /* Capstone */
 .ok-text { color: var(--ok); } .bad-text { color: var(--bad); }

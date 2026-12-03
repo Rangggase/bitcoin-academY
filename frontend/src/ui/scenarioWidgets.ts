@@ -2,8 +2,8 @@
 // dan statistik penambangan publik (hashrate, difficulty, fee). Semuanya SIMULASI EDUKATIF: rentang kemungkinan di bawah asumsi
 // model atau deskripsi data masa lalu. Bukan prediksi, bukan sinyal beli/jual, bukan saran investasi.
 import { blockSubsidy } from "../core/consensus";
-import { DAY, type Interval, type PricePoint, priceAt } from "../core/dca";
-import { type McDrift, type McMethod, quantile, simulate } from "../core/montecarlo";
+import { DAY, type Interval, priceAt } from "../core/dca";
+import { type McDrift, type McMethod, quantile, simulate, weeklyReturns } from "../core/montecarlo";
 import { alignedReturns, dailySince, logReturns, pearson, regularize } from "../core/risk";
 import { INTERVALS, WEEKDAYS, randomWeekdayTrials, startSensitivity, weekdayStudy } from "../core/sensitivity";
 import { type OnchainMining, fetchOnchainMining } from "../net/api";
@@ -43,12 +43,7 @@ function btcLoader(prefix: string, onData: (d: LoadedPrices) => void, allowIllus
   return { status, errBox };
 }
 
-/** Log return MINGGUAN dari tanggal mulai, pada grid yang dijangkarkan ke tanggal data (data lama BTC mingguan). */
-export function weeklyReturns(pts: PricePoint[], from: number): { t0: number; t1: number; rs: number[] } {
-  const anchor = pts.find((p) => p.t >= from) ?? pts[0];
-  const g = regularize(pts, anchor.t, pts[pts.length - 1].t, 7).points;
-  return { t0: g[0].t, t1: g[g.length - 1].t, rs: logReturns(g).map((x) => x.r) };
-}
+export { weeklyReturns } from "../core/montecarlo";
 
 // ---------- 1. Monte Carlo ----------
 export function monteCarloWidget(): HTMLElement {

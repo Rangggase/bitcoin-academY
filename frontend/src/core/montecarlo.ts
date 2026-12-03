@@ -2,6 +2,8 @@
 // Hasilnya rentang KEMUNGKINAN DI BAWAH ASUMSI MODEL (return masa depan "mirip" sampel masa lalu), bukan prediksi,
 // bukan sinyal, bukan saran investasi. Mengganti asumsi (metode, tren, periode sampel) mengubah hasil secara besar.
 import { mulberry32 } from "./consensus";
+import type { PricePoint } from "./dca";
+import { logReturns, regularize } from "./risk";
 
 export type McMethod = "bootstrap" | "blok" | "normal";
 export type McDrift = "historis" | "nol";
@@ -14,6 +16,7 @@ export interface McInput {
   method: McMethod;
   block?: number; // panjang blok untuk bootstrap blok (langkah)
   drift: McDrift; // "nol": rata-rata sampel dikurangkan, sehingga median jalur tidak naik/turun karena tren masa lalu
+  keep?: number; // simpan lintasan lengkap jalur 0..keep−1 (untuk digambar); tidak mengubah urutan bilangan acak
 }
 
 export interface Band { k: number; q05: number; q25: number; q50: number; q75: number; q95: number }
@@ -25,6 +28,8 @@ export interface McResult {
   pLossLump: number;
   stepMean: number; // rata-rata log return per langkah yang dipakai model (setelah pengaturan tren)
   stepSd: number;
+  kept: Float32Array; // rasio DCA ÷ disetor jalur 0..keep−1 setelah tiap langkah: [jalur × horizon + langkah]
+  keptN: number;
 }
 
 /** Kuantil sampel terurut dengan interpolasi linear (metode 7, bawaan R/NumPy). */
@@ -84,7 +89,17 @@ export function simulate(inp: McInput): McResult {
     col.sort();
     bands.push({ k: k + 1, q05: quantile(col, 0.05), q25: quantile(col, 0.25), q50: quantile(col, 0.5), q75: quantile(col, 0.75), q95: quantile(col, 0.95) });
   }
+  const K = Math.max(0, Math.min(N, Math.floor(inp.keep ?? 0)));
+  const kept = new Float32Array(K * H);
+  for (let j = 0; j < K; j++) for (let k = 0; k < H; k++) kept[j * H + k] = ratio[k * N + j];
   dca.sort(); lump.sort();
   const below = (a: Float64Array) => { let c = 0; for (const x of a) if (x < 1) c++; return c / a.length; };
-  return { dca, lump, bands, pLossDca: below(dca), pLossLump: below(lump), stepMean: m - shift, stepSd: sd };
+  return { dca, lump, bands, pLossDca: below(dca), pLossLump: below(lump), stepMean: m - shift, stepSd: sd, kept, keptN: K };
+}
+
+/** Log return MINGGUAN dari tanggal mulai, pada grid yang dijangkarkan ke tanggal data (data lama BTC mingguan). */
+export function weeklyReturns(pts: PricePoint[], from: number): { t0: number; t1: number; rs: number[] } {
+  const anchor = pts.find((p) => p.t >= from) ?? pts[0];
+  const g = regularize(pts, anchor.t, pts[pts.length - 1].t, 7).points;
+  return { t0: g[0].t, t1: g[g.length - 1].t, rs: logReturns(g).map((x) => x.r) };
 }

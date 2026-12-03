@@ -322,3 +322,7 @@ body[data-scene="2d"] .lr-labels { display: none; }
 .fb-nofill { fill: none; }
 .fb-hm0 { fill: #2A8C8A; } .fb-hm1 { fill: #3FC1B9; } .fb-hm2 { fill: #5FF5E8; } .fb-hm3 { fill: #FFC857; } .fb-hm4 { fill: #F7931A; }
 .fb-hm-x { fill: rgba(159, 184, 182, 0.15); }
+
+/* Modul 4 Expert: kipas Monte Carlo (ilustrasi 2D) */
+.fb-band-out { fill: rgba(34, 211, 238, 0.18); stroke: none; }
+.fb-band-in { fill: rgba(95, 245, 232, 0.32); stroke: none; }

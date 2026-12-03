@@ -32,6 +32,8 @@ export interface ChartOpts {
   yDomain?: [number, number];
   /** Jumlah kira-kira garis sumbu Y (bawaan 5); grafik pendek memakai lebih sedikit. */
   yTicks?: number;
+  /** Skala log saja: nilai garis sumbu Y yang tetap (mis. sama dengan lapisan 3D). Domain = rentang data (+ refLine) + 4%, tanpa .nice(). */
+  yTickValues?: number[];
   /** Garis acuan horizontal (mis. 0). */
   refLine?: number;
   height?: number;
@@ -79,7 +81,13 @@ export function lineChart(initial: ChartOpts): Chart {
     const lo = min(all, (p) => p.v) ?? 0, hi = max(all, (p) => p.v) ?? 1;
     const x = scaleUtc().domain([new Date(t0 * 1000), new Date(t1 * 1000)]).range([m.left, width - m.right]);
     const useLog = !!o.log && lo > 0;
-    const y = useLog
+    const fixedLog = useLog && !!o.yTickValues?.length;
+    const tight = (): [number, number] => {
+      const a = Math.log(Math.min(lo, o.refLine ?? lo)), b = Math.log(Math.max(hi, o.refLine ?? hi)), pad = (b - a) * 0.04 || 0.01;
+      return [Math.exp(a - pad), Math.exp(b + pad)];
+    };
+    const y = fixedLog ? scaleLog().domain(tight()).range([H - m.bottom, m.top])
+      : useLog
       ? scaleLog().domain(lo === hi ? [lo / 1.01, hi * 1.01] : [lo, hi]).range([H - m.bottom, m.top]).nice()
       : o.yDomain ? scaleLinear().domain(o.yDomain).range([H - m.bottom, m.top])
       : scaleLinear().domain(o.yZero === false ? (lo === hi ? [lo * 0.995, hi * 1.005] : [lo, hi]) : [Math.min(0, lo), hi]).range([H - m.bottom, m.top]).nice();
@@ -90,7 +98,13 @@ export function lineChart(initial: ChartOpts): Chart {
       const step = Math.ceil(all10.length / 7); // banyak dekade (mis. hashrate sejak 2009): tampilkan sebagian agar label tidak bertumpuk
       return all10.length >= 2 ? all10.filter((_, i) => i % step === 0) : (y as ReturnType<typeof scaleLog>).ticks(4);
     };
-    const yTicks = useLog ? logTicks() : (y as ReturnType<typeof scaleLinear>).ticks(o.yTicks ?? 5);
+    const spaced = (vs: number[]) => { // garis tetap: buang yang kurang dari 14 px dari garis sebelumnya (acuan refLine diutamakan)
+      const inside = vs.filter((v) => v >= y.domain()[0] && v <= y.domain()[1]);
+      const keep = inside.filter((v) => v === o.refLine);
+      for (const v of inside) if (!keep.includes(v) && keep.every((k) => Math.abs(y(k) - y(v)) >= 14)) keep.push(v);
+      return keep.sort((a, b) => a - b);
+    };
+    const yTicks = fixedLog ? spaced(o.yTickValues!) : useLog ? logTicks() : (y as ReturnType<typeof scaleLinear>).ticks(o.yTicks ?? 5);
     for (const v of yTicks) {
       const yy = y(v);
       g.append(svgEl("line", { x1: m.left, x2: width - m.right, y1: yy, y2: yy, class: "pchart-grid" }));

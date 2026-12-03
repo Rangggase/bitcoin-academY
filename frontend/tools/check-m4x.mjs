@@ -232,6 +232,7 @@ const URL_X = BASE + "#/modul/m4/expert";
   await page.addInitScript(init, DONE);
   await mock(page);
   await page.goto(URL_X);
+  await page.locator("#lr-tab-materi").click(); // ponsel membuka tab Visual lebih dulu sejak level ini punya visual
   await page.waitForSelector("#mc-table", { timeout: 20000 });
   await page.waitForSelector("#oc-corr-note", { timeout: 20000 });
   await page.locator("#on-chain").scrollIntoViewIfNeeded();
