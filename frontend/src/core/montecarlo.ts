@@ -43,6 +43,16 @@ export function quantile(sorted: ArrayLike<number>, q: number): number {
 const meanOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const sdOf = (xs: number[]) => { const m = meanOf(xs); return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1)); };
 
+/**
+ * Peringatan bila sampel return lebih pendek dari horizon: bootstrap lalu mengulang minggu-minggu yang sama berkali-kali,
+ * jadi seluruh rentang hanya mencerminkan periode sampel itu (mis. backend hanya punya 365 hari). null = tidak perlu.
+ */
+export function shortSampleWarning(n: number, horizon: number): string | null {
+  if (n >= horizon) return null;
+  const x = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(horizon / n);
+  return `PERINGATAN: sampel hanya ${n} return mingguan, lebih pendek dari horizon ${horizon} minggu. Tiap jalur memakai ulang minggu-minggu yang sama rata-rata ±${x}× kali, jadi seluruh rentang hanya mencerminkan periode sampel itu. Anggap hasilnya sangat kasar.`;
+}
+
 export function validateMc(inp: McInput): string | null {
   if (inp.returns.length < 20) return "Sampel return terlalu sedikit (minimal 20).";
   if (!(inp.horizon >= 2 && inp.horizon <= 520)) return "Horizon harus 2–520 langkah.";

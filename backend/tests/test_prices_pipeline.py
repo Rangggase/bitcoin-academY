@@ -206,3 +206,20 @@ def test_tidak_ada_endpoint_harga_yang_menerima_data_pengguna():
     paths = {r.path: r.methods for r in router.routes}
     assert set(paths) == {"/api/price/history", "/api/fx/history", "/api/market/gold", "/api/price/latest", "/api/price/pipeline"}
     assert all(m <= {"GET", "HEAD"} for m in paths.values())
+
+
+def test_stats_tahan_berkas_wal_hilang(tmp_path, monkeypatch):
+    # SQLite bisa menghapus berkas -wal di antara glob dan stat; stats() tidak boleh gagal (dulu: 500 di /api/price/pipeline).
+    s = PriceStore(tmp_path / "w.sqlite")
+    (tmp_path / "w.sqlite-wal").write_bytes(b"x" * 10)
+    real_stat = ps.Path.stat
+
+    def flaky(self, *a, **k):
+        if self.name.endswith("-wal"):
+            raise FileNotFoundError(self)
+        return real_stat(self, *a, **k)
+
+    monkeypatch.setattr(ps.Path, "stat", flaky)
+    st = s.stats()
+    assert st["bytes"] > 0 and st["file"] == "w.sqlite"
+

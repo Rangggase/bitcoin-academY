@@ -256,7 +256,10 @@ export function m2Visual(stage: Stage): M2VisualParts {
       !v ? h("p", { class: "note" }, "Belum ada dompet.")
         : v.secret ? secretField({ label: v.label, kind: s.id === "mnemonic" ? "seed" : "key", getSecret: () => valueFor(s.id)?.value ?? "" })
         : h("div", {}, h("p", { class: "hud-label" }, v.label), h("code", { class: "hex" }, v.value)),
-      h("ol", { class: "lr-stage-list" }, ...st.map((x, i) => h("li", { class: i === current ? "on" : "" }, `${x.label} · ${x.size} ${x.unit}${x.secret ? " · rahasia" : ""}`))));
+      h("table", { class: "lr-table grid", id: "m2v-stages" },
+        h("thead", {}, h("tr", {}, ...["Tahap", "Ukuran", "Sifat"].map((x) => h("th", { scope: "col" }, x)))),
+        h("tbody", {}, ...st.map((x, i) => h("tr", i === current ? { class: "on", "aria-current": "step" } : {},
+          h("td", {}, `${i + 1}. ${x.label}`), h("td", { class: "mono" }, `${x.size} ${x.unit}`), h("td", {}, x.secret ? "rahasia" : "publik"))))));
     // Ilustrasi 2D: ruang-ruang pipa tanpa nilai.
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", `0 0 ${st.length * 44 + 10} 70`);

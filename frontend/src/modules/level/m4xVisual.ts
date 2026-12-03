@@ -3,7 +3,8 @@
 // bawaan dan perhitungan sama dengan widget Materi (core/montecarlo). Hasilnya rentang KEMUNGKINAN DI BAWAH ASUMSI MODEL:
 // bukan prediksi, bukan sinyal, bukan saran investasi. Tidak ada kunci di sini.
 import { statusBadge } from "../../components/ui";
-import { type McDrift, type McResult, quantile, simulate, weeklyReturns } from "../../core/montecarlo";
+import { simulateAsync } from "../../core/mcAsync";
+import { type McDrift, type McResult, quantile, shortSampleWarning, weeklyReturns } from "../../core/montecarlo";
 import { DRAWN, type FanView, fanAt, fanView } from "../../three/data/fanView";
 import type { Stage } from "../../three/stage";
 import { fill, h } from "../../ui/dom";
@@ -82,27 +83,44 @@ export function m4xVisual(stage: Stage): LevelVisual {
   const labels = h("div", { class: "lr-labels", "aria-hidden": "true" });
 
   // ---------- Hitung ----------
+  // Simulasi berjalan di Web Worker (core/mcAsync): halaman tetap responsif. Hasil lama tetap tampil (ditandai sibuk)
+  // sampai hasil baru tiba; hasil dari permintaan yang sudah tergantikan dibuang.
+  let job = 0;
   function compute() {
     stop();
-    if (!data) return;
+    const d = data;
+    if (!d) return;
+    const my = ++job;
     const y = Number(sample.value);
-    w = weeklyReturns(data.points, Date.UTC(y, y === 2022 ? 2 : 0, 1) / 1000);
+    const wk = weeklyReturns(d.points, Date.UTC(y, y === 2022 ? 2 : 0, 1) / 1000);
     const H = Number(horizon.value);
-    note = null;
-    res = null;
-    try {
-      res = simulate({ returns: w.rs, horizon: H, paths: PATHS, seed, method: "bootstrap", block: 8, drift: drift.value as McDrift, keep: DRAWN });
-    } catch (e) { note = (e as Error).message; }
-    head = res ? res.bands.length : 0;
-    dataKey = `${sample.value}|${drift.value}|${H}|${seed}|${data.meta ? data.meta.fetched_at : "ilustrasi"}|${data.points.length}`;
-    base = res ? fanView(res, head, dataKey, !data.meta) : null;
-    drawChart();
-    render(true);
+    const key = `${sample.value}|${drift.value}|${H}|${seed}|${d.meta ? d.meta.fetched_at : "ilustrasi"}|${d.points.length}`;
+    controls.setAttribute("aria-busy", "true");
+    headEl.setAttribute("aria-busy", "true");
+    status.classList.remove("bad");
+    setText(status, `Menghitung ${fmt(PATHS)} jalur × ${H} minggu…`);
+    simulateAsync({ returns: wk.rs, horizon: H, paths: PATHS, seed, method: "bootstrap", block: 8, drift: drift.value as McDrift, keep: DRAWN })
+      .then((r) => ({ r, err: null as string | null }), (e: Error) => ({ r: null, err: e.message }))
+      .then(({ r, err }) => {
+        if (!alive || my !== job || data !== d) return;
+        stop();
+        controls.removeAttribute("aria-busy");
+        headEl.removeAttribute("aria-busy");
+        w = wk;
+        res = r;
+        note = err;
+        head = res ? res.bands.length : 0;
+        dataKey = key;
+        base = res ? fanView(res, head, dataKey, !d.meta) : null;
+        drawChart();
+        render(true);
+      });
   }
 
   function drawChart() {
     if (!data) return;
-    fill(src, ...sourceLine(data, `${w ? `${fmt(w.rs.length)} return mingguan sejak ${fmtDate(w.t0)}` : "–"} · benih ${seed} · X: minggu · Y: nilai ÷ disetor, log.`));
+    const short = w && res ? shortSampleWarning(w.rs.length, res.bands.length) : null;
+    fill(src, ...sourceLine(data, `${w ? `${fmt(w.rs.length)} return mingguan sejak ${fmtDate(w.t0)}${short ? " (SAMPEL PENDEK)" : ""}` : "–"} · benih ${seed} · X: minggu · Y: nilai ÷ disetor, log.`));
     const r = res;
     if (!r) { chart.update({ series: [], yFormat: yF, xFormat: () => "", label: "Grafik kipas kosong", height: chartH, refLine: 1, yZero: false }); return; }
     const s = (id: string, label: string, cls: string, f: (b: McResult["bands"][number]) => number) => ({ id, label, cls, points: r.bands.map((b) => ({ t: b.k, v: f(b) })) });
@@ -175,6 +193,7 @@ export function m4xVisual(stage: Stage): LevelVisual {
         h("h2", { class: "lr-sub" }, "Pita persentil per minggu"),
         grid("m4xv-bands", ["Minggu", "P5", "P25", "Median", "P75", "P95"], weeks.map((k) => { const b = fanAt(r, k); return [String(k), pct(b.q05 - 1), pct(b.q25 - 1), pct(b.q50 - 1), pct(b.q75 - 1), pct(b.q95 - 1)]; })),
         h("p", { class: "note" }, `Lapisan 3D: ${fmt(r.keptN)} dari ${fmt(PATHS)} jalur digambar sebagai garis tipis (cyan = berakhir di atas impas, merah redup = di bawah); pita persentil dan semua angka di sini dihitung dari SEMUA ${fmt(PATHS)} jalur. Bidang menghadap kamera tegak lurus; sumbu nilai log seperti grafik 2D; garis kuning putus-putus = impas (nilai = disetor). Tinggi bidang mencakup persentil 1–99 hasil akhir semua jalur; jalur tipis yang lebih ekstrem terpotong di tepi bidang (tetap dihitung di angka).`),
+        ...(() => { const t = w ? shortSampleWarning(w.rs.length, r.bands.length) : null; return t ? [h("p", { class: "note", id: "m4xv-short" }, t)] : []; })(),
         h("p", { class: "note" }, drift.value === "historis"
           ? "PERINGATAN: tren historis memasukkan kenaikan besar masa lalu ke setiap jalur. Hasilnya sangat bergantung pada periode sampel; masa lalu tidak menjamin masa depan."
           : "Tren dinolkan: setiap minggu acak dikurangi rata-rata sampel, sehingga jalur median tidak naik atau turun karena tren masa lalu. Sebaran hasil tetap berasal dari volatilitas sampel."),

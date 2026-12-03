@@ -3,7 +3,8 @@
 // model atau deskripsi data masa lalu. Bukan prediksi, bukan sinyal beli/jual, bukan saran investasi.
 import { blockSubsidy } from "../core/consensus";
 import { DAY, type Interval, priceAt } from "../core/dca";
-import { type McDrift, type McMethod, quantile, simulate, weeklyReturns } from "../core/montecarlo";
+import { simulateAsync } from "../core/mcAsync";
+import { type McDrift, type McMethod, type McResult, quantile, shortSampleWarning, weeklyReturns } from "../core/montecarlo";
 import { alignedReturns, dailySince, logReturns, pearson, regularize } from "../core/risk";
 import { INTERVALS, WEEKDAYS, randomWeekdayTrials, startSensitivity, weekdayStudy } from "../core/sensitivity";
 import { type OnchainMining, fetchOnchainMining } from "../net/api";
@@ -66,10 +67,20 @@ export function monteCarloWidget(): HTMLElement {
     const w = weeklyReturns(data.points, from);
     const H = Number(horizon.value), sd = Number(seed.value);
     if (!(sd >= 1 && sd <= 999_999 && Number.isInteger(sd))) { out.replaceChildren(h("p", { class: "result bad", id: "mc-result" }, "Benih harus bilangan bulat 1–999.999.")); return; }
-    let r: ReturnType<typeof simulate>;
-    try {
-      r = simulate({ returns: w.rs, horizon: H, paths: Number(paths.value), seed: sd, method: method.value as McMethod, block: 8, drift: drift.value as McDrift });
-    } catch (e) { out.replaceChildren(h("p", { class: "result bad", id: "mc-result" }, (e as Error).message)); return; }
+    // Simulasi di Web Worker (core/mcAsync): halaman tidak membeku. Hasil dari permintaan yang sudah tergantikan dibuang.
+    const my = ++job;
+    const d = data;
+    out.setAttribute("aria-busy", "true");
+    setBusy(`Menghitung ${Number(paths.value).toLocaleString("id-ID")} jalur × ${H} minggu…`);
+    simulateAsync({ returns: w.rs, horizon: H, paths: Number(paths.value), seed: sd, method: method.value as McMethod, block: 8, drift: drift.value as McDrift })
+      .then((r) => { if (my === job && data === d) { out.removeAttribute("aria-busy"); setBusy(""); show(d, w, H, sd, r); } },
+        (e: Error) => { if (my === job) { out.removeAttribute("aria-busy"); setBusy(""); out.replaceChildren(h("p", { class: "result bad", id: "mc-result" }, e.message)); } });
+  };
+  let job = 0;
+  const busy = h("p", { class: "note", id: "mc-busy", "aria-live": "polite" });
+  const setBusy = (t: string) => { busy.textContent = t; busy.hidden = !t; };
+  setBusy("");
+  const show = (data: LoadedPrices, w: ReturnType<typeof weeklyReturns>, H: number, sd: number, r: McResult) => {
     const q = (a: Float64Array, p: number) => quantile(a, p) - 1;
     const years = H / 52;
     out.replaceChildren(
@@ -87,6 +98,7 @@ export function monteCarloWidget(): HTMLElement {
         row("Asumsi volatilitas", `${pctU(r.stepSd * Math.sqrt(52), 1)} per tahun (dari sampel)`),
         row("Benih acak", `${sd} (benih sama → hasil sama persis)`),
       ),
+      ...(() => { const t = shortSampleWarning(w.rs.length, H); return t ? [h("p", { class: "note", id: "mc-short" }, t)] : []; })(),
       h("p", { class: "note" }, drift.value === "historis"
         ? "PERINGATAN: tren historis memasukkan kenaikan besar masa lalu ke setiap jalur. Hasilnya sangat bergantung pada periode sampel; ganti “Sejak 2014” ke “Sejak 2022” dan lihat berapa besar median berubah. Masa lalu tidak menjamin masa depan."
         : "Tren dinolkan: setiap minggu acak dikurangi rata-rata sampel, sehingga jalur median tidak naik atau turun karena tren masa lalu. Sebaran hasil tetap berasal dari volatilitas sampel."),
@@ -114,7 +126,7 @@ export function monteCarloWidget(): HTMLElement {
       h("label", { for: "mc-paths" }, "Jumlah jalur", paths),
       h("label", { for: "mc-seed" }, "Benih acak", seed)),
     h("div", { class: "row" }, reseed),
-    ld.status, ld.errBox, out,
+    ld.status, ld.errBox, busy, out,
     h("h3", {}, "Grafik kipas: rentang nilai DCA ÷ total disetor"),
     h("div", { class: "pchart-legend", "aria-hidden": "true" }, h("span", { class: "lg ln-value" }, "Median"), h("span", { class: "lg ln-q-mid" }, "Persentil 25–75"), h("span", { class: "lg ln-q-out" }, "Persentil 5–95"), h("span", { class: "lg ln-ref" }, "Impas")),
     fan.el,

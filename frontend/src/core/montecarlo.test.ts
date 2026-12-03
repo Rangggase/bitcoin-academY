@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY, type PricePoint } from "./dca";
-import { quantile, simulate, validateMc } from "./montecarlo";
+import { quantile, shortSampleWarning, simulate, validateMc } from "./montecarlo";
 import { monthlyStarts, perBuy, randomWeekdayTrials, startSensitivity, weekdayAvgCost, weekdayStudy } from "./sensitivity";
 
 // Data SINTETIS (bukan harga pasar).
@@ -121,5 +121,14 @@ describe("overfitting: hari beli terbaik", () => {
     expect(r.keptBest).toBeLessThan(0.35); // sekitar 1/7 bila tidak ada pola nyata
     expect(r.meanInAdv).toBeLessThan(r.meanOutAdv); // in-sample tampak lebih murah daripada kenyataannya
     expect(Math.abs(r.meanOutAdv)).toBeLessThan(Math.abs(r.meanInAdv));
+  });
+});
+
+describe("shortSampleWarning", () => {
+  it("hanya bila sampel lebih pendek dari horizon", () => {
+    expect(shortSampleWarning(674, 156)).toBeNull();
+    expect(shortSampleWarning(156, 156)).toBeNull();
+    expect(shortSampleWarning(52, 156)).toMatch(/hanya 52 return mingguan.*horizon 156 minggu.*±3×/);
+    expect(shortSampleWarning(52, 260)).toMatch(/±5×/);
   });
 });

@@ -182,3 +182,7 @@ ul.rules { list-style: none; padding-left: 0; } ul.rules li { padding: .15rem 0;
 .capstone fieldset.concepts { border: 1px solid var(--line, #333); border-radius: 8px; padding: .6rem .9rem; margin: 1rem 0; }
 .capstone label.inline { display: inline-flex; gap: .4rem; align-items: center; font-weight: 400; }
 .journey-summary li { margin: .5rem 0; } .journey-summary li.todo { opacity: .7; }
+
+/* Simulasi sedang dihitung di Web Worker: hasil lama diredupkan sampai hasil baru tiba. */
+#mc-out[aria-busy="true"], .lr-controls[aria-busy="true"] .lr-cards, .lr-head[aria-busy="true"] svg { opacity: 0.55; transition: opacity 0.15s; }
+@media (prefers-reduced-motion: reduce) { #mc-out[aria-busy="true"], .lr-controls[aria-busy="true"] .lr-cards, .lr-head[aria-busy="true"] svg { transition: none; } }

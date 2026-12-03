@@ -52,6 +52,14 @@ CREATE TABLE IF NOT EXISTS fetch_log (
 """
 
 
+def _size(p: Path) -> int:
+    """Ukuran berkas, 0 bila berkas hilang di antara glob dan stat (SQLite bisa menghapus -wal/-journal kapan saja)."""
+    try:
+        return p.stat().st_size if p.is_file() else 0
+    except OSError:
+        return 0
+
+
 class PriceStore:
     def __init__(self, path: str | os.PathLike | None = None):
         self.path = Path(path or os.environ.get("ACADEMY_PRICE_DB") or DEFAULT_PATH)
@@ -130,6 +138,6 @@ class PriceStore:
             ]
             ticks = c.execute("SELECT COUNT(*), MIN(at), MAX(at) FROM ticks").fetchone()
             logs = c.execute("SELECT COUNT(*) FROM fetch_log").fetchone()[0]
-        size = sum(p.stat().st_size for p in self.path.parent.glob(self.path.name + "*") if p.is_file())
+        size = sum(_size(p) for p in self.path.parent.glob(self.path.name + "*"))
         return {"file": self.path.name, "bytes": size, "series": series,
                 "ticks": {"rows": ticks[0], "first_at": ticks[1], "last_at": ticks[2]}, "log_rows": logs}

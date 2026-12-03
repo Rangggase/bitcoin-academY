@@ -14,6 +14,8 @@ if (shots) mkdirSync(shots, { recursive: true });
 const axeSrc = readFileSync(new URL("../node_modules/axe-core/axe.min.js", import.meta.url), "utf8");
 const results = [];
 const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "✔" : "✘"} ${name}${detail ? ` — ${detail}` : ""}`); };
+// Simulasi Monte Carlo berjalan di Web Worker: setelah jeda, tunggu sampai tidak ada elemen aria-busy (hasil baru sudah tiba).
+const pause = async (page, ms) => { await page.waitForTimeout(ms); await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 30000 }); };
 const browser = await chromium.launch();
 const t = (a) => Object.fromEntries(a.map((x) => [x, true]));
 const UPTO_MENENGAH = {
@@ -77,7 +79,7 @@ const URL_X = BASE + "#/modul/m4/expert";
   const page = await ctx.newPage();
   await page.addInitScript(init, UPTO_MENENGAH);
   await page.goto(URL_X);
-  await page.waitForTimeout(1200);
+  await pause(page, 1200);
   ok("Tanpa M4 Mahir selesai, level Expert terkunci", (await page.getByRole("heading", { name: "Level terkunci" }).count()) === 1);
   await ctx.close();
 }
@@ -106,42 +108,42 @@ const URL_X = BASE + "#/modul/m4/expert";
   // 1. Monte Carlo: sampel sejak 2022 = return tetap ln g → semua jalur sama, dihitung tangan.
   await page.locator("#mc-sample").selectOption("2022");
   await page.locator("#mc-drift").selectOption("historis");
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   const H = 156, dca = (G * (G ** H - 1)) / ((G - 1) * H) - 1, lump = G ** H - 1;
   const mt = (await text(page, "#mc-table")).replace(/\s/g, "");
   ok("Monte Carlo, return tetap (dihitung tangan): DCA (1/H)·Σg^m − 1, lump sum g^H − 1", mt.includes(`Median(50%)${pct(dca)}${pct(lump)}`) && mt.includes(`5%terburuk${pct(dca)}${pct(lump)}`), `${pct(dca)} / ${pct(lump)}`);
   ok("Return tetap: peluang rugi 0% dan asumsi tren = 52·ln g per tahun", mt.includes("Peluangberakhirrugi(dimodel)0,0%0,0%") && (await text(page, "#mc-out")).includes(`${pct(52 * Math.log(G))} per tahun (dari sampel)`));
   await page.locator("#mc-drift").selectOption("nol");
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   ok("Tren dinolkan: return tetap menjadi 0 → median 0%", /Median hasil DCA 0,0%; 90% jalur di antara 0,0% dan 0,0%/.test(await text(page, "#mc-result")), (await text(page, "#mc-result")).slice(0, 140));
   ok("Grafik kipas: 5 garis persentil + garis impas", (await page.locator("#monte-carlo path[data-series]").count()) === 5 && (await page.locator("#monte-carlo line.pchart-ref").count()) === 1 && (await page.locator("#sensitivitas line.pchart-ref").count()) === 1);
   // Sampel 2014 (return bervariasi): benih menentukan hasil secara deterministik.
   await page.locator("#mc-sample").selectOption("2014");
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   const a = await text(page, "#mc-table");
   await setSeed(page, 7);
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   const b = await text(page, "#mc-table");
   await setSeed(page, 2026);
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   ok("Benih sama → hasil sama persis; benih lain → hasil lain", a === (await text(page, "#mc-table")) && a !== b);
   ok("Histogram hasil akhir tergambar", (await page.locator("#monte-carlo rect.hist-bar").count()) > 3);
   await page.locator("#mc-reseed").click();
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   ok("Tombol “Benih lain” mengganti benih dan menghitung ulang", (await page.locator("#mc-seed").inputValue()) !== "2026" && (await text(page, "#mc-table")) !== a);
   await setSeed(page, 0);
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   ok("Benih tidak sah ditolak", /Benih harus bilangan bulat/.test(await text(page, "#mc-result")));
   await setSeed(page, 2026);
 
   // 2. Sensitivitas: 120 tanggal mulai sejak 2014 (Jan 2014 – Des 2023), 72 sejak 2018, celah data mingguan diberi tahu.
   ok("Sensitivitas 3 tahun sejak 2014: 120 tanggal mulai", /^120 tanggal mulai/.test(await text(page, "#sens-result")), (await text(page, "#sens-result")).slice(0, 60));
   await page.locator("#sens-from").selectOption("2018");
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   ok("Sejak 2018: 72 tanggal mulai, tabel 3 interval, 3 garis", /^72 tanggal mulai/.test(await text(page, "#sens-result")) && (await page.locator("#sens-table tbody tr").count()) === 3 && (await page.locator("#sensitivitas path[data-series]").count()) === 3);
   ok("Celah data mingguan sebelum 2022 diberitahukan", /basi sampai \d+ hari/.test(await text(page, "#sens-gap")));
   await page.locator("#sens-horizon").selectOption("1826");
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   ok("Horizon 5 tahun sejak 2018: 48 tanggal mulai", /^48 tanggal mulai/.test(await text(page, "#sens-result")), (await text(page, "#sens-result")).slice(0, 40));
 
   // 3. Overfitting: Senin dibuat 10% lebih murah → pola nyata ditemukan dan bertahan di paruh kedua.
@@ -165,13 +167,13 @@ const URL_X = BASE + "#/modul/m4/expert";
   const share = 0.02205107 / (3.125 + 0.02205107);
   ok("Porsi fee hari terakhir memakai subsidi 3,125 BTC setelah halving", feeLbl.includes(`: ${nf(share * 100, 1)}%.`), feeLbl.slice(-60));
   await page.locator("#oc-fee-view").selectOption("btc");
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   ok("Ukuran fee BTC: 2.205.107 sat = 0,022 BTC", ((await page.locator("#on-chain .pchart-svg").nth(1).getAttribute("aria-label")) ?? "").includes(": 0,022 BTC."));
   await page.waitForSelector("#oc-corr-note", { timeout: 10000 });
   const cr = (await text(page, "#oc-corr")).replace(/\s/g, "");
   ok("Korelasi level dan perubahan: hashrate = k·harga² → +1,00 dan +1,00", cr.includes("ln(hashrate)+1,00") && cr.includes("(logreturn)+1,00"), cr.slice(0, 120));
   await page.locator("#oc-view").selectOption("all");
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   ok("Rentang sejak 2009 dimulai pada blok genesis (3 Jan 2009)", /2009/.test(((await page.locator("#on-chain .pchart-svg").first().getAttribute("aria-label")) ?? "")));
   ok("Dua catatan sumber (statistik jaringan + harga) dengan waktu pengambilan", (await page.locator("#on-chain .src-note").count()) === 2 && /statistik jaringan utama/.test(await text(page, "#on-chain .src-note")));
 
@@ -236,7 +238,7 @@ const URL_X = BASE + "#/modul/m4/expert";
   await page.waitForSelector("#mc-table", { timeout: 20000 });
   await page.waitForSelector("#oc-corr-note", { timeout: 20000 });
   await page.locator("#on-chain").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
+  await pause(page, 400);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok("Ponsel 375 px: tanpa luapan horizontal", over === 0, `${over}px`);
   if (shots) await page.screenshot({ path: `${shots}/375-m4x-onchain.jpg`, type: "jpeg", quality: 75 });

@@ -467,5 +467,95 @@ Spesifikasi: "Monte Carlo sebagai ratusan jalur tipis yang menyebar (fan chart),
 - Jalur tipis = 300 jalur PERTAMA dari simulasi (bukan pilihan "yang menarik"); pita dan semua angka dari seluruh 5.000 jalur. Warna jalur (atas/bawah impas) memakai hasil akhir jalur itu.
 - FPS hanya di satu mesin (Intel UHD, Chromium Playwright, ANGLE D3D11); ponsel sungguhan, Firefox, dan Safari belum diukur. Pembaca layar belum diuji secara formal.
 
+## Bagian 14: Audit lintas level (16 ruang level, aturan yang sama)
+
+Alat: `frontend/tools/audit-levels.mjs`. Skrip ini membuka ke-16 level di build produksi (CSP aktif) dengan progres "selesai" dari registry konten, dan memakai harga SINTETIS yang di-mock. Untuk setiap level skrip mengukur:
+- FPS diam rata-rata 4 detik (frame terburuk dalam kurung) di Tinggi, Sedang, dan Rendah;
+- draw call (`renderer.info`, termasuk pass efek);
+- ponsel tiruan: 375×812, sentuh, DPR 2, CPU diperlambat 4× lewat CDP, kualitas Rendah. GPU tidak diperlambat, jadi ini bukan pengganti ponsel sungguhan;
+- gerak dikurangi: jumlah draw call WebGL saat diam;
+- mode 2D: canvas tersembunyi dan ilustrasi SVG ada;
+- deskripsi teks untuk pembaca layar, tabel di zona Data, dan semua kendali punya nama;
+- Modul 4: sumber, waktu pengambilan, dan "Simulasi edukatif, bukan saran investasi.".
+
+### Hasil (Intel UHD, Chromium Playwright, ANGLE D3D11, 1440×900; satu putaran ukur)
+| Level | Tinggi | Sedang | Rendah | Draw call T / R | Ponsel: FPS · siap · ruang scene | Draw/dtk diam (T) |
+|---|---|---|---|---|---|---|
+| M1 Pemula | 58 (67) | 54 (50) | 59 (83) | 32 / 16 | 59 (67) · 1,3 s · 345 px | 1.888 |
+| M1 Menengah | 60 (33) | 58 (33) | 58 (67) | 23 / 7 | 60 (17) · 2,2 s · 345 px | 1.392 |
+| M1 Mahir | 59 (33) | 56 (50) | 42 (1.166)\* | 38 / 22 | 60 (33) · 1,3 s · 345 px | 2.299 |
+| M1 Expert | 58 (67) | 59 (50) | 60 (33) | 44 / 28 | 60 (17) · 1,5 s · 345 px | 2.695 |
+| M2 Pemula | 59 (33) | 57 (130) | 55 (83) | 31 / 15 | 60 (33) · 0,7 s · 357 px | 1.852 |
+| M2 Menengah | 60 (17) | 56 (83) | 60 (17) | 39 / 23 | 60 (33) · 1,3 s · 345 px | 2.418 |
+| M2 Mahir | 60 (17) | 60 (33) | 60 (17) | 28 / 12 | 60 (17) · 1,9 s · 345 px | 1.694 |
+| M2 Expert | 59 (83) | 60 (17) | 60 (17) | 47 / 31 | 60 (33) · 2,5 s · 345 px | 2.891 |
+| M3 Pemula | 60 (17) | 60 (17) | 60 (33) | 37 / 21 | 60 (33) · 1,5 s · 345 px | 2.239 |
+| M3 Menengah | 60 (17) | 60 (17) | 60 (17) | 23 / 7 | 60 (17) · 1,6 s · 345 px | 1.386 |
+| M3 Mahir | 60 (17) | 60 (17) | 60 (17) | 28 / 12 | 60 (17) · 1,6 s · 345 px | 1.687 |
+| M3 Expert | 60 (17) | 60 (17) | 60 (17) | 36 / 20 | 60 (33) · 4,6 s · 469 px | 2.178 |
+| M4 Pemula | 60 (17) | 60 (17) | 60 (17) | 33 / 17 | 59 (67) · 1,7 s · 279 px | 1.997 |
+| M4 Menengah | 60 (17) | 60 (17) | 60 (17) | 27 / 11 | 59 (50) · 2,3 s · 227 px | 1.627 |
+| M4 Mahir | 60 (17) | 60 (17) | 60 (17) | 33 / 17 | 59 (50) · 2,3 s · 211 px | 1.988 |
+| M4 Expert | 60 (17) | 60 (17) | 60 (17) | 25 / 9 | 59 (50) · 3,1 s · 214 px | 1.513 |
+
+\* M1 Mahir Rendah: satu frame 1,2 detik pada putaran pertama. Saat diukur ulang hasilnya 60 FPS (frame terburuk 17 ms), juga Tinggi 59 dan Sedang 60, jadi jedanya tidak terulang. Penyebabnya belum diketahui (kemungkinan langkah simulasi jaringan yang jatuh di jendela ukur, atau gangguan dari mesin).
+
+Ringkasan:
+- Semua level memenuhi anggaran: Sedang ≥ 45 FPS, ponsel tiruan ≥ 30 FPS, draw call < 150 (maksimal 47).
+- Gerak dikurangi: 0 draw call saat diam di ke-16 level, artinya render sesuai permintaan berjalan.
+- Mode 2D: canvas tersembunyi dan ilustrasi SVG ada di ke-16 level.
+- Deskripsi teks ada di semua level (285–835 huruf). Tidak ada kendali tanpa nama.
+- Tanpa luapan di ponsel. Modul 4 lengkap: sumber, waktu, dan catatan edukatif.
+
+### Temuan dan perbaikan
+1. **Monte Carlo membekukan halaman (bagian 13)** → dipindah ke Web Worker (`core/mcWorker.ts`, `core/mcAsync.ts`). Widget Materi dan visual Expert memakai jalur yang sama.
+   - Kode perhitungannya sama, jadi hasil per benih identik. Ini diuji dengan unit test dan dengan check-m4x/check-m4xv yang membandingkan Materi dan Visual.
+   - Selama menghitung, hasil lama diredupkan (`aria-busy`) dan status menulis "Menghitung 5.000 jalur…". Hasil dari permintaan yang sudah tergantikan dibuang.
+   - Bila Worker tidak tersedia, perhitungan jatuh ke cara sinkron yang sama. CSP sudah mengizinkan `worker-src 'self'`.
+   - Diukur dengan backend nyata, "Benih lain" ×3. Desktop: long task 59–81 ms; sebelumnya halaman membeku 200–700 ms. Ponsel tiruan (CPU 4×): 71–282 ms, yaitu menggambar ulang grafik dan membangun geometri 300 jalur yang tetap di thread utama.
+2. **Sampel lebih pendek dari horizon tanpa peringatan (bagian 13)** → `shortSampleWarning()`.
+   - Baris sumber menandai "(SAMPEL PENDEK)", dan zona Data serta widget Materi menulis peringatannya. Contoh dengan backend nyata: "sampel hanya 52 return mingguan, lebih pendek dari horizon 156 minggu… ±3× kali".
+   - Unit test ditambahkan.
+3. **Backend: `/api/price/pipeline` sesekali galat 500.** `PriceStore.stats()` menjumlah ukuran `*.sqlite*`, tetapi SQLite bisa menghapus berkas `-wal` di antara glob dan `stat()`, sehingga terjadi `FileNotFoundError`. Ini terlihat di log backend saat audit.
+   - Perbaikan: berkas yang hilang dihitung 0 byte.
+   - Uji `test_stats_tahan_berkas_wal_hilang` ditambahkan.
+4. **M2 Pemula: zona Data tanpa tabel** (hanya daftar). Kini daftar itu menjadi tabel "Tahap · Ukuran · Sifat"; tahap aktif ditandai `aria-current="step"`.
+5. **M3 Menengah dan M3 Expert tanpa tabel pada keadaan awal**: bukan cacat. Tabel muncul setelah transaksi atau PSBT dibuat di Materi, dan sebelum itu zona Data menulis "Belum ada …". Audit kini membedakan keadaan ini.
+
+### Status daftar "belum diverifikasi" bagian 1–13
+- **Sudah tidak berlaku:**
+  - "Level selain M1/M2 Pemula masih teks biasa": ke-16 level kini punya visual.
+  - "Modal siaran dua langkah belum dipasang": terpasang di Modul 3 (bagian 5) dan di Capstone/Studio.
+  - Peringatan sampel pendek dan Monte Carlo di thread utama: diperbaiki di atas.
+- **Diukur ulang di audit ini:**
+  - Bagian 9, "FPS build akhir saat mesin tenang": M1 Expert 58/59/60, frame terburuk saat diam 67 ms.
+  - Bagian 10, "draw call belum diukur langsung": M4 Pemula 33 (Tinggi) / 17 (Rendah).
+- **Masih terbuka (tidak bisa diverifikasi di mesin ini):**
+  - ponsel sungguhan, Firefox, Safari, dan pembaca layar (NVDA/VoiceOver);
+  - TBT mobile saat pemuatan awal;
+  - harga nyata lebih dari 365 hari: mempool.space tidak menjawab tepat waktu dari mesin ini, dan CoinGecko gratis hanya 365 hari;
+  - siaran ke Bitcoin Core regtest sungguhan.
+- **Masih terbuka (keterbatasan model, sengaja):** model jaringan, mempool, dan serangan adalah SIMULASI skala kecil; agregasi MuSig2 hanya ilustrasi.
+- **Belum diselidiki:**
+  - frame 150 ms saat mulai memutar M4 Expert di Tinggi, dan frame 200 ms saat memutar M4 Menengah di Sedang;
+  - jeda 1,2 detik sekali di M1 Mahir Rendah (tidak terulang);
+  - unit test `netSim` (1.500 langkah) sempat melewati batas waktu saat CPU penuh oleh regresi yang berjalan bersamaan. Saat dijalankan sendiri tes itu lulus.
+
+### Keputusan untuk pemilik proyek: render saat diam dengan gerak normal
+Dengan gerak normal, setiap ruang terus menggambar 60 frame per detik walau pengguna diam (1.400–2.900 draw call/detik, kolom terakhir tabel). Animasi ambien seperti denyut cahaya dan partikel, serta paralaks, membutuhkan itu. Render sesuai permintaan hanya berlaku saat gerak dikurangi. FPS memenuhi anggaran, tetapi di laptop atau ponsel ini memakai GPU dan baterai terus-menerus selama halaman level terbuka. Pilihannya:
+- (a) biarkan seperti sekarang;
+- (b) setelah beberapa detik tanpa interaksi, animasi ambien berhenti atau diturunkan ke 30 FPS;
+- (c) render sesuai permintaan penuh, dengan setiap ruang melapor kapan ia sedang beranimasi.
+
+Belum dikerjakan karena mengubah perilaku semua ruang.
+
+### Hasil uji setelah perbaikan
+- Unit 718 (55 berkas), `tsc` bersih, backend pytest 131.
+- check-m4xv 31/31, check-m4x 38/38.
+- Audit ulang level dengan temuan: tanpa temuan.
+- Regresi penuh semua skrip `check-*` dan axe 16 level: semua lulus (24 skrip, termasuk check-levels 37/37 dan check-cap 39/39; axe 16/16 level tanpa luapan; galat halaman 0).
+
 ## Urutan berikutnya (sesuai spesifikasi)
-Modul 4 selesai: Pemula (bagian 10), Menengah (bagian 11), Mahir (bagian 12), Expert (bagian 13). Dengan ini keempat modul × empat level punya visual. Usulan langkah berikut (belum disetujui): pemeriksaan menyeluruh lintas level (konsistensi, kinerja di perangkat lain, pembaca layar) dan daftar "belum diverifikasi" dari bagian 1–13.
+Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
+- keputusan render saat diam (di atas);
+- uji di perangkat atau browser lain oleh pemilik proyek (ponsel sungguhan, Firefox, Safari, pembaca layar).

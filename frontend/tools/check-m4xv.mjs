@@ -15,6 +15,8 @@ if (shots) mkdirSync(shots, { recursive: true });
 const axeSrc = readFileSync(new URL("../node_modules/axe-core/axe.min.js", import.meta.url), "utf8");
 const results = [];
 const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "✔" : "✘"} ${name}${detail ? ` — ${detail}` : ""}`); };
+// Simulasi Monte Carlo berjalan di Web Worker: setelah jeda, tunggu sampai tidak ada elemen aria-busy (hasil baru sudah tiba).
+const pause = async (page, ms) => { await page.waitForTimeout(ms); await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 30000 }); };
 const browser = await chromium.launch({ args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] });
 const axe = async (page) => { await page.evaluate(axeSrc); return page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.map((v) => `${v.id}(${v.impact})×${v.nodes.length}`)); };
 const t = (a) => Object.fromEntries(a.map((x) => [x, true]));
@@ -65,7 +67,7 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await ready(page);
   await page.waitForSelector("#m4xv-table", { state: "attached", timeout: 20000 });
   await page.waitForSelector("#mc-table", { state: "attached", timeout: 20000 });
-  await page.waitForTimeout(1500);
+  await pause(page, 1500);
   const head = page.locator("#m4xv-head");
   const card = (id) => page.locator(`#${id}`).innerText();
   const status = () => page.locator("#m4xv-status").innerText();
@@ -98,18 +100,18 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
 
   // Pemutaran
   await page.locator("#m4xv-play").click();
-  await page.waitForTimeout(2500);
+  await pause(page, 2500);
   const playing = (await page.locator("#m4xv-play").innerText()) === "Jeda" && /^Minggu \d+:/.test(await status());
   if (shots) await page.screenshot({ path: `${shots}/m4xv-play.png` });
   await page.locator("#m4xv-play").click(); // jeda dulu agar status, kartu, dan kursor dibaca pada minggu yang sama
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   const mid = await status();
   const wk = Number(/^Minggu (\d+):/.exec(mid)?.[1] ?? -1);
   ok("Putar: kipas menyebar minggu demi minggu (status, kartu, garis kursor 2D)", playing && wk > 10 && wk < 156 && new RegExp(`minggu ${wk} dari 156`).test(await card("m4xv-med-s")) && (await head.locator("line.pchart-cursor").count()) === 1, mid);
-  await page.waitForTimeout(500);
+  await pause(page, 500);
   ok("Jeda menghentikan pemutaran; tombol menjadi Lanjutkan", mid === (await status()) && (await page.locator("#m4xv-play").innerText()) === "Lanjutkan");
   await page.locator("#m4xv-end").click();
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   ok("Ke akhir: kembali ke minggu 156 (kartu = tabel)", /^Akhir minggu 156/.test(await status()) && (await card("m4xv-med")) === row(2)[1]);
 
   // Klik pita di 3D → minggu itu dibaca
@@ -117,7 +119,7 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   let picked = "";
   for (const f of [0.5, 0.45, 0.55, 0.4, 0.6]) {
     await page.mouse.click(box.x, box.top + (box.bottom - box.top) * f);
-    await page.waitForTimeout(250);
+    await pause(page, 250);
     picked = await status();
     if (/^Minggu \d+:/.test(picked)) break;
   }
@@ -125,19 +127,19 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
 
   // Horizon, benih lain (rumus sama dengan Materi)
   await page.locator("#m4xv-horizon").selectOption("52");
-  await page.waitForTimeout(400);
+  await pause(page, 400);
   const t52 = await tags(page);
   ok("Horizon 1 tahun: label 'mg 52', tabel pita sampai 52", t52.includes("mg 52") && cells((await rowsOf(page, "#m4xv-bands")).at(-1))[0] === "52", t52.join(" | "));
   await page.locator("#m4xv-horizon").selectOption("156");
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   await page.locator("#m4xv-reseed").click();
   await page.locator("#mc-reseed").click();
-  await page.waitForTimeout(800);
+  await pause(page, 800);
   const mine2 = await rowsOf(page, "#m4xv-table"), materi2 = await rowsOf(page, "#mc-table");
   const seedMc = await page.locator("#mc-seed").inputValue();
   ok("Benih lain: benih dan hasil berubah, sama dengan 'Benih lain' di Materi", seedMc !== "2026" && new RegExp(`benih ${seedMc}`).test(await src()) && JSON.stringify(mine2) !== JSON.stringify(mine) && JSON.stringify(mine2.map(cells)) === JSON.stringify(materi2.map(cells)), `benih ${seedMc}`);
   await page.locator("#m4xv-drift").selectOption("historis");
-  await page.waitForTimeout(500);
+  await pause(page, 500);
   ok("Tren historis: peringatan asumsi optimistis di zona Data", /PERINGATAN: tren historis/.test(await page.locator("#lr-data").innerText()));
 
   const ax = await axe(page);
@@ -157,9 +159,9 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await ready(page);
   await page.waitForSelector("#m4xv-table", { state: "attached", timeout: 20000 });
   await page.locator("#m4xv-play").click();
-  await page.waitForTimeout(250);
+  await pause(page, 250);
   const a = await page.locator("#m4xv-status").innerText();
-  await page.waitForTimeout(700);
+  await pause(page, 700);
   const b = await page.locator("#m4xv-status").innerText();
   ok("Gerak dikurangi: lompat per 13 minggu (1/12 horizon), bukan animasi halus", /^Minggu 0:/.test(a) && /^Minggu 13:/.test(b), `${a.slice(0, 12)} → ${b.slice(0, 12)}`);
   await ctx.close();
@@ -174,7 +176,7 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await page.goto(BASE + HASH);
   await ready(page);
   await page.waitForSelector("#m4xv-table", { state: "attached", timeout: 20000 });
-  await page.waitForTimeout(1500);
+  await pause(page, 1500);
   const gap = await page.evaluate(() => document.querySelector("#lr-visual .lr-controls").getBoundingClientRect().top - document.querySelector("#m4xv-head").getBoundingClientRect().bottom);
   const tg = await tags(page);
   ok("1366×768: celah scene ≥ 100 px, impas dan median terlihat", gap >= 100 && tg.includes("impas 0%") && tg.some((x) => x.startsWith("median ")), `celah ${Math.round(gap)} px · ${tg.join(" | ")}`);
@@ -190,10 +192,10 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await page.addInitScript(init());
   await page.goto(BASE + HASH);
   await ready(page);
-  await page.waitForTimeout(1200);
+  await pause(page, 1200);
   ok("Backend gagal: pesan galat dan tombol Coba lagi / ILUSTRASI", /Semua sumber harga gagal/.test(await page.locator("#m4xv-status").innerText()) && await page.locator("#m4xv-illus").isVisible());
   await page.locator("#m4xv-illus").click();
-  await page.waitForTimeout(600);
+  await pause(page, 600);
   ok("Data ILUSTRASI berlabel di grafik, lencana, dan zona Data", /DATA ILUSTRASI/.test(await page.locator("#m4xv-src").innerText()) && /ILUSTRASI/.test(await page.locator("#m4xv-head .lr-head-badge").innerText()) && /data ILUSTRASI/.test(await page.locator("#lr-data").innerText()) && /^ILUSTRASI/.test(await page.locator("#m4xv-head svg.pchart-svg").getAttribute("aria-label")));
   await ctx.close();
 }
@@ -204,7 +206,7 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await page.addInitScript(init());
   await page.goto(BASE + HASH);
   await ready(page);
-  await page.waitForTimeout(1200);
+  await pause(page, 1200);
   ok("Data basi ditandai DATA BASI (tidak disajikan sebagai baru)", /DATA BASI \(tersimpan 1 Des 2026/.test(await page.locator("#m4xv-src").innerText()), await page.locator("#m4xv-src").innerText());
   await ctx.close();
 }
@@ -216,7 +218,7 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await mock(page);
   await page.addInitScript(init("off"));
   await page.goto(BASE + HASH);
-  await page.waitForTimeout(3000);
+  await pause(page, 3000);
   const polys = await page.locator(".lr-fallback svg polygon").count();
   const lines = await page.locator(".lr-fallback svg polyline").count();
   ok("Mode 2D: ilustrasi kipas (2 pita + 40 jalur + median) + grafik 2D utama", polys === 2 && lines === 41 && await page.locator(".lr-fallback svg").isVisible() && (await page.locator("#m4xv-head path.ln-value").count()) === 1, `${polys} pita, ${lines} garis`);
@@ -232,7 +234,7 @@ const cells = (row) => row.split("\t").map((x) => x.trim());
   await page.goto(BASE + HASH);
   await ready(page);
   await page.waitForSelector("#m4xv-table", { state: "attached", timeout: 20000 });
-  await page.waitForTimeout(2000);
+  await pause(page, 2000);
   const vis = await page.locator("#lr-tab-visual").getAttribute("aria-selected");
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   const hd = await page.locator("#m4xv-head").boundingBox();
