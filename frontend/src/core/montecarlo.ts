@@ -4,6 +4,7 @@
 import { mulberry32 } from "./consensus";
 import type { PricePoint } from "./dca";
 import { logReturns, regularize } from "./risk";
+import { numFmt } from "./numfmt";
 
 export type McMethod = "bootstrap" | "blok" | "normal";
 export type McDrift = "historis" | "nol";
@@ -49,7 +50,7 @@ const sdOf = (xs: number[]) => { const m = meanOf(xs); return Math.sqrt(xs.reduc
  */
 export function shortSampleWarning(n: number, horizon: number): string | null {
   if (n >= horizon) return null;
-  const x = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(horizon / n);
+  const x = numFmt({ maximumFractionDigits: 1 }).format(horizon / n);
   return `PERINGATAN: sampel hanya ${n} return mingguan, lebih pendek dari horizon ${horizon} minggu. Tiap jalur memakai ulang minggu-minggu yang sama rata-rata ±${x}× kali, jadi seluruh rentang hanya mencerminkan periode sampel itu. Anggap hasilnya sangat kasar.`;
 }
 

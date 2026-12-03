@@ -13,12 +13,13 @@ import { lineChart } from "../../ui/priceChart";
 import { type LoadedPrices, eduNote, errorText, fmtBtc, fmtDate, fmtPct, illustrationPrices, loadPrices, sourceNote, usd, usdShort, yearFmt } from "../../ui/priceData";
 import { type LevelVisual, placeLabels } from "./levelRoom";
 import { type Span, fmt, numCard, setText, sourceLine, spanSelect, spanStart } from "./m4Shared";
+import { numFmt } from "../../core/numfmt";
 
 const NS = "http://www.w3.org/2000/svg";
 const ROOM = "lv-m4-menengah";
 const TICK_MS = 100;
 const PLAY_S = 8; // lama pemutaran (detik), berapa pun panjang rentangnya
-const pct1 = (f: number) => `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(f * 100)}%`;
+const pct1 = (f: number) => `${numFmt({ maximumFractionDigits: 1 }).format(f * 100)}%`;
 const money = (x: number) => usd(x, Math.abs(x) < 1000 ? 2 : 0);
 const signed = (x: number) => `${x >= 0 ? "+" : "−"}${money(Math.abs(x))}`;
 

@@ -13,11 +13,12 @@ import { type LoadedPrices, eduNote, errorText, fmtDate, illustrationPrices, loa
 import { type Period, type PeriodId, periods } from "../../ui/riskPeriods";
 import { type LevelVisual, placeLabels } from "./levelRoom";
 import { fmt, numCard, setText, sourceLine } from "./m4Shared";
+import { numFmt } from "../../core/numfmt";
 
 const NS = "http://www.w3.org/2000/svg";
 const ROOM = "lv-m4-mahir";
 const MAX_COLS = 400;
-const nf = (v: number, d = 1) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const nf = (v: number, d = 1) => numFmt({ maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const pct = (f: number, d = 1) => `${f < 0 ? "−" : ""}${nf(Math.abs(f * 100), d)}%`;
 const pct0 = (f: number) => pct(f, 0);
 const monthFmt = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });

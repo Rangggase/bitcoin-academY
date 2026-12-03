@@ -9,11 +9,12 @@ import {
   type LoadedPrices, btn, eduNote, errorText, fmtBtc, fmtDate, fmtPct, illustrationPrices, isoDate, kv, loadPrices, parseDate, row,
   sourceNote, usd, usdAuto, usdShort, yearFmt,
 } from "./priceWidgets";
+import { numFmt } from "../core/numfmt";
 
 export const TICK_EVENT = "academy:price-tick";
-const idr = (v: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
-const idrShort = (v: number) => `Rp${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, notation: "compact" }).format(v)}`;
-const num = (v: number, d = 0) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const idr = (v: number) => numFmt({ style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(v);
+const idrShort = (v: number) => `Rp${numFmt({ maximumFractionDigits: 1, notation: "compact" }).format(v)}`;
+const num = (v: number, d = 0) => numFmt({ maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const timeFmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" });
 const clock = (sec: number) => `${timeFmt.format(new Date(sec * 1000))} UTC`;
 const ago = (sec: number) => { const s = Math.max(0, Math.round(Date.now() / 1000 - sec)); return s < 120 ? `${s} dtk lalu` : s < 7200 ? `${Math.round(s / 60)} mnt lalu` : `${Math.round(s / 3600)} jam lalu`; };
@@ -331,7 +332,7 @@ export function compareWidget(): HTMLElement {
     out.replaceChildren(
       h("p", { class: "result", id: "cmp-result" }, `Uang yang sama (${money(c.dca.invested)}). Pada ${fmtDate(c.dca.endT)}: DCA ${money(c.dca.value)} (${fmtPct(c.dca.change)}), lump sum ${money(c.lump.value)} (${fmtPct(c.lump.change)}). Selisih lump sum − DCA: ${c.diff >= 0 ? "+" : "−"}${money(Math.abs(c.diff))}.`),
       resultTable(c),
-      h("p", { class: "note", id: "cmp-ahead" }, `Dalam rentang ini, nilai lump sum lebih tinggi daripada DCA pada ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(c.lumpAheadShare * 100)}% titik data. Bila tanggal mulai atau akhir digeser, urutan ini bisa berbalik; ini bukan petunjuk untuk masa depan.`),
+      h("p", { class: "note", id: "cmp-ahead" }, `Dalam rentang ini, nilai lump sum lebih tinggi daripada DCA pada ${numFmt({ maximumFractionDigits: 1 }).format(c.lumpAheadShare * 100)}% titik data. Bila tanggal mulai atau akhir digeser, urutan ini bisa berbalik; ini bukan petunjuk untuk masa depan.`),
       fxNote,
       h("p", { class: "note" }, "Penyederhanaan: tanpa biaya, spread, atau pajak. Uang DCA yang belum dibelikan dianggap diam (tanpa bunga). Lump sum mengandaikan seluruh uang sudah ada di awal."),
     );

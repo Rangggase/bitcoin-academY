@@ -1,5 +1,6 @@
 // Capstone "Perjalanan Sebuah Koin": fakta PUBLIK dari tiap langkah dan ringkasan yang bisa dibandingkan dengan penjelasan
 // pengguna. Tidak ada rahasia di sini: hanya alamat, jumlah, txid, dan data blok. Murni dan dites.
+import { numFmt } from "./numfmt";
 
 export const CONCEPTS = [
   { id: "entropi", label: "Entropi", hint: "128 bit acak dari CSPRNG browser; ditambah checksum lalu dibagi per 11 bit menjadi 12 kata (BIP39)." },
@@ -55,7 +56,7 @@ export function assertPublicFacts(f: JourneyFacts, secrets: string[]): void {
   for (const s of secrets) if (s && s.length >= 8 && j.includes(s)) throw new Error("Nilai rahasia tidak boleh masuk ringkasan perjalanan.");
 }
 
-const sat = (n: number) => `${new Intl.NumberFormat("id-ID").format(n)} sat`;
+const sat = (n: number) => `${numFmt().format(n)} sat`;
 const short = (x: string) => `${x.slice(0, 10)}…${x.slice(-6)}`;
 
 export interface SummaryStep { concept: ConceptId; title: string; text: string; done: boolean }
@@ -81,7 +82,7 @@ export function journeySummary(f: JourneyFacts): SummaryStep[] {
       text: f.sentTxid ? `Anda sendiri menyiarkan ${short(f.sentTxid)} setelah konfirmasi eksplisit. Node memeriksa aturan konsensus dan kebijakan, lalu meneruskannya; transaksi menunggu di mempool.` : txid ? "Disusun, tetapi belum disiarkan." : "Belum disiarkan." },
     { concept: "konfirmasi", title: "Konfirmasi dan bukti blok", done: !!f.proof?.rootOk && !!f.proof.hashOk && !!f.proof.powOk,
       text: f.proof
-        ? `Transaksi masuk blok ${new Intl.NumberFormat("id-ID").format(f.proof.blockHeight)} (${short(f.proof.blockHash)}), posisi ${f.proof.pos}. Browser menghitung ulang hash header (${f.proof.hashOk ? "cocok" : "TIDAK cocok"}), proof of work (${f.proof.zeroBits} bit nol di depan, ${f.proof.powOk ? "≤ target" : "GAGAL"}), dan akar Merkle dari ${f.proof.branch} hash cabang (${f.proof.rootOk ? "cocok" : "TIDAK cocok"}).${f.status ? ` Saat diperiksa: ${f.status.confirmations} konfirmasi.` : ""}`
+        ? `Transaksi masuk blok ${numFmt().format(f.proof.blockHeight)} (${short(f.proof.blockHash)}), posisi ${f.proof.pos}. Browser menghitung ulang hash header (${f.proof.hashOk ? "cocok" : "TIDAK cocok"}), proof of work (${f.proof.zeroBits} bit nol di depan, ${f.proof.powOk ? "≤ target" : "GAGAL"}), dan akar Merkle dari ${f.proof.branch} hash cabang (${f.proof.rootOk ? "cocok" : "TIDAK cocok"}).${f.status ? ` Saat diperiksa: ${f.status.confirmations} konfirmasi.` : ""}`
         : f.status ? (f.status.confirmed ? `Terkonfirmasi (${f.status.confirmations} konfirmasi); bukti blok belum diperiksa.` : "Masih di mempool (0 konfirmasi).") : "Belum terkonfirmasi." },
   ];
 }

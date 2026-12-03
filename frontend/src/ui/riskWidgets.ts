@@ -16,8 +16,9 @@ import {
   usd, usdAuto, usdShort, yearFmt,
 } from "./priceWidgets";
 import { histogramChart, scatterChart } from "./statCharts";
+import { numFmt } from "../core/numfmt";
 
-const nf = (v: number, d = 2) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const nf = (v: number, d = 2) => numFmt({ maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const pct = (f: number, d = 1) => `${f < 0 ? "−" : ""}${nf(Math.abs(f * 100), d)}%`;
 const signed = (v: number, d = 3) => `${v < 0 ? "−" : v > 0 ? "+" : ""}${nf(Math.abs(v), d)}`;
 const xYear = (t: number) => yearFmt.format(new Date(t * 1000));

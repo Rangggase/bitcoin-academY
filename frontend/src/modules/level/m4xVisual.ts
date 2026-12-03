@@ -12,13 +12,14 @@ import { lineChart } from "../../ui/priceChart";
 import { type LoadedPrices, eduNote, errorText, fmtDate, illustrationPrices, loadPrices, sourceNote } from "../../ui/priceData";
 import { type LevelVisual, placeLabels } from "./levelRoom";
 import { fmt, numCard, setText, sourceLine } from "./m4Shared";
+import { numFmt } from "../../core/numfmt";
 
 const NS = "http://www.w3.org/2000/svg";
 const ROOM = "lv-m4-expert";
 const PATHS = 5000;
 const TICK_MS = 100;
 const PLAY_S = 6;
-const nf = (v: number, d = 1) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d }).format(Math.abs(v));
+const nf = (v: number, d = 1) => numFmt({ maximumFractionDigits: d, minimumFractionDigits: d }).format(Math.abs(v));
 // Sama dengan widget Materi: tanda hanya bila angka yang tampil bukan nol.
 const sign = (f: number, d: number, plus: boolean) => (Number(nf(f * 100, d).replace(/\./g, "").replace(",", ".")) === 0 ? "" : f < 0 ? "−" : plus && f > 0 ? "+" : "");
 const pct = (f: number, d = 1) => `${sign(f, d, true)}${nf(f * 100, d)}%`;

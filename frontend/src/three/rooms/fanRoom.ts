@@ -41,7 +41,9 @@ export function createFanRoom(ctx: RoomContext): FanRoom {
   const axes = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: col("text-mid"), transparent: true, opacity: 0.55, fog: false }));
   const scale = new LineSegments(new BufferGeometry(), new LineDashedMaterial({ color: col("text-mid"), dashSize: 0.08, gapSize: 0.08, transparent: true, opacity: 0.25, fog: false }));
   const even = new Line(new BufferGeometry(), new LineDashedMaterial({ color: col("warning"), dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.9, fog: false }));
-  const cursor = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: col("text-high"), transparent: true, opacity: 0.5, fog: false }));
+  // Kursor minggu: geometri tetap (garis tegak di x = 0), hanya posisinya yang digeser tiap tick pemutaran.
+  const cursor = new LineSegments(new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0.04, 0, HGT, 0.04]), 3)), new LineBasicMaterial({ color: col("text-high"), transparent: true, opacity: 0.5, fog: false }));
+  cursor.frustumCulled = false;
   paths.renderOrder = 1; outer.renderOrder = 2; inner.renderOrder = 3; edge.renderOrder = 4; even.renderOrder = 5; median.renderOrder = 6;
   outer.userData.key = inner.userData.key = "band";
   group.add(scale, axes, paths, outer, inner, edge, even, median, cursor);
@@ -120,7 +122,7 @@ export function createFanRoom(ctx: RoomContext): FanRoom {
     edge.geometry.setDrawRange(0, k * 4);
     median.geometry.setDrawRange(0, k + 1);
     cursor.visible = k > 0 && k < H;
-    if (cursor.visible) setGeo(cursor, [xOf(k), 0, 0.04, xOf(k), HGT, 0.04]);
+    if (cursor.visible) cursor.position.x = xOf(k);
   }
 
   function apply(v: FanView) {

@@ -12,8 +12,9 @@ import { h } from "./dom";
 import { lineChart } from "./priceChart";
 import { type LoadedPrices, btn, eduNote, errorText, fmtDate, illustrationPrices, kv, loadPrices, row, sourceNote, yearFmt } from "./priceWidgets";
 import { histogramChart } from "./statCharts";
+import { numFmt } from "../core/numfmt";
 
-const nf = (v: number, d = 1) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d }).format(Math.abs(v));
+const nf = (v: number, d = 1) => numFmt({ maximumFractionDigits: d, minimumFractionDigits: d }).format(Math.abs(v));
 // Tanda hanya bila angka yang TAMPIL bukan nol (hindari "−0,0%" dari galat pembulatan).
 const sign = (f: number, d: number, plus: boolean) => (Number(nf(f * 100, d).replace(/\./g, "").replace(",", ".")) === 0 ? "" : f < 0 ? "−" : plus && f > 0 ? "+" : "");
 const pct = (f: number, d = 1) => `${sign(f, d, true)}${nf(f * 100, d)}%`;
@@ -228,9 +229,9 @@ const UNITS = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s", "ZH/s"];
 export function hashFmt(v: number, d = 0): string {
   let i = 0;
   while (v >= 1000 && i < UNITS.length - 1) { v /= 1000; i++; }
-  return `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: d }).format(v)} ${UNITS[i]}`;
+  return `${numFmt({ maximumFractionDigits: d }).format(v)} ${UNITS[i]}`;
 }
-const btcFmt = (v: number, d = 3) => `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v)} BTC`;
+const btcFmt = (v: number, d = 3) => `${numFmt({ maximumFractionDigits: d, minimumFractionDigits: d }).format(v)} BTC`;
 
 export function onchainWidget(): HTMLElement {
   let oc: OnchainMining | null = null;

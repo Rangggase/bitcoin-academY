@@ -537,8 +537,8 @@ Ringkasan:
   - siaran ke Bitcoin Core regtest sungguhan.
 - **Masih terbuka (keterbatasan model, sengaja):** model jaringan, mempool, dan serangan adalah SIMULASI skala kecil; agregasi MuSig2 hanya ilustrasi.
 - **Belum diselidiki:**
-  - frame 150 ms saat mulai memutar M4 Expert di Tinggi, dan frame 200 ms saat memutar M4 Menengah di Sedang;
-  - jeda 1,2 detik sekali di M1 Mahir Rendah (tidak terulang);
+  - ~~frame 150 ms saat mulai memutar M4 Expert di Tinggi, dan frame 200 ms saat memutar M4 Menengah di Sedang~~ → diselidiki di bagian 14c;
+  - jeda 1,2 detik sekali di M1 Mahir Rendah (tidak terulang). Polanya mirip jeda GPU di bagian 14c, tetapi belum dibuktikan;
   - unit test `netSim` (1.500 langkah) sempat melewati batas waktu saat CPU penuh oleh regresi yang berjalan bersamaan. Saat dijalankan sendiri tes itu lulus.
 
 ### Hemat daya saat diam (keputusan pemilik proyek: opsi b), `three/engine/idle.ts`, `three/engine/director.ts`
@@ -572,6 +572,52 @@ Belum diverifikasi:
 - Audit ulang level dengan temuan: tanpa temuan.
 - Setelah hemat daya: unit 720 (56 berkas), tsc bersih; audit 16 level dengan bagian `idle` (aktif/hemat/diam/bangun sesuai di semua level; tiga angka FPS rendah di putaran panjang tidak terulang saat diukur ulang: M1 Mahir 56–58, M3 Menengah 58–60).
 - Regresi penuh semua skrip `check-*` dan axe 16 level: semua lulus (24 skrip, termasuk check-levels 37/37 dan check-cap 39/39; axe 16/16 level tanpa luapan; galat halaman 0).
+
+## Bagian 14c: Frame lambat saat memutar Modul 4 (Expert dan Menengah)
+
+Metode:
+- Skrip ukur sementara (tidak disimpan) dengan build produksi dan data harga SINTETIS. Kedua level di kualitas Tinggi dan Sedang, masing-masing diputar dua kali per halaman.
+- Yang dicatat: setiap frame (rAF), long task, `long-animation-frame` (LoAF, termasuk atribusi skrip), dan pemanggilan `linkProgram` WebGL.
+- Profil CPU (CDP) di server dev, dan trace Chromium untuk semua proses, termasuk kategori GPU, ANGLE, dan Skia.
+
+Mesin: Intel UHD, Chromium Playwright, ANGLE D3D11, 1440×900.
+
+### Temuan 1: biaya JS per tick yang sia-sia (diperbaiki)
+Setiap tick pemutaran (100 ms) memformat puluhan angka: kartu, status, label 3D, dan tanda ± (`sign` memformat dua kali). Setiap pemformatan membuat `new Intl.NumberFormat`. Di profil, `nf` (M4 Expert) memakan 336 ms waktu sendiri, dan `usd` (M4 Menengah) 274 ms, untuk dua putaran.
+- `core/numfmt.ts` (baru): `numFmt(opsi)` menyimpan formatter id-ID per opsi. Semua 18 tempat yang membuat formatter per pemanggilan kini memakainya: Modul 4 visual, `priceData`, widget Materi, `journey`, `montecarlo`. Hasil format identik; diuji dengan unit test yang membandingkannya dengan formatter baru.
+- `fanRoom`: kursor minggu tidak lagi membuat `BufferGeometry` baru setiap tick. Geometrinya tetap, hanya `position.x` yang digeser.
+- Profil CPU, dua putaran di Tinggi, waktu inklusif:
+
+  | Level | `tick` (sebelum → sesudah) | `onAnchors` (sebelum → sesudah) |
+  |---|---|---|
+  | M4 Expert | 445 → 82–176 ms | 572 → 409–462 ms |
+  | M4 Menengah | 498 → 139–184 ms | 644 → 423–442 ms |
+
+- Sisa terbesar di `onAnchors` adalah satu layout per tick di `placeLabels`, saat ukuran label dibaca setelah teksnya berubah. Pembacaan ini sudah sekali per tick dan memang dibutuhkan untuk menghindari tabrakan label, jadi tidak diubah.
+- FPS rata-rata saat putar ternyata sangat berisik di mesin ini: 42–59 FPS antar putaran pada build yang sama, tergantung beban mesin. Perbandingan A/B build lama dan baru secara bergantian tidak memberi selisih FPS yang bisa diklaim. Yang terukur pasti hanya turunnya waktu JS per tick. Saat mesin tenang, kedua level diputar pada 56–60 FPS.
+
+### Temuan 2: jeda ±0,4–1 detik berasal dari proses GPU, bukan dari skrip halaman
+Frame "150 ms / 200 ms" dari bagian 11 dan 13 termasuk keluarga yang sama. Kadang muncul satu frame 800–1.000 ms saat putar.
+- **LoAF:** frame 830–1.017 ms tanpa skrip, `blockingDuration` 0, render 2–3 ms. Thread utama menganggur selama jeda.
+- **Trace:** jeda terjadi di proses GPU (`CrGpuMain`), pada `RendererRasterWorker` → `CommandBuffer::Flush` selama 815–910 ms, tanpa event anak, termasuk dengan kategori ANGLE dan Skia. Artinya tertahan di dalam driver atau ANGLE, di bagian yang tidak terekam.
+- **Pemicu yang dicoret:**
+  - Tidak ada `linkProgram` WebGL selama putar, jadi bukan kompilasi shader three.js.
+  - Saat diam 14 detik di 8 halaman: 0 jeda.
+  - Diputar berulang di halaman yang sama (21 putaran, dengan bagian DOM bergantian disembunyikan): 0 jeda.
+  - Dengan `--disable-gpu-rasterization` jeda tetap muncul (2 dari 8), jadi bukan khusus raster GPU.
+- **Pola:** hanya pada halaman level pertama setelah browser diluncurkan dengan profil KOSONG (Playwright memakai profil sementara, sehingga cache shader GPU di disk selalu kosong). Dibandingkan bergantian pada build yang sama:
+  - profil baru: 2 dari 12 peluncuran ada jeda (817 dan 800 ms);
+  - profil persisten (cache tetap ada, seperti browser pengguna sungguhan): 0 dari 24 peluncuran, dengan FPS putar 51–60.
+- **Kesimpulan:** kemungkinan besar biaya awal "dingin" driver (kompilasi atau pembuatan state GPU di ANGLE D3D11). Di browser pengguna dengan profil tetap, ini diperkirakan terjadi paling banyak sekali. Tidak ada perbaikan di kode aplikasi, karena tidak ada kerja halaman yang bisa dipindah atau dihapus.
+
+### Belum diverifikasi bagian 14c
+- Isi jeda di dalam driver tidak terlihat di trace, jadi penjelasan "cache dingin" adalah kesimpulan dari pola (24 vs 12 peluncuran), bukan bukti langsung.
+- Hanya satu mesin (Intel UHD, ANGLE D3D11). GPU lain, Firefox, Safari, dan ponsel sungguhan belum diukur.
+- Jeda 1,2 detik di M1 Mahir Rendah (bagian 14) kemungkinan dari keluarga yang sama, tetapi tidak diuji ulang dengan trace.
+
+### Hasil uji bagian 14c
+- Unit 722 (57 berkas; 2 baru untuk `numFmt`), `tsc` bersih.
+- Regresi penuh (build produksi, preview 4173 + backend 8010): semua lulus, yaitu 24 skrip `check-*` (termasuk check-m4xv 31/31, check-m4mv 33/33, check-m4x 38/38, check-levels 37/37, check-cap 39/39), axe 16/16 level tanpa luapan, dan galat halaman 0.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
