@@ -34,7 +34,7 @@ export interface HostOptions {
   bloom: boolean;
   grain: boolean;
   parallax: boolean;
-  onFrame: (dtMs: number, now: number) => void;
+  onFrame: (dtMs: number, now: number, throttled: boolean) => void;
   onAnchors: (a: Map<string, Anchor>) => void;
   onPick: (key: string) => void;
   onFlight: (flying: boolean) => void;

@@ -3,6 +3,8 @@
 // - ponsel tiruan (375×812, sentuh, CPU diperlambat 4× lewat CDP, kualitas Rendah): FPS diam ≥ 30, tanpa luapan
 //   (GPU TIDAK diperlambat: ini bukan pengganti ponsel sungguhan)
 // - gerak dikurangi: tidak ada draw call WebGL saat diam (render sesuai permintaan)
+// - hemat daya (gerak normal): draw call/dtk saat aktif, hemat (4–15 dtk tanpa aktivitas, ±30 FPS), dan diam (> 15 dtk: 0);
+//   gerak pointer membangunkan lagi
 // - mode 2D (Mati): canvas tersembunyi, ilustrasi SVG di zona Visual
 // - deskripsi teks untuk pembaca layar, tabel di zona Data, kendali punya nama, label SIMULASI/ILUSTRASI
 // - Modul 4: sumber, waktu pembaruan, dan "Simulasi edukatif, bukan saran investasi."
@@ -15,7 +17,7 @@ import { chromium } from "playwright";
 
 const BASE = process.env.ACADEMY_URL ?? "http://127.0.0.1:4173/";
 const DEV = process.env.ACADEMY_DEV ?? "http://127.0.0.1:5173/";
-const PARTS = (process.env.PARTS ?? "fps,mobile,checks").split(",");
+const PARTS = (process.env.PARTS ?? "fps,mobile,idle,checks").split(",");
 const out = process.argv[2];
 const browser = await chromium.launch({ args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] });
 
@@ -85,7 +87,12 @@ async function open(lv, { quality = "medium", motion = "normal", mobile = false 
   return { ctx, page, errors, readyMs };
 }
 
+// Hemat daya saat diam: selama pengukuran FPS, kirim gerak pointer tiap 1 dtk agar loop tetap AKTIF (render penuh).
 const fpsOf = (page, ms = 4000) => page.evaluate((dur) => new Promise((res) => {
+  const poke = () => dispatchEvent(new PointerEvent("pointermove", { clientX: innerWidth / 2, clientY: innerHeight / 2 }));
+  poke();
+  const iv = setInterval(poke, 1000);
+  setTimeout(() => clearInterval(iv), dur);
   let n = 0; const t0 = performance.now(); let worst = 0; let last = t0;
   const f = (t) => { n++; worst = Math.max(worst, t - last); last = t; if (t - t0 < dur) requestAnimationFrame(f); else res({ fps: Math.round(n * 1000 / (t - t0)), worst: Math.round(worst) }); };
   requestAnimationFrame(f);
@@ -133,6 +140,38 @@ for (const lv of LEVELS) {
     if (f.fps < 30) flag(lv, `ponsel FPS ${f.fps} < 30`);
     if (over > 0) flag(lv, `ponsel luapan ${over}px`);
     if (errors.length) flag(lv, `galat halaman (ponsel): ${errors[0]}`);
+    await ctx.close();
+  }
+  if (PARTS.includes("idle")) {
+    const { ctx, page } = await open(lv, { quality: "medium" });
+    await page.waitForTimeout(2000);
+    // Frame yang DIGAMBAR per detik: tick rAF di mana jumlah draw call WebGL bertambah.
+    const rate = (ms) => page.evaluate((dur) => new Promise((res) => {
+      let fr = 0, last = window.__draws; const t0 = performance.now();
+      const f = (t) => { if (window.__draws !== last) { fr++; last = window.__draws; } if (t - t0 < dur) requestAnimationFrame(f); else res(Math.round(fr * 1000 / (t - t0))); };
+      requestAnimationFrame(f);
+    }), ms);
+    const st = () => page.evaluate(() => document.querySelector("canvas.scene")?.dataset.idle ?? "?");
+    await page.mouse.move(720, 420);
+    await page.waitForTimeout(300);
+    const active = await rate(1500);
+    const sA = await st();
+    await page.waitForTimeout(4500); // ±6,3 dtk sejak aktivitas
+    const slow = await rate(2000);
+    const sH = await st();
+    await page.waitForTimeout(8000); // > 16 dtk sejak aktivitas
+    const stop = await rate(2000);
+    const sD = await st();
+    await page.mouse.move(600, 380);
+    await page.waitForTimeout(300);
+    const woke = await rate(1000);
+    const sW = await st();
+    R(lv).idle = { active, slow, stop, woke, states: [sA, sH, sD, sW] };
+    console.log(`  hemat daya (frame digambar/dtk): aktif ${active} [${sA}] · hemat ${slow} [${sH}] · diam ${stop} [${sD}] · setelah pointer ${woke} [${sW}]`);
+    if (sA !== "aktif" || sH !== "hemat" || sD !== "diam" || sW !== "aktif") flag(lv, `keadaan hemat daya tidak sesuai: ${[sA, sH, sD, sW].join("→")}`);
+    if (stop !== 0) flag(lv, `masih menggambar saat diam (${stop} frame/dtk)`);
+    if (!(slow <= 33 && slow < active * 0.7)) flag(lv, `mode hemat tidak mengurangi render (${slow} vs ${active})`);
+    if (!(woke > slow)) flag(lv, "gerak pointer tidak membangunkan render");
     await ctx.close();
   }
   if (PARTS.includes("checks")) {

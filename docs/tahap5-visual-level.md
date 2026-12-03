@@ -541,21 +541,38 @@ Ringkasan:
   - jeda 1,2 detik sekali di M1 Mahir Rendah (tidak terulang);
   - unit test `netSim` (1.500 langkah) sempat melewati batas waktu saat CPU penuh oleh regresi yang berjalan bersamaan. Saat dijalankan sendiri tes itu lulus.
 
-### Keputusan untuk pemilik proyek: render saat diam dengan gerak normal
-Dengan gerak normal, setiap ruang terus menggambar 60 frame per detik walau pengguna diam (1.400–2.900 draw call/detik, kolom terakhir tabel). Animasi ambien seperti denyut cahaya dan partikel, serta paralaks, membutuhkan itu. Render sesuai permintaan hanya berlaku saat gerak dikurangi. FPS memenuhi anggaran, tetapi di laptop atau ponsel ini memakai GPU dan baterai terus-menerus selama halaman level terbuka. Pilihannya:
-- (a) biarkan seperti sekarang;
-- (b) setelah beberapa detik tanpa interaksi, animasi ambien berhenti atau diturunkan ke 30 FPS;
-- (c) render sesuai permintaan penuh, dengan setiap ruang melapor kapan ia sedang beranimasi.
+### Hemat daya saat diam (keputusan pemilik proyek: opsi b), `three/engine/idle.ts`, `three/engine/director.ts`
+Audit menemukan bahwa dengan gerak normal setiap ruang terus menggambar 60 frame per detik walau pengguna diam (1.400–2.900 draw call/detik, kolom terakhir tabel). Kini loop render punya tiga keadaan (`canvas.dataset.idle`):
+- **aktif:** render penuh. Kurang dari 4 detik sejak aktivitas terakhir, atau kamera sedang terbang.
+- **hemat:** 4–15 detik tanpa aktivitas. Animasi ambien tetap berjalan, tetapi hanya 30 frame per detik; frame vsync lainnya dilewati tanpa render dan tanpa biaya GPU.
+- **diam:** lebih dari 15 detik tanpa aktivitas. Render berhenti; gambar terakhir tetap tampil.
 
-Belum dikerjakan karena mengubah perilaku semua ruang.
+Aktivitas yang membangunkan render:
+- gerak pointer (juga tanpa paralaks), sentuh, roda, tombol, gulir;
+- penerbangan kamera;
+- setiap `invalidate()` dari ruang, yaitu data atau visual berubah. Contohnya: pemutaran Modul 4, simulasi, blok baru di landing.
+
+Gerak dikurangi tetap render sesuai permintaan seperti sebelumnya.
+
+Frame mode hemat tidak dinilai oleh pengatur kualitas Otomatis (`governor.reset()`), jadi 30 FPS saat diam tidak menurunkan kualitas. Diperiksa di landing dengan kualitas Otomatis: tetap "Sedang" setelah 21 detik diam dan setelah bangun.
+
+Hasil (`audit-levels.mjs`, bagian `idle`, kualitas Sedang): di ke-16 level, frame yang digambar per detik adalah aktif 40–61, hemat 29–30, diam 0, dan setelah gerak pointer 58–61. Landing: hemat → diam setelah 16 detik, aktif lagi sesaat ketika blok baru tiba dari backend, lalu kembali hemat → diam.
+
+Uji yang disesuaikan:
+- check-levels mengukur "satu loop render" setelah gerak pointer, yaitu saat aktif.
+- Pengukuran FPS di audit-levels mengirim gerak pointer tiap detik agar mengukur render penuh.
+
+Belum diverifikasi:
+- Penghematan baterai/GPU yang nyata di laptop atau ponsel belum diukur. Yang diukur hanya jumlah frame dan draw call.
+- Bila sebuah ruang menjalankan animasi lebih dari 15 detik tanpa `invalidate()`, animasinya berhenti sampai ada aktivitas. Tidak ditemukan di regresi.
 
 ### Hasil uji setelah perbaikan
 - Unit 718 (55 berkas), `tsc` bersih, backend pytest 131.
 - check-m4xv 31/31, check-m4x 38/38.
 - Audit ulang level dengan temuan: tanpa temuan.
+- Setelah hemat daya: unit 720 (56 berkas), tsc bersih; audit 16 level dengan bagian `idle` (aktif/hemat/diam/bangun sesuai di semua level; tiga angka FPS rendah di putaran panjang tidak terulang saat diukur ulang: M1 Mahir 56–58, M3 Menengah 58–60).
 - Regresi penuh semua skrip `check-*` dan axe 16 level: semua lulus (24 skrip, termasuk check-levels 37/37 dan check-cap 39/39; axe 16/16 level tanpa luapan; galat halaman 0).
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
-- keputusan render saat diam (di atas);
 - uji di perangkat atau browser lain oleh pemilik proyek (ponsel sungguhan, Firefox, Safari, pembaca layar).

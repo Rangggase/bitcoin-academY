@@ -7,6 +7,7 @@ import { color as C } from "../../design/tokens";
 import { QUALITY, type QualityLevel, type QualityParams } from "../../settings/quality";
 import { easeInOut, flightControl, flightDuration, quadBezier } from "../data/orbit";
 import { disposeTree } from "./dispose";
+import { type IdleState, SLOW_FRAME_MS, idleState } from "./idle";
 
 export type Anchor = { x: number; y: number; visible: boolean };
 /** Persegi tampilan dalam piksel CSS kanvas. Tanpa y/h: hanya pemusatan horizontal. */
@@ -40,13 +41,15 @@ export interface DirectorOptions {
   bloom: boolean;
   grain: boolean;
   parallax: boolean;
-  onFrame?: (dtMs: number, now: number) => void;
+  /** `throttled` = frame dari mode hemat (30 FPS saat diam): jangan dinilai sebagai perangkat lambat. */
+  onFrame?: (dtMs: number, now: number, throttled: boolean) => void;
   onAnchors?: (a: Map<string, Anchor>) => void;
   onPick?: (key: string) => void;
   onFlight?: (flying: boolean) => void;
 }
 
 export const col = (k: keyof typeof C) => new Color(C[k]);
+
 
 export class Director {
   readonly renderer: WebGLRenderer;
@@ -59,6 +62,8 @@ export class Director {
   private flight: { from: RoomPose; start: number; dur: number; prev: Room | null; last: number; wall0: number } | null = null;
   private raf = 0;
   private lastT = performance.now();
+  private lastActivity = performance.now();
+  private idle: IdleState = "aktif";
   private disposed = false;
   private paused = false;
   private pointer = new Vector2();
@@ -119,6 +124,9 @@ export class Director {
     this.on(canvas, "pointerdown", (e) => this.onDown(e as PointerEvent));
     this.on(window, "pointerup", (e) => this.onUp(e as PointerEvent));
     this.on(document, "visibilitychange", () => { if (!document.hidden) this.invalidate(); });
+    // Input pengguna membangunkan loop (mode hemat/diam → aktif).
+    for (const type of ["keydown", "wheel", "touchstart", "scroll"]) this.on(window, type, () => this.invalidate());
+    canvas.dataset.idle = this.idle;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     this.resize();
@@ -191,6 +199,7 @@ export class Director {
   }
 
   invalidate(): void {
+    this.lastActivity = performance.now();
     if (!this.raf && !this.disposed && !this.paused) {
       this.lastT = performance.now();
       this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -252,7 +261,8 @@ export class Director {
       this.pitch = Math.max(-LIM, Math.min(LIM, this.pitch - (e.clientY - this.dragFrom.y) * 0.004));
       this.dragFrom.set(e.clientX, e.clientY);
     }
-    if (this.opts.parallax || this.dragging) this.invalidate();
+    // Gerakan pointer = pengguna hadir: selalu bangunkan loop (tanpa paralaks pun animasi ambien kembali penuh).
+    this.invalidate();
   }
   private onDown(e: PointerEvent) {
     this.downAt.set(e.clientX, e.clientY);
@@ -309,6 +319,11 @@ export class Director {
   private frame(now: number) {
     this.raf = 0;
     if (this.disposed || this.paused || document.hidden) return;
+    const state = this.opts.reduced ? "aktif" : idleState(performance.now() - this.lastActivity, !!this.flight);
+    if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; }
+    if (state === "diam") return; // render berhenti; invalidate() berikutnya menjalankan loop lagi
+    // Mode hemat: lewati frame vsync sampai ±33 ms sejak frame terakhir (30 FPS). Tanpa render, tanpa biaya GPU.
+    if (state === "hemat" && now - this.lastT < SLOW_FRAME_MS - 4) { this.raf = requestAnimationFrame((x) => this.frame(x)); return; }
     const dt = now - this.lastT;
     this.lastT = now;
     const t = now / 1000;
@@ -324,7 +339,7 @@ export class Director {
         return { x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, visible: p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 };
       }));
     }
-    this.opts.onFrame?.(dt, now);
+    this.opts.onFrame?.(dt, now, state === "hemat");
     // Jangan menjadwalkan frame kedua bila invalidate() sudah dipanggil selama frame ini (mis. animasi ruang):
     // tanpa pemeriksaan ini loop render berlipat ganda tiap frame (terukur 288 callback/2 s, FPS turun ke ±4).
     if (!this.raf && (!this.opts.reduced || this.flight)) this.raf = requestAnimationFrame((x) => this.frame(x));

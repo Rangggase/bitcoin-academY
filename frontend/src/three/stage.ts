@@ -105,7 +105,7 @@ export function createStage(settings: SettingsStore): Stage {
       if (my !== gen) throw new Error("dibatalkan");
       const hst = createHost(canvas, landUrl, {
         quality: level as Exclude<QualityLevel, "off">, reduced: reduced(), bloom: s.bloom, grain: s.grain, parallax: s.parallax,
-        onFrame: (dt, now) => {
+        onFrame: (dt, now, throttled) => {
           fpsAcc.n++;
           if (now - fpsAcc.since > 1000) {
             const inf = host?.director.info();
@@ -116,6 +116,8 @@ export function createStage(settings: SettingsStore): Stage {
             emit();
           }
           if (settings.get().quality !== "auto") return;
+          // Frame mode hemat (30 FPS saat diam) bukan tanda perangkat lambat: jangan turunkan kualitas karenanya.
+          if (throttled) { governor.reset(); return; }
           const lower = governor.frame(dt, now);
           if (lower) {
             level = lower;
