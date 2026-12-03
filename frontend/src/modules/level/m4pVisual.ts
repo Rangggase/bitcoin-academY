@@ -11,17 +11,13 @@ import { fill, h } from "../../ui/dom";
 import { lineChart } from "../../ui/priceChart";
 import { type LoadedPrices, eduNote, errorText, fmtBtc, fmtDate, fmtPct, illustrationPrices, kv, loadPrices, row, sourceNote, usd, usdAuto, usdShort, yearFmt } from "../../ui/priceData";
 import { type LevelVisual, placeLabels } from "./levelRoom";
+import { type Span, btcShort, fmt, numCard, setText, sourceLine, spanSelect, spanStart } from "./m4Shared";
 
 const NS = "http://www.w3.org/2000/svg";
 const ROOM = "lv-m4-pemula";
 /** Titik tanggal beli hanya bila jarang (mis. bulanan); lebih rapat dari ini titik menutupi garis harga. */
 const MAX_MARKERS = 60;
 const TICK_MS = 100; // 10 detak/detik: koin jatuh mulus di scene, DOM (kartu, status, penanda) cukup 10×/detik
-const SPANS = [{ id: "1y", label: "1 tahun terakhir", years: 1 }, { id: "3y", label: "3 tahun terakhir", years: 3 }, { id: "5y", label: "5 tahun terakhir", years: 5 }, { id: "max", label: "Semua data", years: 0 }] as const;
-type Span = (typeof SPANS)[number]["id"];
-const fmt = (n: number) => n.toLocaleString("id-ID");
-const btcShort = (b: number) => (b >= 1 ? b.toLocaleString("id-ID", { maximumFractionDigits: 3 }) : b.toLocaleString("id-ID", { maximumSignificantDigits: 3 }));
-const utc = (iso: string) => `${new Date(iso).toLocaleString("id-ID", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} UTC`;
 
 export function m4pVisual(stage: Stage): LevelVisual {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,7 +41,7 @@ export function m4pVisual(stage: Stage): LevelVisual {
   // ---------- Kendali ----------
   const amount = h("input", { type: "number", id: "m4pv-amount", min: "1", max: "1000000", step: "1", value: "100", inputmode: "decimal" }) as HTMLInputElement;
   const interval = h("select", { id: "m4pv-interval" }, h("option", { value: "harian" }, "Harian"), h("option", { value: "mingguan", selected: true }, "Mingguan"), h("option", { value: "bulanan" }, "Bulanan")) as HTMLSelectElement;
-  const spanSel = h("select", { id: "m4pv-span" }, ...SPANS.map((s) => h("option", { value: s.id, ...(s.id === span ? { selected: true } : {}) }, s.label))) as HTMLSelectElement;
+  const spanSel = spanSelect("m4pv-span", span);
   const playB = h("button", { type: "button", class: "btn", id: "m4pv-play", "aria-pressed": "false" }, "Putar");
   const colB = h("button", { type: "button", class: "ghost hud-btn", id: "m4pv-col" }, "Satu kolom");
   const endB = h("button", { type: "button", class: "ghost hud-btn", id: "m4pv-end" }, "Ke akhir");
@@ -56,11 +52,7 @@ export function m4pVisual(stage: Stage): LevelVisual {
   const errBox = h("div", { id: "m4pv-error", hidden: true }, h("div", { class: "row" }, retry, illus));
   const badge = h("span", { class: "lr-head-badge" });
 
-  const card = (id: string, label: string, short: string) => {
-    const v = h("p", { class: "lr-card-v mono", id }, "–");
-    const s = h("p", { class: "lr-card-s", id: `${id}-s` }, "");
-    return { el: h("div", { class: "lr-card" }, h("p", { class: "lr-card-k" }, h("span", { class: "lr-long" }, label), h("span", { class: "lr-short", "aria-hidden": "true" }, short)), v, s), v, s };
-  };
+  const card = numCard;
   const cInv = card("m4pv-invested", "Total disetor", "Disetor");
   const cBtc = card("m4pv-btc", "BTC terkumpul", "BTC");
   const cVal = card("m4pv-value", "Nilai portofolio", "Nilai");
@@ -95,9 +87,8 @@ export function m4pVisual(stage: Stage): LevelVisual {
     stop();
     if (!data) return;
     const pts = data.points;
-    const first = pts[0].t, last = pts[pts.length - 1].t;
-    const sp = SPANS.find((s) => s.id === span)!;
-    const start = sp.years ? Math.max(first, last - sp.years * 365 * DAY) : first;
+    const last = pts[pts.length - 1].t;
+    const start = spanStart(pts, span);
     const inp = { amount: Number(amount.value), interval: interval.value as Interval, start, end: last };
     const err = validateDca(pts, inp);
     rangePts = pts.filter((p) => p.t >= Math.floor(start / DAY) * DAY && p.t <= last);
@@ -132,18 +123,14 @@ export function m4pVisual(stage: Stage): LevelVisual {
       markers: res && n <= MAX_MARKERS ? res.purchases.map((p) => ({ t: p.priceT, v: p.price })) : [],
       label: s ? `${ill}Grafik harga BTC dalam USD per BTC (skala ${log.checked ? "logaritmik" : "linear"}), ${fmtDate(s.first.t)} sampai ${fmtDate(s.last.t)}: dari ${usdAuto(s.first.p)} ke ${usdAuto(s.last.p)} (${fmtPct(s.change)}), terendah ${usdAuto(s.min.p)}, tertinggi ${usdAuto(s.max.p)}.${n ? ` ${fmt(n)} tanggal beli DCA${n <= MAX_MARKERS ? " ditandai titik oranye" : ""}.` : ""}` : "Grafik kosong",
     });
-    const m = data.meta;
     const axes = `X: tanggal UTC · Y: USD/BTC, ${log.checked ? "log" : "linear"}${n && n <= MAX_MARKERS ? " · titik = tanggal beli" : ""}.`;
-    if (!m) fill(src, h("b", { class: "bad" }, "DATA ILUSTRASI: deret acak buatan, BUKAN harga Bitcoin. "), axes);
-    else fill(src, `Sumber: ${m.source_label} · diambil ${utc(m.fetched_at)} · `, m.stale ? h("b", { class: "bad", "data-stale": "1" }, `DATA BASI${m.stored_at ? ` (tersimpan ${utc(m.stored_at)})` : ""} · `) : "", m.truncated ? "hanya 365 hari terakhir · " : "", axes);
+    fill(src, ...sourceLine(data, axes));
   }
 
   // ---------- Gambar ----------
   const view = (): DcaView => ({ kind: "dca", dataKey, cols, coins, shown, maxColBtc, illustration: !!data && !data.meta });
 
   let cursorAt: number | null = null;
-  /** Tulis teks hanya bila berubah (menulis DOM memicu layout; pemutaran memanggil ini 10×/detik). */
-  const setText = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
   function render(full: boolean) {
     stage.levelView(ROOM, view());
     const g = res ? dcaProgress(res, cum, shown) : null;

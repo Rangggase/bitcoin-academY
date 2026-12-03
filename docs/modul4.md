@@ -3,7 +3,7 @@
 > **Aturan keras modul ini:** tidak ada sinyal beli atau jual dan tidak ada rekomendasi investasi. Setiap halaman modul (ruang modul, halaman level, dan setiap widget) memuat catatan bahwa hasilnya **simulasi edukatif** atas data masa lalu. Teks catatan ada di satu tempat: `frontend/src/content/eduNote.ts`.
 
 ## Status level
-- **Pemula, Menengah, Mahir, Expert:** tersedia (konten + widget). Visual level: Pemula selesai (grafik harga 2D utama + kartu DCA + lapisan 3D koin per periode, lihat `docs/tahap5-visual-level.md` bagian 10); Menengah, Mahir, Expert belum.
+- **Pemula, Menengah, Mahir, Expert:** tersedia (konten + widget). Visual level: Pemula selesai (grafik harga 2D utama + kartu DCA + lapisan 3D koin per periode, lihat `docs/tahap5-visual-level.md` bagian 10); Menengah selesai (grafik 2D DCA vs lump sum + dua jalur cahaya 3D sejajar, bagian 11); Mahir dan Expert belum.
 
 ## Level Pemula
 - **Bagian:** dari mana "harga Bitcoin" berasal (bursa, agregator; harga tidak ada di blockchain), alur data browser → backend → cache → API publik → cadangan, membaca fluktuasi (persentase, skala logaritmik, turun 50% butuh naik 100%), kalkulator DCA, dan batasan simulasi. 2 widget, 5 latihan, 5 checklist, kuis 8 soal, 5 sumber, 7 istilah glosarium baru.
@@ -51,7 +51,7 @@
 - Penulisan SQLite berjalan sinkron di dalam endpoint async (beberapa milidetik untuk ±6.500 baris); cukup untuk aplikasi belajar lokal.
 - Batas laju CoinGecko publik tidak didokumentasikan pasti; diuji hanya dengan 429 tiruan.
 - Pembaca layar belum diuji secara formal; baru teks alternatif, label, dan axe.
-- Visual level Pemula (bagian 10 `docs/tahap5-visual-level.md`): zona Visual memuat grafik harga 2D (utama) dengan sumber, waktu pengambilan, sumbu, dan satuan; hasil DCA sebagai kartu angka; dan tumpukan koin 3D per bulan/kuartal/semester/tahun. Level Menengah, Mahir, dan Expert belum punya visual 3D.
+- Visual level Pemula (bagian 10 `docs/tahap5-visual-level.md`): zona Visual memuat grafik harga 2D (utama) dengan sumber, waktu pengambilan, sumbu, dan satuan; hasil DCA sebagai kartu angka; dan tumpukan koin 3D per bulan/kuartal/semester/tahun. Visual level Menengah (bagian 11): grafik 2D nilai DCA, nilai lump sum, dan setoran DCA (utama), kartu angka, tabel padanan, dan dua jalur cahaya 3D sejajar dengan skala sama (atas DCA, bawah lump sum) yang merambat sepanjang sumbu waktu. Perbandingan dalam Rupiah tetap di widget Materi. Level Mahir dan Expert belum punya visual 3D.
 
 ## Level Menengah
 - **Bagian (7):**

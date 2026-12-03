@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView | DcaView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView | DcaView | RaceView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -273,5 +273,23 @@ export interface DcaView {
   shown: number;
   /** Kolom terbesar (BTC): tinggi tumpukan dinormalkan terhadap ini, linear. */
   maxColBtc: number;
+  illustration: boolean;
+}
+
+// ---------- Modul 4 Menengah: DCA vs lump sum sebagai dua jalur cahaya (SIMULASI atas data harga) ----------
+export interface RaceView {
+  kind: "race";
+  /** Berubah bila deret berubah → bangun ulang geometri jalur (sekali per data). */
+  dataKey: string;
+  /** Deret yang sudah dicuplik (≤ 600 titik, titik pertama dan terakhir selalu ada), urut waktu. */
+  t: number[];
+  dca: number[];
+  lump: number[];
+  invested: number[]; // setoran DCA kumulatif
+  total: number; // total uang (= setoran lump sum)
+  /** Skala bersama kedua jalur: nilai tertinggi (nilai atau setoran) di kedua deret. Tinggi jalur linear terhadap ini. */
+  maxV: number;
+  /** Indeks cuplikan terakhir yang sudah "dilalui" cahaya (pemutaran). */
+  head: number;
   illustration: boolean;
 }

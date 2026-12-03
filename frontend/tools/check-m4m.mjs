@@ -225,6 +225,8 @@ const cell = async (page, r, c) => text(page, `#cmp-table tbody tr:nth-child(${r
   await page.addInitScript(init, PEMULA_DONE);
   await mock(page);
   await page.goto(BASE + "#/modul/m4/menengah");
+  // Level ini kini ruang level tiga zona: di ponsel tab Visual terbuka lebih dulu, jadi buka tab Materi.
+  await page.locator("#lr-tab-materi").click();
   await page.waitForSelector("#cmp-table", { timeout: 20000 });
   await page.waitForSelector("#pl-log", { timeout: 10000 });
   await page.locator("#dca-lumpsum").scrollIntoViewIfNeeded();

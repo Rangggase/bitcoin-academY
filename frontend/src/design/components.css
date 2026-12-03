@@ -300,8 +300,10 @@ body[data-scene="2d"] .lr-labels { display: none; }
 .lr-play .btn, .lr-play button { min-height: 40px; }
 .lr-head-top .check { font-size: var(--fs-12); margin: 0; }
 .lr-short { display: none; }
-.lr-has-head .lr-controls { container-type: inline-size; }
-@container (max-width: 470px) { .lr-long { display: none; } .lr-short { display: inline; } }
+.lr-has-head .lr-controls { container: lrctl / inline-size; }
+.lr-has-head .lr-head { container: lrhead / inline-size; }
+@container lrctl (max-width: 470px) { .lr-long { display: none; } .lr-short { display: inline; } }
+@container lrhead (max-width: 430px) { .lr-long { display: none; } .lr-short { display: inline; } }
 /* Layar sempit: zona Visual lebih tinggi dari layar agar grafik, scene, dan kendali sama-sama punya ruang (digulir). */
 @media (max-width: 899px) { .lr-has-head .lr-visual { height: calc(100vh - 170px + 190px); } }
 @media (max-width: 599px) { .lr-card-s { font-size: 10px; } .lr-card { padding: .2rem .3rem; } .lr-card-v { font-size: var(--fs-12); } .lr-row3 { gap: .3rem; } }
