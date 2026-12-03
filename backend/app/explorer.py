@@ -251,3 +251,33 @@ async def recent_blocks(client: EsploraClient, limit: int = 10) -> dict:
     blocks = [_block(b) for b in data[:limit] if isinstance(b, dict)]
     blocks.sort(key=lambda b: b["height"])
     return {"blocks": blocks, "tip_height": blocks[-1]["height"] if blocks else None}
+
+
+_HEX160 = re.compile(r"^[0-9a-f]{160}$")
+
+
+async def tx_proof(client: EsploraClient, txid: str) -> dict:
+    """Bukti bahwa transaksi ada di sebuah blok: header 80 byte + cabang Merkle (Esplora /tx/:txid/merkle-proof).
+
+    Backend hanya memeriksa BENTUK data; browser menghitung ulang hash header, proof of work, dan akar Merkle sendiri.
+    """
+    st = await client._get(f"/tx/{txid}/status", ttl=10.0)
+    if not isinstance(st, dict):
+        raise ExplorerError(502, "Status transaksi dari explorer tidak valid.")
+    if not st.get("confirmed"):
+        raise ExplorerError(409, "Transaksi belum terkonfirmasi (atau belum dikenal explorer): belum ada blok yang memuatnya, jadi belum ada bukti Merkle.")
+    block_hash = str(st.get("block_hash", "")).lower()
+    if not _HEX64.match(block_hash):
+        raise ExplorerError(502, "Hash blok dari explorer tidak valid.")
+    proof, header = await asyncio.gather(client._get(f"/tx/{txid}/merkle-proof", ttl=300.0), client._get(f"/block/{block_hash}/header", ttl=3600.0, as_text=True))
+    header = str(header).strip().lower()
+    if not _HEX160.match(header):
+        raise ExplorerError(502, "Header blok dari explorer bukan 80 byte heksadesimal.")
+    if not isinstance(proof, dict):
+        raise ExplorerError(502, "Bukti Merkle dari explorer tidak valid.")
+    merkle = [str(x).lower() for x in proof.get("merkle", []) if isinstance(x, str)]
+    pos, height = proof.get("pos"), proof.get("block_height")
+    if (not all(_HEX64.match(m) for m in merkle) or len(merkle) != len(proof.get("merkle", [])) or len(merkle) > 32
+            or not isinstance(pos, int) or isinstance(pos, bool) or pos < 0 or not isinstance(height, int) or isinstance(height, bool)):
+        raise ExplorerError(502, "Bukti Merkle dari explorer tidak valid.")
+    return {"txid": txid, "block_hash": block_hash, "block_height": height, "header_hex": header, "merkle": merkle, "pos": pos}

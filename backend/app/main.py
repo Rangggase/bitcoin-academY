@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from .addrcheck import AddressError, validate_address
 from .config import NetworkNotAllowed, load_config, resolve_network
-from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, recent_blocks, tx_status
+from .explorer import EsploraClient, ExplorerError, TTLCache, address_summary, fees_summary, recent_blocks, tx_proof, tx_status
 from .noderoutes import router as node_router
 from .onchain import router as onchain_router
 from .prices import router as price_router
@@ -163,6 +163,25 @@ async def tx_info(txid: str, request: Request, network: str | None = None) -> di
             raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan di explorer jaringan ini: belum disiarkan, sudah dibuang dari mempool, atau jaringan salah (signet vs testnet4).") from e
         raise _map_explorer_error(e) from e
     return {"network": net_id, "network_label": net.label, "explorer_url": f"{net.explorer_web}/tx/{t}" if net.explorer_web else None, **data}
+
+
+@app.get("/api/tx/{txid}/proof")
+async def tx_block_proof(txid: str, request: Request, network: str | None = None) -> dict:
+    """Header blok + bukti Merkle untuk transaksi yang sudah terkonfirmasi (baca-saja, Capstone)."""
+    t = txid.strip().lower()
+    if not TXID_RE.match(t):
+        raise HTTPException(status_code=400, detail="txid harus 64 karakter heksadesimal.")
+    net_id, net = _network_with_explorer(network)
+    try:
+        async with _http_client(request) as http:
+            data = await tx_proof(EsploraClient(net.explorer_api, http, _cache(request)), t)
+    except ExplorerError as e:
+        if e.status == 404:
+            raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan di explorer jaringan ini.") from e
+        if e.status == 409:
+            raise HTTPException(status_code=409, detail=e.message) from e
+        raise _map_explorer_error(e) from e
+    return {"network": net_id, "network_label": net.label, "explorer_url": f"{net.explorer_web}/block/{data['block_hash']}" if net.explorer_web else None, **data}
 
 
 class BroadcastRequest(BaseModel):
