@@ -54,7 +54,7 @@ Lihat `README.md` di akar proyek.
   - Kalkulator serangan mengikuti model whitepaper, yang mengabaikan jeda jaringan dan selfish mining (topik Expert).
   - Tanggal halving mendatang hanya perkiraan.
   - Aturan khusus testnet (min-difficulty, BIP94) hanya dijelaskan, tidak dihitung.
-  - Visual 3D level ini belum dibuat.
+  - Visual 3D level ini: SIMULASI jaringan enam node (mempool, fork, reorg) dan garis waktu halving; lihat `docs\tahap5-visual-level.md` bagian 8.
   - Tautan sumber primer diperiksa sekali dengan HTTP (semua 200) pada saat penulisan.
 
 ## Level Expert (tersedia): model keamanan dan batas desain
@@ -78,4 +78,4 @@ Lihat `README.md` di akar proyek.
   - Kapasitas adalah batas atas kasar (semua blok penuh, transaksi seragam).
   - Simulasi kanal tanpa fee, HTLC, anchor output, atau transaksi nyata.
   - Status BIP54 ditulis sesuai teks BIP saat pemeriksaan: “Complete”, belum aktif di mainnet. Periksa ulang bila berubah.
-  - Visual 3D level ini belum dibuat.
+  - Visual 3D level ini: SIMULASI "jaringan jujur vs penyerang" (double spend dan selfish mining langkah demi langkah); lihat `docs\tahap5-visual-level.md` bagian 9.

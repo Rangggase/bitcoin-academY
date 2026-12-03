@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -238,4 +238,23 @@ export interface NetView {
   waves: NetWaveView[];
   reorg: NetReorgView | null; // reorg terakhir di Node Anda (untuk animasi)
   halving: { height: number; eras: HalvingEraView[] };
+}
+
+// ---------- Modul 1 Expert: jaringan jujur vs penyerang (SIMULASI) ----------
+/** lane: 0 = rantai utama; +1 = cabang jujur yang bersaing; −1 = cabang penyerang; ±2 = yatim (jujur di atas, penyerang di bawah). */
+export interface AtkBlockView { id: string; owner: "jujur" | "penyerang" | "awal"; height: number; lane: number; status: "utama" | "rahasia" | "publik" | "yatim"; tx: "tx-bayar" | "tx-balik" | null }
+export interface AtkBarView { key: string; label: string; short: string; pct: number; tone: "danger" | "orange" | "cyan" }
+export interface AttackView {
+  kind: "attack";
+  scenario: "double" | "selfish";
+  step: number;
+  share: number; // porsi hashrate penyerang (0..1)
+  blocks: AtkBlockView[];
+  /** Double spend: blok jujur yang memuat tx-bayar, konfirmasinya, dan apakah barang sudah dikirim. */
+  merchant: { block: string | null; conf: number; z: number; delivered: boolean; voided: boolean } | null;
+  outcome: "menang" | "gagal" | null;
+  tie: boolean;
+  bars: AtkBarView[];
+  fairPct: number | null; // garis porsi adil (selfish: = hashrate pool)
+  eventKey: string; // berubah saat cabang diselesaikan (rilis, reorg, yatim) → animasi
 }

@@ -121,6 +121,8 @@ const pct = (s) => Number((s ?? "").replace(/\./g, "").replace(",", "."));
   const page = await ctx.newPage();
   await page.addInitScript(init, PROGRESS);
   await page.goto(BASE + "#/modul/m1/expert");
+  // Ruang level di layar sempit membuka tab Visual lebih dulu; materi ada di tab Materi.
+  await page.getByRole("tab", { name: "Materi" }).click();
   await page.waitForSelector("#lightning", { timeout: 20000 });
   for (let i = 0; i < 2; i++) await page.locator("#ln-pay-ab").click();
   await page.locator("#ln-cheat").click();
