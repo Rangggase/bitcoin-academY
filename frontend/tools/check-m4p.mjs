@@ -149,6 +149,8 @@ const setDca = async (page, { amount, interval, start, end }) => {
   await page.addInitScript(init);
   await mock(page);
   await page.goto(BASE + "#/modul/m4/pemula");
+  // Level ini memakai ruang level tiga zona; di layar sempit tab Visual terbuka lebih dulu.
+  await page.locator("#lr-tab-materi").click();
   await page.waitForSelector("#dca", { timeout: 20000 });
   await page.waitForFunction(() => /Data harga tersedia/.test(document.querySelector("#dca-status")?.textContent ?? ""), null, { timeout: 10000 });
   await page.locator("#dca").scrollIntoViewIfNeeded();

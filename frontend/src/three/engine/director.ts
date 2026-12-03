@@ -17,6 +17,8 @@ export interface RoomContext {
   reduced: boolean;
   pixelRatio: number;
   portrait: () => boolean;
+  /** Rasio lebar/tinggi persegi tempat scene dipaskan (setViewRect dengan y dan h), atau null bila tidak dipaskan. */
+  fitAspect?: () => number | null;
   invalidate: () => void;
   compile: () => void; // kompilasi shader baru di latar
   retarget?: (roomId: string) => void; // pose ruang berubah: terbang ke pose baru bila ruang itu aktif
@@ -90,6 +92,7 @@ export class Director {
     this.ctx = {
       q, reduced: opts.reduced, pixelRatio: r.getPixelRatio(),
       portrait: () => !this.fitRect() && (canvas.clientWidth || innerWidth) < (canvas.clientHeight || innerHeight),
+      fitAspect: () => { const f = this.fitRect(); return f ? f.w / f.h : null; },
       invalidate: () => this.invalidate(),
       compile: () => void r.compileAsync(this.scene, this.camera).then(() => this.invalidate()),
       retarget: (id) => { if (this.active?.id === id) this.retarget(); },

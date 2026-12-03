@@ -2,7 +2,7 @@
 // warna lewat kelas CSS (CSP melarang atribut style). Ukuran mengikuti lebar wadah, digambar ulang saat wadah berubah.
 import { extent, max, min } from "d3-array";
 import { scaleLinear, scaleLog, scaleUtc } from "d3-scale";
-import { curveStepAfter, line } from "d3-shape";
+import { area, curveStepAfter, line } from "d3-shape";
 
 const NS = "http://www.w3.org/2000/svg";
 type SvgAttrs = Record<string, string | number>;
@@ -19,6 +19,8 @@ export interface Series {
   cls: string; // kelas CSS untuk warna garis (mis. "ln-price")
   points: { t: number; v: number }[]; // t detik unix
   step?: boolean; // garis bertangga (mis. total disetor)
+  /** Isi area di bawah garis dengan gradasi (kelas CSS stop: pg-top/pg-bot). */
+  area?: boolean;
 }
 
 export interface ChartOpts {
@@ -28,6 +30,8 @@ export interface ChartOpts {
   yZero?: boolean;
   /** Domain Y tetap (mis. [−1, 1] untuk korelasi), agar skala tidak melebih-lebihkan perubahan kecil. */
   yDomain?: [number, number];
+  /** Jumlah kira-kira garis sumbu Y (bawaan 5); grafik pendek memakai lebih sedikit. */
+  yTicks?: number;
   /** Garis acuan horizontal (mis. 0). */
   refLine?: number;
   height?: number;
@@ -45,9 +49,14 @@ export interface Chart {
   dispose(): void;
 }
 
+let chartSeq = 0;
 export function lineChart(initial: ChartOpts): Chart {
   let o = initial;
   let cursorIdx: number | null = null;
+  const uid = `pg${++chartSeq}`;
+  /** Skala gambar terakhir: penanda pembaca digambar ulang sendiri tanpa menggambar ulang seluruh grafik. */
+  let drawn: { x: (d: Date) => number; y: (v: number) => number; useLog: boolean; lo: number; H: number; top: number } | null = null;
+  const cg = svgEl("g", { class: "pchart-cursor-g" });
   const wrap = document.createElement("div");
   wrap.className = "pchart";
   const svg = svgEl("svg", { role: "img", "aria-label": o.label, class: "pchart-svg" });
@@ -63,6 +72,7 @@ export function lineChart(initial: ChartOpts): Chart {
     svg.setAttribute("height", String(H));
     svg.setAttribute("aria-label", o.label);
     svg.replaceChildren();
+    drawn = null;
     const all = o.series.flatMap((s) => s.points);
     if (all.length < 2) { svg.append(svgEl("text", { x: 12, y: 24, class: "pchart-axis" }, "Data belum cukup untuk digambar.")); return; }
     const [t0, t1] = extent(all, (p) => p.t) as [number, number];
@@ -80,7 +90,7 @@ export function lineChart(initial: ChartOpts): Chart {
       const step = Math.ceil(all10.length / 7); // banyak dekade (mis. hashrate sejak 2009): tampilkan sebagian agar label tidak bertumpuk
       return all10.length >= 2 ? all10.filter((_, i) => i % step === 0) : (y as ReturnType<typeof scaleLog>).ticks(4);
     };
-    const yTicks = useLog ? logTicks() : (y as ReturnType<typeof scaleLinear>).ticks(5);
+    const yTicks = useLog ? logTicks() : (y as ReturnType<typeof scaleLinear>).ticks(o.yTicks ?? 5);
     for (const v of yTicks) {
       const yy = y(v);
       g.append(svgEl("line", { x1: m.left, x2: width - m.right, y1: yy, y2: yy, class: "pchart-grid" }));
@@ -96,6 +106,13 @@ export function lineChart(initial: ChartOpts): Chart {
     if (o.refLine !== undefined && (!useLog || (o.refLine >= Math.min(d0, d1) && o.refLine <= Math.max(d0, d1)))) g.append(svgEl("line", { x1: m.left, x2: width - m.right, y1: y(o.refLine), y2: y(o.refLine), class: "pchart-ref" }));
     // Garis
     for (const s of o.series) {
+      if (s.area && s.points.length > 1) {
+        const grad = svgEl("linearGradient", { id: `${uid}-${s.id}`, x1: 0, y1: 0, x2: 0, y2: 1 }, svgEl("stop", { offset: 0, class: "pg-top" }), svgEl("stop", { offset: 1, class: "pg-bot" }));
+        g.append(svgEl("defs", {}, grad));
+        const base = useLog ? (y.domain() as [number, number])[0] : Math.max(Math.min(0, lo), (y.domain() as [number, number])[0]);
+        const ag = area<{ t: number; v: number }>().x((p) => x(new Date(p.t * 1000))).y0(y(base)).y1((p) => y(useLog ? Math.max(p.v, lo) : p.v));
+        g.append(svgEl("path", { d: ag(s.points) ?? "", class: "pchart-area", fill: `url(#${uid}-${s.id})` }));
+      }
       const gen = line<{ t: number; v: number }>().x((p) => x(new Date(p.t * 1000))).y((p) => y(useLog ? Math.max(p.v, lo) : p.v));
       if (s.step) gen.curve(curveStepAfter);
       g.append(svgEl("path", { d: gen(s.points) ?? "", class: `pchart-line ${s.cls}`, "data-series": s.id }));
@@ -103,16 +120,9 @@ export function lineChart(initial: ChartOpts): Chart {
     for (const mk of o.markers ?? []) g.append(svgEl("circle", { cx: x(new Date(mk.t * 1000)), cy: y(mk.v), r: 2.5, class: "pchart-marker" }));
     // Penanda pembaca
     const base = o.series[0]?.points ?? [];
-    if (cursorIdx !== null && base[cursorIdx]) {
-      const p = base[cursorIdx];
-      const xx = x(new Date(p.t * 1000));
-      g.append(svgEl("line", { x1: xx, x2: xx, y1: m.top, y2: H - m.bottom, class: "pchart-cursor" }));
-      for (const s of o.series) {
-        const q = s.points[cursorIdx];
-        if (q) g.append(svgEl("circle", { cx: xx, cy: y(useLog ? Math.max(q.v, lo) : q.v), r: 4, class: `pchart-dot ${s.cls}` }));
-      }
-    }
-    svg.append(g);
+    drawn = { x, y, useLog, lo, H: H - m.bottom, top: m.top };
+    svg.append(g, cg);
+    drawCursor();
     // Arahkan penunjuk → kirim indeks terdekat ke pendengar (slider pembaca).
     svg.onpointermove = (ev: PointerEvent) => {
       const r = svg.getBoundingClientRect();
@@ -124,13 +134,26 @@ export function lineChart(initial: ChartOpts): Chart {
     };
   };
 
+  function drawCursor() {
+    cg.replaceChildren();
+    const base = o.series[0]?.points ?? [];
+    if (!drawn || cursorIdx === null || !base[cursorIdx]) return;
+    const { x, y, useLog, lo } = drawn;
+    const xx = x(new Date(base[cursorIdx].t * 1000));
+    cg.append(svgEl("line", { x1: xx, x2: xx, y1: drawn.top, y2: drawn.H, class: "pchart-cursor" }));
+    for (const s of o.series) {
+      const q = s.points[cursorIdx];
+      if (q) cg.append(svgEl("circle", { cx: xx, cy: y(useLog ? Math.max(q.v, lo) : q.v), r: 4, class: `pchart-dot ${s.cls}` }));
+    }
+  }
+
   const ro = new ResizeObserver(() => { if (Math.floor(wrap.clientWidth) !== width) draw(); });
   ro.observe(wrap);
   queueMicrotask(draw);
   return {
     el: wrap,
     update(n) { o = n; cursorIdx = null; draw(); },
-    cursor(i) { cursorIdx = i; draw(); },
+    cursor(i) { cursorIdx = i; drawCursor(); },
     dispose() { ro.disconnect(); },
   };
 }

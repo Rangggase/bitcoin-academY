@@ -87,7 +87,7 @@ export interface PipeView {
 }
 
 /** Penjaga terakhir sebelum data dikirim ke canvas: tolak bila ada teks yang tidak diizinkan. */
-export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView, forbidden: string[]): void {
+export function assertPublicView(v: ChainView | PipeView | MineView | HdView | CoinView | MachineView | CurveView | VaultView | MempoolView | StudioView | NetView | AttackView | DcaView, forbidden: string[]): void {
   const s = JSON.stringify(v);
   for (const f of forbidden) if (f && f.length >= 8 && s.includes(f)) throw new Error("Nilai rahasia tidak boleh masuk ke tampilan 3D.");
 }
@@ -257,4 +257,21 @@ export interface AttackView {
   bars: AtkBarView[];
   fairPct: number | null; // garis porsi adil (selfish: = hashrate pool)
   eventKey: string; // berubah saat cabang diselesaikan (rilis, reorg, yatim) → animasi
+}
+
+// ---------- Modul 4 Pemula: koin DCA yang terkumpul per periode (SIMULASI atas data harga) ----------
+/** Satu kolom = satu rentang kalender (bulan, kuartal, semester, atau tahun). btc = jumlah BTC yang dibeli di kolom itu. */
+export interface DcaColView { key: string; label: string; short: string; start: number; count: number; usd: number; btc: number; minPrice: number; maxPrice: number }
+export interface DcaView {
+  kind: "dca";
+  /** Berubah bila deret koin berubah (rentang, interval, nominal, sumber data) → susun ulang tumpukan. */
+  dataKey: string;
+  cols: DcaColView[];
+  /** Satu entri per pembelian, urut waktu: kolom tujuan dan BTC yang didapat. */
+  coins: { col: number; btc: number }[];
+  /** Jumlah pembelian yang sudah "dijatuhkan" (pemutaran). */
+  shown: number;
+  /** Kolom terbesar (BTC): tinggi tumpukan dinormalkan terhadap ini, linear. */
+  maxColBtc: number;
+  illustration: boolean;
 }
