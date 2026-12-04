@@ -1,7 +1,9 @@
-# Tahap 5: Visual per level, laporan (bagian 1–4)
+# Tahap 5: Visual per level, laporan (bagian 1–14i)
 
-Status: **bagian 1–4 selesai** (Modul 1 Pemula, Modul 2 Pemula, Modul 1 Menengah, Modul 2 Menengah, Modul 3 Pemula). Bagian berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026.
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14i). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 4 Des 2026 (bagian 14i).
+
+Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
 ## Ruang level: Materi · Visual · Data
 - Level yang sudah punya visual memakai tata letak tiga zona:
