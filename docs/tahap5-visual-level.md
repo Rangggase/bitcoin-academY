@@ -760,6 +760,45 @@ Setelah gambar pertama, widget dibangun dalam task terpisah; yang terpanjang 183
 - Perbaikan yang berarti: jangan menggambar scene sebelum `compileAsync` selesai, dan kompilasi juga pass efek (bloom dan lainnya) di latar. Akibatnya scene akan tampil sedikit lebih lambat (perkiraan ±0,1–0,2 dtk) agar halaman tidak membeku. Ini keputusan rancangan dan belum dibuat.
 - `computeBoundingSphere` dan `onBeforeRender` pertama bisa dipindah ke waktu bangun atau dihindari dengan bola batas tetap. Ini belum diukur per ruang.
 
+## Bagian 14h: Gerbang kompilasi shader (keputusan pemilik proyek: scene boleh tampil sedikit lebih lambat)
+**Perubahan (`three/engine/director.ts`):**
+- **Gerbang.** Frame pertama Director tidak menggambar. Ia memulai `compileAsync` untuk scene, sekaligus untuk materi semua pass pasca-proses, termasuk pass di dalam efek (luminance, mipmap blur bloom).
+  - Materi itu dikumpulkan oleh `postMaterials()`, karena pustaka tidak menyediakan daftarnya.
+  - Gambar pertama baru dibuat setelah semuanya siap (KHR_parallel_shader_compile), atau setelah batas aman `WARM_MAX_MS` = 1,5 dtk.
+  - Lama gerbang dicatat di `canvas.dataset.warmMs`.
+- **Segitiga layar penuh untuk kompilasi** hanya membawa `position` dan `uv`, sama dengan milik postprocessing. Percobaan pertama dengan `PlaneGeometry` menambah `HAS_NORMAL`, sehingga kunci program berbeda: 4 program tetap ditautkan saat gambar pertama, dan 6 program terkompilasi sia-sia.
+- Kompilasi berikutnya (ruang yang dibangun ulang, prewarm ruang lain) tidak berubah.
+
+**Hasil:**
+- Cara ukur: masuk ke level lewat klik tautan dari glosarium, build produksi lama vs baru, profil browser baru, Intel UHD.
+- "Link sesudah" = jumlah program yang ditautkan setelah gambar pertama.
+
+| Browser · level · kualitas | Blokir terbesar saat scene mulai | Link sesudah | Gambar pertama |
+|---|---|---|---|
+| Chrome · M2 Mahir · Sedang (2×) | 149–153 → 38–89 ms | 14 → 0 | +138–152 ms |
+| Edge · M2 Mahir · Sedang (2×) | 122–133 → ≤66 ms (frame scene hilang) | 14 → 0 | +99–103 ms |
+| Chromium · M2 Mahir · Sedang (2×) | 97–109 → 0 ms | 14 → 0 | +49–64 ms |
+| Chrome · M2 Mahir · Tinggi | 164 → 58 ms | 14 → 0 | +117 ms |
+| Chrome · M2 Mahir · Rendah | 82 → 39 ms | 5 → 0 | +33 ms |
+| Chrome · M4 Expert · Sedang | 199 → 30 ms | 12 → 0 | +49 ms |
+| Edge · M4 Expert · Sedang | 152 → 0 ms | 12 → 0 | +39 ms |
+| Chrome · M1 Pemula · Sedang | frame scene 183 ms hilang | 6 → 0 | +99 ms |
+
+- Gerbang berlangsung 48–110 ms.
+- Total program 16 → 18: dua materi bloom cadangan (`KawaseBlurMaterial`, `CopyMaterial`) ikut dikompilasi di latar walau tidak dipakai saat mipmap blur aktif. Biayanya hanya di latar.
+- Di M1 Pemula frame 151 ms (±280 ms) yang tersisa adalah frame muat halaman, bukan frame scene.
+- Stall Chromium 159 di ±1 dtk (bagian 14g) tetap ada, karena itu kerja driver saat gambar pertama, bukan penautan.
+
+**Uji:**
+- Unit 725 (59 berkas; 1 baru: `postMaterials` mengumpulkan EffectMaterial, Luminance, Downsampling, Upsampling tanpa duplikat). `tsc` bersih.
+- Regresi penuh di build produksi: 24 skrip `check-*` lulus, axe 16/16, galat halaman 0.
+- Gerak dikurangi tetap menggambar scene (32 draw dalam 2,5 dtk), lalu berhenti saat diam (+0 dalam 2 dtk berikutnya). Gerak normal tetap berjalan terus.
+
+**Belum diverifikasi:**
+- Browser tanpa KHR_parallel_shader_compile (mis. Firefox). Di sana `compileAsync` selesai segera dan biaya penautan kembali ke gambar pertama, seperti sebelumnya; ini belum diukur.
+- Ponsel sungguhan.
+- `computeBoundingSphere` dan `onBeforeRender` pertama (bagian 14g) belum ditangani.
+
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
 - uji di perangkat atau browser lain oleh pemilik proyek (ponsel sungguhan, Firefox, Safari, pembaca layar).

@@ -1,8 +1,8 @@
 // SceneDirector: SATU renderer WebGL, SATU scene, dan kamera yang terbang antar "ruang" (Group di lokasi berbeda).
 // Ruang yang tidak terlibat disembunyikan (tidak digambar). Renderer, pasca-proses, loop, ukuran, pointer, dan
 // penerbangan diurus di sini; ruang hanya membangun objek dan menyatakan pose kamera yang diinginkan.
-import { AmbientLight, Color, DirectionalLight, FogExp2, Group, HalfFloatType, LinearSRGBColorSpace, NoToneMapping, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
-import { BlendFunction, BloomEffect, ChromaticAberrationEffect, Effect, EffectComposer, EffectPass, NoiseEffect, RenderPass, VignetteEffect, VignetteTechnique } from "postprocessing";
+import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, FogExp2, Group, HalfFloatType, LinearSRGBColorSpace, Material, Mesh, NoToneMapping, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { BlendFunction, BloomEffect, ChromaticAberrationEffect, Effect, EffectComposer, EffectPass, NoiseEffect, Pass, RenderPass, VignetteEffect, VignetteTechnique } from "postprocessing";
 import { color as C } from "../../design/tokens";
 import { QUALITY, type QualityLevel, type QualityParams } from "../../settings/quality";
 import { easeInOut, flightControl, flightDuration, quadBezier } from "../data/orbit";
@@ -50,6 +50,29 @@ export interface DirectorOptions {
 
 export const col = (k: keyof typeof C) => new Color(C[k]);
 
+/** Batas tunggu gerbang kompilasi: lewat dari ini scene tetap digambar (shader yang belum siap ditunggu seperti dulu). */
+export const WARM_MAX_MS = 1500;
+
+/**
+ * Semua materi layar penuh milik pass pasca-proses, termasuk pass di dalam efek (mis. luminance dan mipmap blur bloom).
+ * Ditelusuri lewat properti objek karena pustaka tidak menyediakan daftarnya; Set mencegah putaran.
+ */
+export function postMaterials(passes: readonly Pass[]): Material[] {
+  const out = new Set<Material>();
+  const seen = new Set<object>();
+  const walk = (o: unknown, depth: number): void => {
+    if (!o || typeof o !== "object" || seen.has(o) || depth > 3) return;
+    seen.add(o);
+    if (o instanceof Material) { out.add(o); return; }
+    if (Array.isArray(o)) { for (const x of o) walk(x, depth); return; }
+    if (!(o instanceof Pass) && !(o instanceof Effect)) return;
+    if (o instanceof Pass && o.fullscreenMaterial) out.add(o.fullscreenMaterial);
+    for (const v of Object.values(o)) if (v instanceof Material || v instanceof Pass || v instanceof Effect || Array.isArray(v)) walk(v, depth + 1);
+  };
+  for (const p of passes) walk(p, 0);
+  return [...out];
+}
+
 
 export class Director {
   readonly renderer: WebGLRenderer;
@@ -75,6 +98,10 @@ export class Director {
   private ro: ResizeObserver;
   private camTgt = new Vector3();
   private listeners: [EventTarget, string, EventListener][] = [];
+  // Gerbang kompilasi: frame pertama TIDAK menggambar sampai shader scene dan pasca-proses selesai dikompilasi di latar
+  // (KHR_parallel_shader_compile). Tanpa gerbang, gambar pertama menunggu penautan ±16 program di thread utama
+  // (terukur blokir 130–250 ms di Chrome/Edge). Scene tampil sedikit lebih lambat, halaman tetap responsif.
+  private warm: "belum" | "proses" | "siap" = "belum";
 
   constructor(private canvas: HTMLCanvasElement, private opts: DirectorOptions) {
     const q = QUALITY[opts.quality];
@@ -316,9 +343,37 @@ export class Director {
     this.camTgt.copy(tgt);
   }
 
+  private warmUp(): void {
+    this.warm = "proses";
+    const t0 = performance.now();
+    // Segitiga layar penuh dengan atribut yang SAMA seperti milik postprocessing (position + uv, tanpa normal): atribut
+    // lain mengubah kunci program (mis. HAS_NORMAL) sehingga shader yang dikompilasi di sini tidak terpakai.
+    const quad = new BufferGeometry();
+    quad.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    quad.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
+    const post = new Scene();
+    for (const m of postMaterials(this.composer.passes)) {
+      const mesh = new Mesh(quad, m);
+      mesh.frustumCulled = false;
+      post.add(mesh);
+    }
+    const done = () => {
+      if (this.warm === "siap" || this.disposed) return;
+      this.warm = "siap";
+      this.canvas.dataset.warmMs = String(Math.round(performance.now() - t0));
+      post.clear();
+      quad.dispose();
+      this.invalidate();
+    };
+    const r = this.renderer;
+    Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(post, this.camera)]).then(done, done);
+    setTimeout(done, WARM_MAX_MS);
+  }
+
   private frame(now: number) {
     this.raf = 0;
     if (this.disposed || this.paused || document.hidden) return;
+    if (this.warm !== "siap") { if (this.warm === "belum") this.warmUp(); return; } // done() memanggil invalidate()
     const state = this.opts.reduced ? "aktif" : idleState(performance.now() - this.lastActivity, !!this.flight);
     if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; }
     if (state === "diam") return; // render berhenti; invalidate() berikutnya menjalankan loop lagi
