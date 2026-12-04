@@ -672,7 +672,66 @@ Pemilik proyek tidak bisa menguji di perangkat lain, jadi pengukuran dilakukan d
 - Saat level dibuka langsung lewat URL (muat halaman penuh), ada satu frame 450–750 ms di awal. Isinya evaluasi modul utama 190–470 ms, termasuk forced layout sekitar 130–170 ms.
 - Ini tidak khas M1 Mahir: M2 Mahir 400–470 ms skrip, M4 Pemula di bawah ambang.
 - Biasanya muncul pada halaman ke-2 dan ke-3 dalam browser yang sama, bukan yang pertama. Pada build tanpa minify polanya berbeda (yang panjang justru `import.then` dan frame pertama scene di halaman pertama).
-- Ini biaya sekali saat halaman dimuat, sebelum pengguna berinteraksi. Navigasi di dalam aplikasi (tanpa muat ulang) belum diukur.
+- Ini biaya sekali saat halaman dimuat, sebelum pengguna berinteraksi. Navigasi di dalam aplikasi (tanpa muat ulang) belum diukur. Ditangani di bagian 14f.
+
+## Bagian 14f: Frame panjang saat level dibuka (widget Materi)
+**Cara:**
+- Trace Chromium dan profil CPU (CDP, sampel 100 µs) saat level dibuka lewat URL, pada build tanpa minify supaya nama fungsi terbaca.
+- Halaman ke-2 dalam browser yang sama, untuk ke-16 level.
+- A/B navigasi di dalam aplikasi dan centang checklist: build lama (`git stash`) vs baru, dua putaran.
+
+**Temuan:**
+- **Layout paksa.** Layout yang dipaksa (98 ms, 1.136 objek) berasal dari `focus()` ke `#konten` di `render()` (`main.ts`). Itu adalah layout pertama halaman yang memang harus terjadi sebelum gambar pertama; memindahkannya tidak mengurangi kerja, jadi tidak diubah.
+- **Widget Materi menjalankan kriptografi sungguhan secara sinkron saat dibangun, sebelum gambar pertama:**
+
+  | Widget | Level | Biaya | Isi |
+  |---|---|---|---|
+  | `sighashLabWidget` | M3 Expert | 540 ms | 42 + 6 verifikasi ECDSA dengan `core/ec` |
+  | `chainWidget` | M1 Menengah | 163 ms | penambangan rantai contoh |
+  | `taprootWidget` | M2 Expert | 103 ms | — |
+  | `rbfCpfpLabWidget` | M3 Mahir | 95 ms | — |
+  | `descriptorWidget` | M2 Expert | 57 ms | — |
+  | `passphraseWidget` | M2 Mahir | 52 ms | PBKDF2 2048 putaran |
+  | `schnorrWidget` | M2 Expert | 46 ms | — |
+  | `ecdsaWidget` | M2 Mahir | 45 ms | — |
+- **Centang di level yang sama ikut membayar biaya ini lagi.** Mencentang latihan atau checklist memanggil `rerender()` dan membangun ulang semua widget, kecuali empat widget berkeadaan. Akibatnya di M3 Expert setiap centang memakan ±530 ms.
+
+**Perubahan:**
+1. **Widget dibangun setelah gambar pertama** (`ui/pages.ts`, `deferredWidget`). Saat level baru dibuka, tiap widget diganti slot "Menyiapkan alat interaktif…" (`aria-busy`). Setelah frame berikutnya, slot diisi satu per task `setTimeout`. Widget yang halamannya sudah ditinggalkan tidak dibangun. Gambar ulang di level yang sama tetap sinkron, supaya tinggi halaman dan posisi gulir tidak berubah.
+2. **Semua widget disimpan selama pengguna tetap di level yang sama**, bukan hanya empat widget berkeadaan. Centang tidak lagi menghitung ulang, dan isian pengguna di widget tidak hilang. Cache tetap dibuang saat pengguna meninggalkan level.
+3. **Lab sighash berjalan di Web Worker** (`core/sighashWorker.ts`, `core/sighashAsync.ts`, dengan pola sama seperti Monte Carlo).
+   - Kunci acak sesaat dibuat dan dibuang di dalam Worker (`runSighashLabFresh`), tidak dikirim ke halaman.
+   - Bila Worker tidak tersedia, perhitungan sinkron yang sama dipakai sebagai cadangan.
+   - Hasil lama tetap tampil sampai hasil baru tiba; tombol dinonaktifkan selama menghitung.
+   - Kode verifikasinya tidak diubah.
+
+**Hasil (Intel UHD, Chromium Playwright, build tanpa minify):**
+
+| Ukuran | Sebelum | Sesudah |
+|---|---|---|
+| Frame modul saat level dibuka lewat URL | 127–714 ms (M3 Expert 714, M2 Expert 390, M1 Menengah 310, M2 Mahir 277, M3 Mahir 247) | 122–184 ms di ke-16 level |
+| Navigasi ke level dalam aplikasi, kerja sinkron: M3 Expert | 623–737 ms | 147–194 ms |
+| … M2 Expert | 303–397 ms | 218–225 ms |
+| … M1 Menengah | 230–261 ms | 208–228 ms |
+| Centang checklist, kerja sinkron: M3 Expert | 530–537 ms | 42–72 ms |
+| … M2 Expert | 204–277 ms | 29–91 ms |
+| … M1 Menengah | 198–271 ms | 66–82 ms |
+
+Setelah gambar pertama, widget dibangun dalam task terpisah; yang terpanjang 183 ms (rantai contoh M1 Menengah). Di M1 Menengah kerja navigasi sinkron hampir tidak berubah; sisanya kemungkinan pembangunan visual 3D level itu, tetapi belum diprofil.
+
+**Uji:**
+- Unit 724 (58 berkas; 2 baru untuk `runSighashLabAsync`: pola valid/batal sama dengan versi sinkron, dan tanda tangan berbeda tiap panggilan). `tsc` bersih, uji penjaga kunci lulus.
+- Regresi penuh di build produksi: 24 skrip `check-*` lulus, axe 16/16 level tanpa luapan, galat halaman 0.
+- Cek langsung M3 Expert di build produksi:
+  - Worker dimuat dan tabel 6 × 7 tampil dengan pola BIP143.
+  - Setelah tombol "kunci baru" ditekan, tanda tangan berganti dan pola tetap sama.
+  - 0 permintaan ke luar origin, 0 galat.
+
+**Belum diverifikasi atau belum ditangani:**
+- **Frame tanpa skrip sekitar 1 detik setelah level dibuka.** Panjangnya 300–470 ms, tanpa waktu blokir, dengan render 1–13 ms. Frame ini muncul di ke-16 level, baik sebelum maupun sesudah perubahan. Polanya sama dengan jeda proses GPU di bagian 14c; dugaan saya ini terkait pergantian scene ke ruang level, tetapi belum diselidiki.
+- **Widget lain dengan kriptografi** (rantai contoh, taproot, RBF/CPFP) masih berjalan di thread utama, 95–183 ms per task setelah gambar pertama. Tombol "ulang" di widget itu juga masih sinkron.
+- **Mode 2D (kualitas Mati):** tidak ada cache level, jadi centang tetap membangun ulang semua widget. Perilaku ini sama dengan sebelumnya.
+- Ponsel sungguhan, Firefox, dan Safari belum diukur.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

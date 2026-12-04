@@ -114,12 +114,45 @@ export function levelSceneId(m: ModuleId, l: LevelId): string | null {
 
 // Visual level dipakai ulang selama pengguna tetap di level yang sama (mencentang latihan menggambar ulang halaman,
 // tetapi rantai yang sedang diubah atau dompet yang sudah dibuat tidak boleh hilang).
-// Widget berkeadaan (pembuat transaksi: dompet uji + transaksi tersusun) juga disimpan di sini, supaya tidak hilang
-// saat halaman digambar ulang; ia dibuang bersama cache saat pengguna meninggalkan level.
+// Semua widget Materi juga disimpan di sini, supaya keadaannya (dompet uji, transaksi tersusun, isian pengguna) tidak
+// hilang dan hitungan awalnya (mis. 48 verifikasi ECDSA lab sighash, penambangan rantai contoh) tidak diulang tiap
+// centang; widget dibuang bersama cache saat pengguna meninggalkan level.
 let levelCache: { key: string; visual: LevelVisual; mem: LevelRoomMemory; widgets: Map<string, HTMLElement> } | null = null;
-const KEEP_WIDGETS = new Set(["txbuilder", "multisig-psbt", "taproot", "msstudio"]);
 
-export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerender: () => void, stage?: Stage): HTMLElement {
+// Saat level BARU dibuka, widget Materi dibangun SETELAH gambar pertama, satu per task: beberapa widget menghitung
+// kriptografi sungguhan saat dibuat (terukur 50–540 ms per widget), dan sebelumnya semuanya menahan gambar pertama
+// (frame 0,3–0,7 dtk). Gambar ulang di level yang sama (centang latihan/checklist) tetap sinkron, supaya tinggi halaman
+// dan posisi gulir tidak berubah.
+let rerendering = false;
+const widgetQueue: (() => void)[] = [];
+let widgetPump = false;
+function pumpWidgets(): void {
+  const job = widgetQueue.shift();
+  job?.();
+  if (widgetQueue.length) setTimeout(pumpWidgets, 0);
+  else widgetPump = false;
+}
+function deferredWidget(s: LevelContent["sections"][number], keep?: Map<string, HTMLElement>): HTMLElement {
+  const slot = h("div", { class: "widget widget-slot", "aria-busy": "true" }, h("p", { class: "note" }, "Menyiapkan alat interaktif…"));
+  widgetQueue.push(() => {
+    if (!slot.isConnected) return; // halaman sudah ditinggalkan atau digambar ulang sebelum giliran widget ini
+    const w = widgetEl(s);
+    if (w && keep) keep.set(s.id, w);
+    if (w) slot.replaceWith(w);
+    else slot.remove();
+  });
+  if (!widgetPump) {
+    widgetPump = true;
+    // Setelah frame berikutnya digambar; di tab tersembunyi requestAnimationFrame tertahan, jadi langsung pakai timer.
+    if (document.hidden) setTimeout(pumpWidgets, 0);
+    else requestAnimationFrame(() => setTimeout(pumpWidgets, 0));
+  }
+  return slot;
+}
+
+export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw: () => void, stage?: Stage): HTMLElement {
+  const again = rerendering;
+  const rerender = () => { rerendering = true; try { redraw(); } finally { rerendering = false; } };
   const c = getLevel(m, l);
   if (!c) return notFound("Level ini belum dibuat.");
   if (!store.isUnlocked(m, l, (x) => requirementsOf(m, x))) {
@@ -144,7 +177,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
     h("p", { class: "lead" }, c.intro),
     bar(frac),
     h("small", {}, `Kemajuan level: ${pct(frac)}${store.isComplete(m, l, req) ? " · level selesai ✅" : ""}`),
-    ...c.sections.map((s) => sectionEl(s, stage && sceneId ? levelCache?.widgets : undefined)),
+    ...c.sections.map((s) => sectionEl(s, stage && sceneId ? levelCache?.widgets : undefined, !again)),
     h("section", { "aria-labelledby": "latihan" }, h("h2", { id: "latihan" }, "Latihan"), ...c.exercises.map((x) => checkItem(x.text, !!prog.exercises[x.id], (v) => { store.setExercise(m, l, x.id, v); rerender(); }, "Sudah saya kerjakan"))),
     h("section", { "aria-labelledby": "cek" }, h("h2", { id: "cek" }, "Saya sudah bisa menjelaskan…"), h("p", { class: "note" }, "Centang hanya jika Anda benar-benar bisa menjelaskannya dengan kata-kata sendiri, tanpa melihat teks."), ...c.checklist.map((x) => checkItem(x.text, !!prog.checklist[x.id], (v) => { store.setChecklist(m, l, x.id, v); rerender(); }))),
     quizEl(store, c),
@@ -159,10 +192,10 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, rerende
   });
 }
 
-function sectionEl(s: LevelContent["sections"][number], keep?: Map<string, HTMLElement>): HTMLElement {
-  const kept = s.widget && KEEP_WIDGETS.has(s.widget) ? keep?.get(s.id) : undefined;
-  const widget = kept ?? widgetEl(s);
-  if (!kept && widget && keep && s.widget && KEEP_WIDGETS.has(s.widget)) keep.set(s.id, widget);
+function sectionEl(s: LevelContent["sections"][number], keep: Map<string, HTMLElement> | undefined, defer: boolean): HTMLElement {
+  const kept = s.widget ? keep?.get(s.id) : undefined;
+  const widget = kept ?? (s.widget && defer ? deferredWidget(s, keep) : widgetEl(s));
+  if (!kept && !defer && widget && keep && s.widget) keep.set(s.id, widget);
   return h("section", { id: s.id }, h("h2", {}, s.title), trusted(s.html), widget, s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null);
 }
 

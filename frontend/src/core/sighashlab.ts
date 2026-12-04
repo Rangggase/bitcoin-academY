@@ -1,6 +1,6 @@
 // Lab sighash (BIP143): tanda tangan dengan berbagai jenis sighash dan akibat memutasi transaksi. Hanya untuk simulasi
 // (kunci acak sesaat, koin tiruan). Tidak ada jaringan.
-import { bytesToHex, concatBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, concatBytes, randomBytes } from "@noble/hashes/utils.js";
 import { hash160 } from "./address";
 import { pubKey } from "./bip32";
 import { decompress, derEncode, fromBytes, rfc6979, signWithNonce, verifySignature } from "./ec";
@@ -97,6 +97,11 @@ export function runSighashLab(priv: Uint8Array, scriptA: Uint8Array, scriptB: Ui
     for (const m of MUTATIONS) matrix[ht.id][m.id] = verifyWithType(m.apply(base), 0, sig, pub, value0);
   }
   return { base, sigs, matrix, baseValid };
+}
+
+/** Lab dengan kunci acak sesaat yang dibuat DI SINI dan tidak dikembalikan (dipakai Worker dan cadangan sinkronnya). */
+export function runSighashLabFresh(scriptA: Uint8Array, scriptB: Uint8Array): LabResult {
+  return runSighashLab(randomBytes(32), scriptA, scriptB);
 }
 
 export const hexOf = bytesToHex;
