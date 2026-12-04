@@ -797,7 +797,52 @@ Setelah gambar pertama, widget dibangun dalam task terpisah; yang terpanjang 183
 **Belum diverifikasi:**
 - Browser tanpa KHR_parallel_shader_compile (mis. Firefox). Di sana `compileAsync` selesai segera dan biaya penautan kembali ke gambar pertama, seperti sebelumnya; ini belum diukur.
 - Ponsel sungguhan.
-- `computeBoundingSphere` dan `onBeforeRender` pertama (bagian 14g) belum ditangani.
+- `computeBoundingSphere` dan `onBeforeRender` pertama (bagian 14g): lihat bagian 14i.
+
+## Bagian 14i: Bola batas, persiapan render, dan cek log shader
+**Yang diminta:** menangani biaya `computeBoundingSphere` (±78 ms) dan `onBeforeRender` (±71 ms) pada frame pertama, yang tercatat di bagian 14g.
+
+**Temuan (profil CPU Chrome, 16 level, masuk lewat klik dari glosarium, build tanpa minifikasi):**
+- `computeBoundingSphere` hanya 0–6 ms dan `onBeforeRender` 0–3 ms per pembukaan level. Angka 78/71 ms di bagian 14g **tidak terulang**. Dugaan saya angka itu adalah biaya waktu inklusif yang tertimpa kerja lain di frame yang sama (sebelum gerbang 14h), tetapi dugaan ini belum dibuktikan. Karena biayanya kecil, keduanya tidak diubah.
+- Biaya yang masih tersisa adalah `onFirstUse` di three.js. Saat program shader pertama kali dipakai (`WebGLProgram.getUniforms` ← `setProgram` ← `renderBufferDirect`) dengan `renderer.debug.checkShaderErrors = true` (bawaan three), three memanggil `getProgramInfoLog` dan `getShaderInfoLog` untuk tiap program. Di Chrome setiap panggilan itu bolak-balik sinkron ke proses GPU, walau kompilasinya sudah selesai di gerbang 14h. Terukur 130–244 ms di dalam frame 600–1000 ms.
+- A/B dengan kedua fungsi itu ditambal agar langsung mengembalikan "" (2 ronde; level M2 Menengah, M3 Expert, M4 Expert, M1 Pemula), memakai blokir adegan (LoAF setelah 450 ms):
+
+| Browser | Dengan cek log | Tanpa cek log |
+|---|---|---|
+| Chrome | 32–141 ms | 0–35 ms |
+| Edge | 0–50 ms | 0–31 ms |
+
+**Perubahan (`director.ts`):**
+- `renderer.debug.checkShaderErrors = import.meta.env.DEV`. Mode dev tetap memakai cek bawaan three, lengkap dengan log galatnya. Build produksi tidak lagi membaca log di jalur render.
+- Pengganti di produksi: `checkPrograms()` memeriksa `LINK_STATUS` tiap program di `renderer.info.programs`, satu kali per program (`failedPrograms()`, ada uji unitnya).
+  - Pemeriksaan berjalan 1 dtk (`PROGRAM_CHECK_MS`) setelah gerbang kompilasi selesai, 1 dtk setelah setiap pindah ruang, dan saat adegan masuk keadaan diam. Dengan begitu program ruang baru ikut diperiksa di luar jalur frame. Saat itu program sudah pasti tertaut, karena three menautkannya pada gambar pertama.
+  - Hasilnya ditulis di `canvas.dataset.shaderCek` (jumlah program yang sudah diperiksa) dan `canvas.dataset.shaderGalat` (nama program yang gagal). Tidak ada `console`.
+  - `tools/check-all-levels.mjs` sekarang juga memastikan ruang `lv-…` yang benar tampil, menunggu `shaderCek`, dan gagal bila `shaderGalat` terisi.
+- **Kelemahan lama `check-all-levels` (ditemukan saat menambah cek ini).**
+  - Skrip menulis progres "selesai" ke localStorage setelah aplikasi termuat, lalu store progres menimpanya. Akibatnya 12 level selain Pemula selama ini tampil sebagai **"Level terkunci"**. Hasil "16/16 lulus axe" di bagian-bagian sebelumnya hanya benar-benar mengaudit 4 halaman level Pemula, ditambah 12 halaman terkunci.
+  - Perbaikan: muat ulang halaman setelah menulis progres, lalu periksa judul (bukan "terkunci") dan ruang adegan.
+  - Hasil setelah perbaikan: ke-16 level terbuka, lulus axe, tanpa luapan. Cek tautan berjalan untuk setiap ruang: jumlah program yang diperiksa naik dari 5 ke 33 sepanjang 16 level, 0 galat.
+  - Dari 24 skrip `check-*.mjs` lainnya, 23 mengisi localStorage lewat `addInitScript` sebelum halaman dimuat, dan `check-ui` tidak mengisi progres sama sekali. Jadi skrip-skrip itu tidak terkena masalah ini.
+- Yang hilang di produksi: teks log galat kompilasi. Program yang gagal tetap terdeteksi (namanya tercatat), tetapi pesan galatnya hanya terlihat di mode dev.
+
+**Hasil (build produksi lama vs baru, profil browser baru, Intel UHD, kualitas Sedang, 2 ronde × 4 level):**
+
+| Browser | Blokir adegan terbesar, lama | Blokir adegan terbesar, baru |
+|---|---|---|
+| Chrome | 0–90 ms (7 dari 8 pembukaan > 0) | 0 ms (8 dari 8) |
+| Edge | 0–42 ms | 0–37 ms (setara; Edge sudah murah sebelumnya) |
+
+- Cek tautan di build produksi, M1 Pemula: 12 program diperiksa, 0 galat. Gerbang 106–134 ms.
+- Saat `LINK_STATUS` dipaksa gagal lewat tambalan, ke-12 program tercatat di `shaderGalat`.
+
+**Uji:**
+- Unit 726 (60 berkas; 1 baru: `failedPrograms` melaporkan program gagal dan menanyai tiap program sekali). `tsc` bersih.
+- Regresi penuh di build produksi akhir: 24 skrip `check-*` lulus. `check-all-levels` yang sudah diperbaiki: 16/16 level terbuka, lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+- Catatan: tabel A/B di atas diukur sebelum cek tambahan saat pindah ruang dipasang. Cek itu berjalan 1 dtk setelah pindah ruang, di luar frame pembukaan level, dan tidak diukur ulang secara terpisah.
+
+**Belum diverifikasi:**
+- Firefox/Safari dan ponsel sungguhan (sama seperti 14h).
+- Pada browser tanpa KHR_parallel_shader_compile, `LINK_STATUS` di `checkPrograms()` bisa menunggu kompilasi. Ini terjadi di luar frame, tetapi belum diukur.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

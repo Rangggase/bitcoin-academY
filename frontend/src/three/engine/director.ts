@@ -52,6 +52,23 @@ export const col = (k: keyof typeof C) => new Color(C[k]);
 
 /** Batas tunggu gerbang kompilasi: lewat dari ini scene tetap digambar (shader yang belum siap ditunggu seperti dulu). */
 export const WARM_MAX_MS = 1500;
+/** Jeda sejak gerbang kompilasi selesai / pindah ruang sampai status tautan program diperiksa (juga saat adegan diam). */
+export const PROGRAM_CHECK_MS = 1000;
+
+/** Nama program yang gagal ditautkan; program yang sudah diperiksa dicatat di `checked` agar tak ditanya ulang. */
+export function failedPrograms(
+  gl: Pick<WebGL2RenderingContext, "getProgramParameter" | "LINK_STATUS">,
+  programs: readonly { id: number; name: string; program: unknown }[],
+  checked: Set<number>,
+): string[] {
+  const out: string[] = [];
+  for (const p of programs) {
+    if (checked.has(p.id)) continue;
+    checked.add(p.id);
+    if (!gl.getProgramParameter(p.program as WebGLProgram, gl.LINK_STATUS)) out.push(p.name || `#${p.id}`);
+  }
+  return out;
+}
 
 /**
  * Semua materi layar penuh milik pass pasca-proses, termasuk pass di dalam efek (mis. luminance dan mipmap blur bloom).
@@ -102,11 +119,17 @@ export class Director {
   // (KHR_parallel_shader_compile). Tanpa gerbang, gambar pertama menunggu penautan ±16 program di thread utama
   // (terukur blokir 130–250 ms di Chrome/Edge). Scene tampil sedikit lebih lambat, halaman tetap responsif.
   private warm: "belum" | "proses" | "siap" = "belum";
+  private checkedPrograms = new Set<number>();
+  private checkTimer = 0;
 
   constructor(private canvas: HTMLCanvasElement, private opts: DirectorOptions) {
     const q = QUALITY[opts.quality];
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false, depth: true });
     const r = this.renderer;
+    // three memanggil getProgramInfoLog/getShaderInfoLog untuk SETIAP program pada pemakaian pertama bila cek ini aktif;
+    // di Chrome tiap panggilan itu bolak-balik sinkron ke proses GPU (terukur 130–244 ms per pembukaan level, bagian 14i).
+    // Produksi mematikannya dan memakai checkPrograms() yang tertunda; mode dev tetap memakai cek bawaan three.
+    r.debug.checkShaderErrors = import.meta.env.DEV;
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dprMax));
     // Dengan three r187 + postprocessing 6.39, outputColorSpace=SRGB membuat konversi sRGB terjadi DUA kali (latar #07060B
     // terukur tampil ±#2E2A3A). Keluaran renderer dibiarkan linear; konversi sRGB dilakukan TEPAT SEKALI oleh efek terakhir.
@@ -183,6 +206,7 @@ export class Director {
     const prev = this.active;
     this.active = next;
     next.group.visible = true;
+    if (this.warm === "siap" && prev !== next) this.scheduleCheck();
     if (!prev || instant || this.opts.reduced) {
       if (prev && prev !== next) prev.group.visible = false;
       this.flight = null;
@@ -364,10 +388,26 @@ export class Director {
       post.clear();
       quad.dispose();
       this.invalidate();
+      this.scheduleCheck();
     };
     const r = this.renderer;
     Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(post, this.camera)]).then(done, done);
     setTimeout(done, WARM_MAX_MS);
+  }
+
+  /** Cek tautan dijadwalkan ulang: setelah gerbang kompilasi dan setelah pindah ruang (program ruang baru). */
+  private scheduleCheck(): void {
+    clearTimeout(this.checkTimer);
+    this.checkTimer = window.setTimeout(() => this.checkPrograms(), PROGRAM_CHECK_MS);
+  }
+
+  /** Cek status tautan program shader SETELAH frame pertama (bukan di jalur render), tiap program sekali saja. */
+  private checkPrograms(): void {
+    if (this.disposed) return;
+    const gl = this.renderer.getContext();
+    const failed = failedPrograms(gl, this.renderer.info.programs ?? [], this.checkedPrograms);
+    this.canvas.dataset.shaderCek = String(this.checkedPrograms.size);
+    if (failed.length) this.canvas.dataset.shaderGalat = [this.canvas.dataset.shaderGalat, ...failed].filter(Boolean).join(",");
   }
 
   private frame(now: number) {
@@ -375,7 +415,7 @@ export class Director {
     if (this.disposed || this.paused || document.hidden) return;
     if (this.warm !== "siap") { if (this.warm === "belum") this.warmUp(); return; } // done() memanggil invalidate()
     const state = this.opts.reduced ? "aktif" : idleState(performance.now() - this.lastActivity, !!this.flight);
-    if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; }
+    if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; if (state === "diam") this.checkPrograms(); }
     if (state === "diam") return; // render berhenti; invalidate() berikutnya menjalankan loop lagi
     // Mode hemat: lewati frame vsync sampai ±33 ms sejak frame terakhir (30 FPS). Tanpa render, tanpa biaya GPU.
     if (state === "hemat" && now - this.lastT < SLOW_FRAME_MS - 4) { this.raf = requestAnimationFrame((x) => this.frame(x)); return; }
@@ -402,6 +442,7 @@ export class Director {
 
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.checkTimer);
     if (this.raf) cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     for (const [t, type, f] of this.listeners) t.removeEventListener(type, f);
