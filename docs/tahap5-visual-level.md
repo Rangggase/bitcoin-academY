@@ -612,12 +612,49 @@ Frame "150 ms / 200 ms" dari bagian 11 dan 13 termasuk keluarga yang sama. Kadan
 
 ### Belum diverifikasi bagian 14c
 - Isi jeda di dalam driver tidak terlihat di trace, jadi penjelasan "cache dingin" adalah kesimpulan dari pola (24 vs 12 peluncuran), bukan bukti langsung.
-- Hanya satu mesin (Intel UHD, ANGLE D3D11). GPU lain, Firefox, Safari, dan ponsel sungguhan belum diukur.
+- Hanya satu mesin (Intel UHD, ANGLE D3D11). GPU lain, Firefox, Safari, dan ponsel sungguhan belum diukur. Edge, Chrome, dan emulasi ponsel sudah diukur di bagian 14d.
 - Jeda 1,2 detik di M1 Mahir Rendah (bagian 14) kemungkinan dari keluarga yang sama, tetapi tidak diuji ulang dengan trace.
 
 ### Hasil uji bagian 14c
 - Unit 722 (57 berkas; 2 baru untuk `numFmt`), `tsc` bersih.
 - Regresi penuh (build produksi, preview 4173 + backend 8010): semua lulus, yaitu 24 skrip `check-*` (termasuk check-m4xv 31/31, check-m4mv 33/33, check-m4x 38/38, check-levels 37/37, check-cap 39/39), axe 16/16 level tanpa luapan, dan galat halaman 0.
+
+## Bagian 14d: Pemutaran M4 di Edge, Chrome, dan emulasi ponsel
+Pemilik proyek tidak bisa menguji di perangkat lain, jadi pengukuran dilakukan di mesin yang sama dengan browser yang terpasang. Firefox dan Safari tidak terpasang. Mengunduh browser tambahan tidak dilakukan.
+
+**Cara:**
+- Build produksi `f4289b6` dan data harga SINTETIS (di-mock, sama seperti `check-m4*`).
+- Tiap konfigurasi diluncurkan dengan profil browser baru, headless, dengan ANGLE D3D11.
+- Urutan per peluncuran: Expert, Menengah, Expert, Menengah. Tiap putaran diukur 8 detik sejak tombol Putar ditekan, memakai sampel `requestAnimationFrame` dan Long Animation Frames.
+- Emulasi ponsel: 390×844, DPR 3, sentuh, UA Android, dan CPU diperlambat 4× atau 6× lewat CDP. GPU tidak ikut diperlambat, jadi ini perkiraan kasar, bukan ponsel sungguhan.
+
+**Hasil** (FPS rata-rata; "frame >50 ms" = jumlah dalam 8 detik; urutan Expert#1, Menengah#1, Expert#2, Menengah#2):
+
+| Konfigurasi | FPS | Frame terburuk | Frame >50 ms |
+|---|---|---|---|
+| Edge 158, Tinggi (2 peluncuran) | 59–60 | 18–50 ms | 0 |
+| Chrome 158, Tinggi | 60 | 18–33 ms | 0 |
+| Chromium Playwright 159, Tinggi | 45 / 50 / 57 / 52 | 1000 ms (Expert#1), lainnya ≤100 ms | 0–4 |
+| Ponsel, Otomatis (= Rendah), CPU 4× | 59–60 | 33–117 ms | 0–2 |
+| Ponsel, Otomatis (= Rendah), CPU 6× | 56–58 | 117–200 ms | 1–2 |
+| Ponsel, Sedang dipilih manual, CPU 4× | 50–55 | 100–183 ms | 6–12 |
+| Ponsel, Tinggi dipilih manual, CPU 4× | 42–48 | 133–367 ms | 8–25 |
+
+**Temuan:**
+- **Edge dan Chrome:** mulus di kedua level, tanpa beku, termasuk pada putaran pertama dengan profil baru. Beku 1 detik pada putaran pertama hanya muncul lagi di Chromium Playwright, sesuai temuan 2 bagian 14c.
+- **Ponsel dengan pilihan bawaan (Otomatis):** ponsel mendapat Rendah dan pemutaran tetap mulus, bahkan dengan CPU 6×.
+- **Ponsel bila pengguna memilih Sedang atau Tinggi sendiri:** terjadi patah 100–200 ms berulang. Menurut Long Animation Frames, isinya adalah:
+  - callback animasi (render three.js plus penempatan label) 45–90 ms dalam waktu yang diperlambat;
+  - 20–45 ms di antaranya adalah layout yang dipaksa oleh `placeLabels` setelah tick mengubah teks kartu;
+  - tick `setInterval` itu sendiri hanya 5–20 ms.
+- Gubernur kualitas menurunkan Tinggi ke Sedang sesuai rancangan: FPS paruh kedua naik di sebagian putaran. Gubernur hanya melihat rata-rata FPS, jadi Sedang dengan rata-rata 50 dan patah berkala tetap dipertahankan.
+
+**Yang dicoba dan tidak diterapkan:** `contain: content` pada zona Materi dan Data, dengan A/B 2×2 peluncuran. Total layout paksa tidak berubah melewati noise (A 42–514 ms, B 264–448 ms), FPS juga sama. Layout itu sudah satu kali per frame, dan memindahkannya tidak mengurangi kerja, jadi kode tidak diubah.
+
+**Belum diverifikasi:**
+- Ponsel sungguhan, karena GPU ponsel jauh lebih lemah dan emulasi tidak memperlambat GPU.
+- Firefox, Safari, dan GPU selain Intel UHD.
+- Apakah gubernur sebaiknya juga bereaksi pada patah berkala, bukan hanya rata-rata FPS. Ini keputusan rancangan dan belum diubah.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
