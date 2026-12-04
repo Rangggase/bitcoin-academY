@@ -110,7 +110,7 @@ export function createStage(settings: SettingsStore): Stage {
           if (now - fpsAcc.since > 1000) {
             const inf = host?.director.info();
             fps = settings.get().devFps ? `${Math.round((fpsAcc.n * 1000) / (now - fpsAcc.since))} FPS${inf ? ` · ${inf.calls} draw call · ${inf.geometries} geometri` : ""}` : "";
-            if (inf) { canvas.dataset.geometries = String(inf.geometries); canvas.dataset.calls = String(inf.calls); }
+            if (inf) { canvas.dataset.geometries = String(inf.geometries); canvas.dataset.textures = String(inf.textures); canvas.dataset.calls = String(inf.calls); }
             fpsAcc.n = 0;
             fpsAcc.since = now;
             emit();

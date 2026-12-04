@@ -4,6 +4,7 @@
 // - Peringatan "HANYA UNTUK TESTNET" selalu terlihat. Tidak ada tombol salin (papan klip dapat dibaca aplikasi lain).
 // - Tidak pernah ke canvas WebGL, judul tab, URL, atau penyimpanan.
 import { h } from "../ui/dom";
+import { onDispose } from "../ui/lifecycle";
 import { icon } from "./icon";
 import { maskedPlaceholder } from "./logic";
 
@@ -35,9 +36,9 @@ export function secretField(o: { label: string; kind: "seed" | "key"; getSecret:
   const onVis = () => { if (document.hidden && shown) { shown = false; render(); } };
   document.addEventListener("visibilitychange", onVis);
   // Lepas pendengar saat elemen keluar dari DOM (pindah halaman).
-  const mo = new MutationObserver(() => {
-    if (!wrap.isConnected) { document.removeEventListener("visibilitychange", onVis); clearTimeout(timer); mo.disconnect(); }
-  });
+  const release = () => { document.removeEventListener("visibilitychange", onVis); clearTimeout(timer); mo.disconnect(); };
+  const mo = new MutationObserver(() => { if (!wrap.isConnected) release(); });
+  onDispose(release);
 
   const wrap = h("div", { class: "secret-field" },
     h("div", { class: "secret-head" }, h("span", { class: "hud-label" }, o.label), h("span", { class: "secret-warn" }, icon("shield", { size: 14 }), h("span", {}, "HANYA UNTUK TESTNET"))),

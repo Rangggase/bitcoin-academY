@@ -4,6 +4,7 @@ import { type Comparison, compareDcaLump, convertSeries } from "../core/compare"
 import { DAY, type Interval, type PricePoint, priceAt, summarize, validateDca } from "../core/dca";
 import { type FxHistory, type LatestPrice, type PipelineState, fetchFxHistory, fetchLatestPrice, fetchPipeline } from "../net/api";
 import { behind, h } from "./dom";
+import { onDispose } from "./lifecycle";
 import { lineChart } from "./priceChart";
 import {
   type LoadedPrices, btn, eduNote, errorText, fmtBtc, fmtDate, fmtPct, illustrationPrices, isoDate, kv, loadPrices, parseDate, row,
@@ -141,6 +142,7 @@ export function livePriceWidget(): HTMLElement {
     tickClock();
   };
   document.addEventListener("visibilitychange", onVis);
+  onDispose(stop);
   auto.addEventListener("change", () => { if (auto.checked) void run(); else clearTimeout(timer); tickClock(); });
   now.addEventListener("click", () => { void run(); });
 
@@ -196,9 +198,10 @@ export function pipelineWidget(): HTMLElement {
     fetchPipeline().then((p) => { draw(p); status.textContent = `Keadaan pipeline pukul ${clock(Date.now() / 1000)}.`; })
       .catch((e) => { status.textContent = `${errorText(e)} Panel ini membaca backend lokal (lihat README).`; });
   };
-  const onTick = () => { if (root.isConnected) load(); else window.removeEventListener(TICK_EVENT, onTick); };
+  const onTick = () => { if (root.isConnected) load(); };
   refresh.addEventListener("click", load);
   window.addEventListener(TICK_EVENT, onTick);
+  onDispose(() => window.removeEventListener(TICK_EVENT, onTick));
   const root = h("div", { class: "widget", role: "group", "aria-label": "Keadaan pipeline data harga" },
     h("ol", { class: "pipe-steps" },
       ...["Browser meminta ke backend lokal (bukan ke API pihak ketiga)", "Backend memeriksa cache (TTL)", "Satu pengambilan per kunci; permintaan bersamaan menunggu hasil yang sama", "Sumber utama → bila gagal, sumber cadangan (429/5xx dicoba ulang dengan jeda)", "Hasil dinormalisasi lalu disimpan ke SQLite (UPSERT)", "Bila semua sumber gagal: data tersimpan, ditandai BASI"].map((s) => h("li", {}, s))),

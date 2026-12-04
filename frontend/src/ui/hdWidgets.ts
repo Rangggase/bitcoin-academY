@@ -12,6 +12,7 @@ import { statusBadge } from "../components/ui";
 import { type HdView, assertPublicView } from "../three/data/levelViews";
 import type { Stage } from "../three/stage";
 import { behind, fill, h } from "./dom";
+import { onDispose } from "./lifecycle";
 
 const EXAMPLE = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"; // vektor uji publik
 const short = (s: string, n = 10) => (s.length > n * 2 ? `${s.slice(0, n)}…${s.slice(-6)}` : s);
@@ -124,9 +125,7 @@ export function hdExplorerWidget(): HTMLElement {
     startSession(mn); // memberi tahu visual; penjelajah ikut menggambar lewat langganan di bawah
   };
   // Ikuti perubahan dari visual 3D (purpose/akun/rantai/jumlah) dan seed baru.
-  let root: HTMLElement | null = null;
-  const unsubExplorer = subscribe((origin) => {
-    if (root && !root.isConnected) { unsubExplorer(); return; } // widget lama (halaman digambar ulang): lepas langganan
+  onDispose(subscribe((origin) => { // dilepas saat widget dibuang (lifecycle.ts)
     if (origin === "explorer") return;
     mnemonicText = session.mnemonic ?? "";
     syncing = true;
@@ -136,7 +135,7 @@ export function hdExplorerWidget(): HTMLElement {
     count.i.value = String(session.count);
     if (session.master) draw();
     syncing = false;
-  });
+  }));
   if (session.master) { mnemonicText = session.mnemonic ?? ""; requestAnimationFrame(() => { syncing = true; purposeSel.s.value = String(session.purpose); acct.i.value = String(session.accountNo); chainSel.s.value = String(session.change); count.i.value = String(session.count); draw(); syncing = false; }); }
   const gen = h("button", { type: "button" }, "Buat seed acak baru");
   gen.addEventListener("click", () => start(entropyToMnemonic(generateEntropy(16)).mnemonic));
@@ -146,7 +145,7 @@ export function hdExplorerWidget(): HTMLElement {
   clear.addEventListener("click", () => { session.master = undefined; session.account = undefined; session.accountXpub = undefined; session.mnemonic = undefined; mnemonicText = ""; fill(out, ); err.textContent = ""; notify("seed"); });
   for (const c of [purposeSel.s, acct.i, chainSel.s, count.i]) c.addEventListener("input", draw);
 
-  return root = h("div", { class: "widget", role: "group", "aria-label": "Penjelajah derivasi HD" },
+  return h("div", { class: "widget", role: "group", "aria-label": "Penjelajah derivasi HD" },
     h("p", { class: "banner-inline" }, "⚠️ HANYA JARINGAN UJI. Seed dan kunci hanya ada di memori tab ini: tidak dikirim, tidak disimpan, tidak masuk URL. Jangan memakai seed dompet sungguhan."),
     h("div", { class: "row" }, gen, ex, clear),
     h("div", { class: "grid2" }, purposeSel.el, chainSel.el, acct.el, count.el),

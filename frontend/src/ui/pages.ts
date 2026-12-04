@@ -21,6 +21,7 @@ import { gradeQuiz } from "../content/quiz";
 import type { LevelContent } from "../content/types";
 import { type CapstoneStore, LEVEL_LABEL, LEVELS, PASS_MARK, type LevelId, type ModuleId, type ProgressStore } from "../progress/store";
 import { behind, h, trusted } from "./dom";
+import { type Scope, disposeScope, withScope } from "./lifecycle";
 import { coinSelectWidget, feeMarketWidget, txSizeWidget, txStatusWidget } from "./feeWidgets";
 import { rbfCpfpLabWidget } from "./txLabWidgets";
 import { multisigStudioWidget } from "./msStudioWidgets";
@@ -116,8 +117,13 @@ export function levelSceneId(m: ModuleId, l: LevelId): string | null {
 // tetapi rantai yang sedang diubah atau dompet yang sudah dibuat tidak boleh hilang).
 // Semua widget Materi juga disimpan di sini, supaya keadaannya (dompet uji, transaksi tersusun, isian pengguna) tidak
 // hilang dan hitungan awalnya (mis. 48 verifikasi ECDSA lab sighash, penambangan rantai contoh) tidak diulang tiap
-// centang; widget dibuang bersama cache saat pengguna meninggalkan level.
-let levelCache: { key: string; visual: LevelVisual; mem: LevelRoomMemory; widgets: Map<string, HTMLElement> } | null = null;
+// centang; widget dibuang bersama cache saat pengguna meninggalkan level, dan pembersih widget (onDispose) dijalankan.
+let levelCache: { key: string; visual: LevelVisual; mem: LevelRoomMemory; widgets: Map<string, HTMLElement>; scope: Scope } | null = null;
+function dropLevelCache(): void {
+  const c = levelCache;
+  levelCache = null;
+  if (c) disposeScope(c.scope);
+}
 
 // Saat level BARU dibuka, widget Materi dibangun SETELAH gambar pertama, satu per task: beberapa widget menghitung
 // kriptografi sungguhan saat dibuat (terukur 50–540 ms per widget), dan sebelumnya semuanya menahan gambar pertama
@@ -132,11 +138,11 @@ function pumpWidgets(): void {
   if (widgetQueue.length) setTimeout(pumpWidgets, 0);
   else widgetPump = false;
 }
-function deferredWidget(s: LevelContent["sections"][number], keep?: Map<string, HTMLElement>): HTMLElement {
+function deferredWidget(s: LevelContent["sections"][number], keep?: Map<string, HTMLElement>, scope?: Scope): HTMLElement {
   const slot = h("div", { class: "widget widget-slot", "aria-busy": "true" }, h("p", { class: "note" }, "Menyiapkan alat interaktif…"));
   widgetQueue.push(() => {
     if (!slot.isConnected) return; // halaman sudah ditinggalkan atau digambar ulang sebelum giliran widget ini
-    const w = widgetEl(s);
+    const w = scoped(scope, s);
     if (w && keep) keep.set(s.id, w);
     if (w) slot.replaceWith(w);
     else slot.remove();
@@ -164,8 +170,8 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw:
   // Visual dibuat lebih dulu: widget Materi (mis. dompet M2) memakai sesi yang sama dengan visual dan zona Data.
   const sceneId = stage ? levelSceneId(m, l) : null;
   const key = `${m}/${l}`;
-  if (levelCache && levelCache.key !== key) levelCache = null;
-  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : sceneId === "lv-m1-menengah" ? m1mVisual(stage) : sceneId === "lv-m2-menengah" ? m2mVisual(stage) : sceneId === "lv-m3-pemula" ? m3Visual(stage) : sceneId === "lv-m3-menengah" ? m3mVisual(stage) : sceneId === "lv-m2-mahir" ? m2maVisual(stage) : sceneId === "lv-m2-expert" ? m2xVisual(stage) : sceneId === "lv-m3-mahir" ? m3maVisual(stage) : sceneId === "lv-m3-expert" ? m3xVisual(stage) : sceneId === "lv-m1-mahir" ? m1maVisual(stage) : sceneId === "lv-m1-expert" ? m1xVisual(stage) : sceneId === "lv-m4-pemula" ? m4pVisual(stage) : sceneId === "lv-m4-menengah" ? m4mVisual(stage) : sceneId === "lv-m4-mahir" ? m4aVisual(stage) : sceneId === "lv-m4-expert" ? m4xVisual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false }, widgets: new Map() };
+  if (levelCache && levelCache.key !== key) dropLevelCache();
+  if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : sceneId === "lv-m1-menengah" ? m1mVisual(stage) : sceneId === "lv-m2-menengah" ? m2mVisual(stage) : sceneId === "lv-m3-pemula" ? m3Visual(stage) : sceneId === "lv-m3-menengah" ? m3mVisual(stage) : sceneId === "lv-m2-mahir" ? m2maVisual(stage) : sceneId === "lv-m2-expert" ? m2xVisual(stage) : sceneId === "lv-m3-mahir" ? m3maVisual(stage) : sceneId === "lv-m3-expert" ? m3xVisual(stage) : sceneId === "lv-m1-mahir" ? m1maVisual(stage) : sceneId === "lv-m1-expert" ? m1xVisual(stage) : sceneId === "lv-m4-pemula" ? m4pVisual(stage) : sceneId === "lv-m4-menengah" ? m4mVisual(stage) : sceneId === "lv-m4-mahir" ? m4aVisual(stage) : sceneId === "lv-m4-expert" ? m4xVisual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false }, widgets: new Map(), scope: new Set() };
   const visual = stage && sceneId ? levelCache!.visual : null;
 
   const materi = h(
@@ -177,7 +183,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw:
     h("p", { class: "lead" }, c.intro),
     bar(frac),
     h("small", {}, `Kemajuan level: ${pct(frac)}${store.isComplete(m, l, req) ? " · level selesai ✅" : ""}`),
-    ...c.sections.map((s) => sectionEl(s, stage && sceneId ? levelCache?.widgets : undefined, !again)),
+    ...c.sections.map((s) => sectionEl(s, stage && sceneId ? levelCache ?? undefined : undefined, !again)),
     h("section", { "aria-labelledby": "latihan" }, h("h2", { id: "latihan" }, "Latihan"), ...c.exercises.map((x) => checkItem(x.text, !!prog.exercises[x.id], (v) => { store.setExercise(m, l, x.id, v); rerender(); }, "Sudah saya kerjakan"))),
     h("section", { "aria-labelledby": "cek" }, h("h2", { id: "cek" }, "Saya sudah bisa menjelaskan…"), h("p", { class: "note" }, "Centang hanya jika Anda benar-benar bisa menjelaskannya dengan kata-kata sendiri, tanpa melihat teks."), ...c.checklist.map((x) => checkItem(x.text, !!prog.checklist[x.id], (v) => { store.setChecklist(m, l, x.id, v); rerender(); }))),
     quizEl(store, c),
@@ -187,14 +193,18 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw:
   const own = `#/modul/${m}/${l}`;
   return levelRoom(stage, materi, visual, levelCache.mem, () => {
     const same = location.hash === own;
-    if (!same) levelCache = null;
+    if (!same) dropLevelCache();
     return same;
   });
 }
 
-function sectionEl(s: LevelContent["sections"][number], keep: Map<string, HTMLElement> | undefined, defer: boolean): HTMLElement {
+/** Widget dengan pembersih terdaftar di cakupan cache level (bila ada); tanpa cache: cakupan render halaman. */
+const scoped = (scope: Scope | undefined, s: LevelContent["sections"][number]) => (scope ? withScope(scope, () => widgetEl(s)) : widgetEl(s));
+
+function sectionEl(s: LevelContent["sections"][number], cache: { widgets: Map<string, HTMLElement>; scope: Scope } | undefined, defer: boolean): HTMLElement {
+  const keep = cache?.widgets;
   const kept = s.widget ? keep?.get(s.id) : undefined;
-  const widget = kept ?? (s.widget && defer ? deferredWidget(s, keep) : widgetEl(s));
+  const widget = kept ?? (s.widget && defer ? deferredWidget(s, keep, cache?.scope) : scoped(cache?.scope, s));
   if (!kept && !defer && widget && keep && s.widget) keep.set(s.id, widget);
   return h("section", { id: s.id }, h("h2", {}, s.title), trusted(s.html), widget, s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null);
 }

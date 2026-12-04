@@ -7,6 +7,7 @@ import {
 } from "../core/utxo";
 import samples from "../core/fixtures/tx-samples.json";
 import { behind, fill, h } from "./dom";
+import { onDispose } from "./lifecycle";
 import { annotatedView, txSummary } from "./txview";
 import { autoPick, coinId, currentPlan, resetToSample, setAddressData, setPayment, shownCoins, subscribeUtxo, togglePicked, utxoState } from "./utxoSession";
 
@@ -200,12 +201,7 @@ export function utxoPlayWidget(): HTMLElement {
     intro,
     h("div", { class: "grid2" }, h("label", { for: "up-pay" }, "Bayar (sat)", pay), h("label", { for: "up-fee" }, "Fee (sat)", fee)),
     boxes, h("div", { class: "row" }, auto, reset), out);
-  let seen = false;
-  const unsub = subscribeUtxo(() => {
-    if (root.isConnected) seen = true;
-    else if (seen) { unsub(); return; } // widget lama (halaman digambar ulang): lepas langganan
-    draw();
-  });
+  onDispose(subscribeUtxo(() => draw())); // dilepas saat widget dibuang (lifecycle.ts)
   draw();
   return root;
 }

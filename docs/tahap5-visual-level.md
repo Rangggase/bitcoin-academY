@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–14i)
+# Tahap 5: Visual per level, laporan (bagian 1–14j)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14i). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 4 Des 2026 (bagian 14i).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 14j).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -845,6 +845,63 @@ Setelah gambar pertama, widget dibangun dalam task terpisah; yang terpanjang 183
 **Belum diverifikasi:**
 - Firefox/Safari dan ponsel sungguhan (sama seperti 14h).
 - Pada browser tanpa KHR_parallel_shader_compile, `LINK_STATUS` di `checkPrograms()` bisa menunggu kompilasi. Ini terjadi di luar frame, tetapi belum diukur.
+
+## Bagian 14j: Uji kebocoran 20 siklus di ke-16 ruang level
+**Alasan:** spesifikasi bagian 10 meminta "uji kebocoran 20×". Sampai sekarang uji itu (`check-rooms`) hanya melewati landing, peta, ruang modul, dan glosarium, belum ruang level.
+
+**Alat baru: `tools/check-level-leak.mjs`.**
+- Build produksi (CSP aktif), kualitas Sedang. Harga Modul 4 di-mock dengan data SINTETIS.
+- Navigasi di dalam aplikasi (`location.hash`) melewati ke-16 level secara berurutan.
+- Pemanasan: 1 siklus pelan (1,5 dtk per level, agar semua ruang tergambar) lalu 8 siklus cepat (agar kode JIT V8 stabil).
+- Pengukuran: 20 siklus × 16 level (±140 dtk). Sebelum dan sesudahnya dicatat:
+  - geometri dan tekstur GPU (`renderer.info`, kini juga `canvas.dataset.textures`);
+  - heap JS setelah gc (CDP);
+  - jumlah elemen DOM, Worker hidup, dan jumlah canvas;
+  - galat halaman/konsol.
+
+**Temuan: setiap kunjungan level menahan salinan halaman lama di memori.**
+- Heap setelah gc naik hampir linear: 16,0 → 19,9 → 23,8 → 29,2 → 34,4 MB setelah 0/5/10/20/30 siklus, yaitu ±0,6 MB per siklus 16 level (±37 KB per kunjungan). Geometri/tekstur GPU, DOM, dan Worker tetap.
+- Diff dua snapshot heap: yang bertambah adalah elemen DOM yang sudah terlepas (label opsi kuis, checkbox, sel tabel, SVG), yaitu satu halaman Materi utuh per kunjungan.
+- Rantai penahan (snapshot heap):
+  - `Set` pelanggan tingkat modul di `utxoSession.ts` → callback widget "Simulasi konsep UTXO" (M3 Pemula) → seluruh halaman lama;
+  - pendengar `window` untuk `TICK_EVENT` → widget "Keadaan pipeline data harga" (Modul 4) → seluruh halaman lama.
+- **Penyebab:** widget melepas langganannya secara "malas", hanya ketika menerima pemberitahuan berikutnya dan mendapati dirinya sudah terlepas dari DOM. Bila pemberitahuan itu tidak datang (pengguna tidak mengubah koin, atau tidak ada lagi tick harga setelah meninggalkan Modul 4), pelanggan lama tidak pernah dilepas.
+  - Pola yang sama ada di penjelajah HD (`hdWidgets`), dompet (`walletWidgets`), harga terkini (`marketWidgets`), polling status transaksi (`feeWidgets`), dan kolom rahasia (`secretField`).
+
+**Perbaikan: cakupan pembersih widget (`ui/lifecycle.ts`).**
+- Widget mendaftarkan pembersihnya dengan `onDispose()` saat dibangun.
+- Widget yang disimpan di cache level (`pages.ts`) memakai cakupan milik cache. Cakupan itu dibuang saat pengguna **meninggalkan** level, bukan saat halaman yang sama digambar ulang, sehingga widget yang disimpan tetap hidup selama pengguna di level itu (perilaku bagian 14f tetap).
+- Widget lain (halaman tanpa cache, mode 2D) memakai cakupan render, yang dibuang di `leavePage()` sebelum halaman berikutnya dirender.
+- Widget yang diubah:
+  - simulasi UTXO dan penjelajah HD: langganan sesi dilepas;
+  - panel pipeline: pendengar `TICK_EVENT` dilepas;
+  - harga terkini: timer, hitung mundur, dan pendengar visibilitas dihentikan;
+  - status transaksi: timer polling dihentikan;
+  - dompet: langganan sesi dompet dilepas;
+  - kolom rahasia: pendengar visibilitas, timer tutup otomatis, dan MutationObserver dilepas (pengamat lama tetap sebagai cadangan).
+- Uji unit baru (`lifecycle.test.ts`, 4 tes): urutan pembersihan, cakupan cache yang tidak ikut dibuang saat render ulang, cakupan bersarang dipulihkan walau pembangun melempar galat, dan satu pembersih gagal tidak menghentikan yang lain.
+
+**Hasil (build produksi, Chromium Playwright, Intel UHD):**
+
+| Ukuran | Sebelum | Sesudah |
+|---|---|---|
+| Heap setelah gc, 0/5/10/20/30 siklus | 16,0 / 19,9 / 23,8 / 29,2 / 34,4 MB (naik terus) | 15,0 / 16,4 / 17,8 / 18,1 / 18,1 MB (datar setelah ±10 siklus) |
+| `check-level-leak`, 20 siklus setelah pemanasan | heap 21,8 → 34,5 MB (+58%): gagal | heap 16,8 → 18,3 MB (+9%): lulus |
+| Geometri / tekstur GPU | 260 → 256 / 21 → 21 | 258 → 258 / 21 → 21 |
+| Elemen DOM / Worker / canvas | 526 → 526 / 2 → 2 / 1 | sama |
+
+- Sisa kenaikan setelah perbaikan sebagian besar kode hasil kompilasi V8 (±2,8 MB, terbatas) dan artefak alat ukur (sesi CDP, pesan konsol 404 dari mock, buffer `PerformanceResourceTiming`).
+- Ada juga ±1.300 objek `MediaQuery` Blink (±280 KB dalam 480 kunjungan) dari pemanggilan `matchMedia` per kunjungan. Heap tetap datar dari siklus 20 ke 30, jadi ini dianggap cache internal browser, tetapi penahannya belum ditelusuri.
+- Ambang heap di skrip 15%: setelah pemanasan heap naik 2–9% lalu datar, sedangkan kebocoran yang diperbaiki memberi +58–70%.
+
+**Uji:**
+- Unit 730 (61 berkas; 1 berkas baru `lifecycle.test.ts`, 4 tes). `tsc` bersih.
+- Regresi penuh di build produksi: 25 skrip `check-*` lulus, termasuk `check-level-leak` 7/7, `check-cap` 39/39, dan `check-levels` 37/37. `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+
+**Belum diverifikasi:**
+- Kebocoran saat pengguna **berinteraksi** di dalam level (memutar Modul 4, menjalankan simulasi, membuat dompet) lalu pindah level. Uji ini hanya menavigasi.
+- Mode 2D (kualitas Mati) dan halaman di luar level (katalog, capstone) tidak diukur dengan skrip ini. Keduanya memakai cakupan render yang sama dan diuji di unit test, tetapi tidak di browser.
+- Browser lain dan ponsel sungguhan.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

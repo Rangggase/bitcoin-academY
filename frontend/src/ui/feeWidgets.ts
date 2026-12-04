@@ -6,6 +6,7 @@ import { type MempoolBlock, blocksToMinutes, projectedBlock } from "../core/rbfc
 import { type InputType, type OutputType, INPUT_SPECS, OUTPUT_SPECS, estimateSize, feeFor } from "../core/txsize";
 import { confirmationLabel, fmtSat, satToBtc } from "../core/utxo";
 import { behind, fill, h } from "./dom";
+import { onDispose } from "./lifecycle";
 import { txSummary } from "./txview";
 
 const hex = (s: string) => h("code", { class: "hex" }, s);
@@ -250,6 +251,7 @@ export function txStatusWidget(): HTMLElement {
     }, 30_000);
   };
   poll.addEventListener("change", () => { polls = 0; schedule(); });
+  onDispose(() => { if (timer) clearTimeout(timer); timer = null; });
   const go = h("button", { type: "button" }, "Cek status");
   go.addEventListener("click", () => void check().then(schedule));
   const example = h("button", { type: "button", class: "ghost" }, "Contoh nyata (signet, sudah terkonfirmasi)");

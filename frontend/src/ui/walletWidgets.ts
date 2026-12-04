@@ -9,6 +9,7 @@ import { statusBadge } from "../components/ui";
 import { type PipeView, assertPublicView, pipeStages } from "../three/data/levelViews";
 import type { Stage } from "../three/stage";
 import { behind, fill, h } from "./dom";
+import { onDispose } from "./lifecycle";
 
 const HRP = TEST_HRPS[0]; // "tb": testnet/signet. Tidak ada pilihan mainnet di UI.
 const hex = (s: string) => h("code", { class: "hex" }, s);
@@ -101,14 +102,14 @@ export function walletFlowWidget(): HTMLElement {
   const clear = h("button", { type: "button", class: "ghost" }, "Hapus dari layar");
   clear.addEventListener("click", () => { current = null; entInput.value = ""; pass.value = ""; out.replaceChildren(); err.textContent = ""; session?.set(null, ""); });
   // Dompet yang dibuat dari zona Visual juga tampil di sini (satu dompet untuk seluruh ruang level).
-  session?.subscribe(() => {
+  if (session) onDispose(session.subscribe(() => {
     const t = session.trace;
     if (!t) return;
     const curHex = current ? Array.from(current, (b) => b.toString(16).padStart(2, "0")).join("") : "";
     if (t.mnemonic.entropyHex === curHex) return;
     current = hexToBytes(t.mnemonic.entropyHex);
     out.replaceChildren(renderWallet(t, session.passphrase));
-  });
+  }));
   if (session?.trace) {
     current = hexToBytes(session.trace.mnemonic.entropyHex);
     pass.value = session.passphrase;
