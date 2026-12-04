@@ -498,7 +498,7 @@ Alat: `frontend/tools/audit-levels.mjs`. Skrip ini membuka ke-16 level di build 
 | M4 Mahir | 60 (17) | 60 (17) | 60 (17) | 33 / 17 | 59 (50) · 2,3 s · 211 px | 1.988 |
 | M4 Expert | 60 (17) | 60 (17) | 60 (17) | 25 / 9 | 59 (50) · 3,1 s · 214 px | 1.513 |
 
-\* M1 Mahir Rendah: satu frame 1,2 detik pada putaran pertama. Saat diukur ulang hasilnya 60 FPS (frame terburuk 17 ms), juga Tinggi 59 dan Sedang 60, jadi jedanya tidak terulang. Penyebabnya belum diketahui (kemungkinan langkah simulasi jaringan yang jatuh di jendela ukur, atau gangguan dari mesin).
+\* M1 Mahir Rendah: satu frame 1,2 detik pada putaran pertama. Saat diukur ulang hasilnya 60 FPS (frame terburuk 17 ms), juga Tinggi 59 dan Sedang 60, jadi jedanya tidak terulang. Penyebabnya belum diketahui (kemungkinan langkah simulasi jaringan yang jatuh di jendela ukur, atau gangguan dari mesin). Diselidiki ulang di bagian 14e: tidak terulang dalam 66 pengukuran, dan dugaan "langkah simulasi" gugur.
 
 Ringkasan:
 - Semua level memenuhi anggaran: Sedang ≥ 45 FPS, ponsel tiruan ≥ 30 FPS, draw call < 150 (maksimal 47).
@@ -538,7 +538,7 @@ Ringkasan:
 - **Masih terbuka (keterbatasan model, sengaja):** model jaringan, mempool, dan serangan adalah SIMULASI skala kecil; agregasi MuSig2 hanya ilustrasi.
 - **Belum diselidiki:**
   - ~~frame 150 ms saat mulai memutar M4 Expert di Tinggi, dan frame 200 ms saat memutar M4 Menengah di Sedang~~ → diselidiki di bagian 14c;
-  - jeda 1,2 detik sekali di M1 Mahir Rendah (tidak terulang). Polanya mirip jeda GPU di bagian 14c, tetapi belum dibuktikan;
+  - jeda 1,2 detik sekali di M1 Mahir Rendah (tidak terulang; lihat bagian 14e). Polanya mirip jeda GPU di bagian 14c, tetapi belum dibuktikan;
   - unit test `netSim` (1.500 langkah) sempat melewati batas waktu saat CPU penuh oleh regresi yang berjalan bersamaan. Saat dijalankan sendiri tes itu lulus.
 
 ### Hemat daya saat diam (keputusan pemilik proyek: opsi b), `three/engine/idle.ts`, `three/engine/director.ts`
@@ -655,6 +655,24 @@ Pemilik proyek tidak bisa menguji di perangkat lain, jadi pengukuran dilakukan d
 - Ponsel sungguhan, karena GPU ponsel jauh lebih lemah dan emulasi tidak memperlambat GPU.
 - Firefox, Safari, dan GPU selain Intel UHD.
 - Apakah gubernur sebaiknya juga bereaksi pada patah berkala, bukan hanya rata-rata FPS. Ini keputusan rancangan dan belum diubah.
+
+## Bagian 14e: Jeda 1,2 detik di M1 Mahir saat diam
+**Cara:**
+- Urutan sama dengan audit bagian 14: Tinggi, lalu Sedang, lalu Rendah, masing-masing halaman baru dalam satu browser. Tunggu 2,5 detik setelah scene siap, lalu ukur 4 detik diam dengan gerak pointer tiap detik supaya loop tetap aktif.
+- 20 peluncuran Chromium Playwright: 10 dengan profil baru, 10 dengan profil persisten. Ditambah 2 peluncuran pembanding.
+- Build produksi `f4289b6`. Long Animation Frames direkam sejak halaman mulai dimuat, bukan hanya di jendela ukur.
+
+**Hasil:**
+- **Jeda tidak terulang.** 66 pengukuran (22 peluncuran × 3 kualitas) semuanya 59–60 FPS, dengan frame terburuk 17–50 ms dan tanpa satu pun frame >300 ms di jendela ukur.
+- **Dugaan lama "langkah simulasi jatuh di jendela ukur" gugur.** Simulasi M1 Mahir hanya berjalan setelah tombol Jalankan ditekan (`setInterval` di `m1maVisual.ts`); saat diam tidak ada timer halaman.
+- **Yang tersisa:** frame panjang tanpa skrip (330–390 ms, tanpa waktu blokir, render 1–13 ms) muncul sesekali sekitar 2 detik sebelum jendela ukur, di profil baru maupun persisten. Polanya sama dengan jeda proses GPU di bagian 14c, hanya lebih pendek. Frame 1,2 detik pada audit kemungkinan kejadian langka dari keluarga ini atau gangguan dari mesin. Ini tidak terbukti, karena tidak bisa dipicu ulang.
+- **Kode tidak diubah**, karena tidak ada kerja halaman yang terkait jeda ini.
+
+**Temuan sampingan (belum ditangani):**
+- Saat level dibuka langsung lewat URL (muat halaman penuh), ada satu frame 450–750 ms di awal. Isinya evaluasi modul utama 190–470 ms, termasuk forced layout sekitar 130–170 ms.
+- Ini tidak khas M1 Mahir: M2 Mahir 400–470 ms skrip, M4 Pemula di bawah ambang.
+- Biasanya muncul pada halaman ke-2 dan ke-3 dalam browser yang sama, bukan yang pertama. Pada build tanpa minify polanya berbeda (yang panjang justru `import.then` dan frame pertama scene di halaman pertama).
+- Ini biaya sekali saat halaman dimuat, sebelum pengguna berinteraksi. Navigasi di dalam aplikasi (tanpa muat ulang) belum diukur.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
