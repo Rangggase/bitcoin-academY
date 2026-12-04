@@ -1,7 +1,7 @@
 // Halaman peta modul (#/peta) dan ruang modul (#/modul/mX). Scene 3D milik stage (ruang orbit); halaman ini hanya DOM:
 // teks, daftar yang bisa difokus dengan Tab (fokus = menyorot stasiun/segmen di 3D), dan label yang mengikuti anchor 3D.
 import { EDU_BANNER } from "../../content/eduNote";
-import { MODULES, getLevel, requirementsOf } from "../../content/registry";
+import { MODULES, levelMeta, requirementsOf } from "../../content/registry";
 import { icon } from "../../components/icon";
 import { type StatusKind, statusBadge, withTooltip } from "../../components/ui";
 import { LEVEL_LABEL, LEVELS, type ModuleId, type ProgressStore } from "../../progress/store";
@@ -15,7 +15,7 @@ export function stationsFrom(store: ProgressStore): StationData[] {
     id: m.id,
     title: m.title,
     levels: LEVELS.map((l) => levelStatus({
-      hasContent: !!getLevel(m.id, l),
+      hasContent: !!levelMeta(m.id, l),
       unlocked: store.isUnlocked(m.id, l, (x) => requirementsOf(m.id, x)),
       complete: store.isComplete(m.id, l, requirementsOf(m.id, l)),
     })),
@@ -105,7 +105,7 @@ export function moduleRoomPage(store: ProgressStore, stage: Stage, id: ModuleId)
 
   const items = LEVELS.map((l, i) => {
     const st = levels[i];
-    const c = getLevel(id, l);
+    const c = levelMeta(id, l);
     const frac = c && st !== "terkunci" ? Math.round(store.fraction(id, l, requirementsOf(id, l)) * 100) : null;
     const inner = [
       h("span", { class: "lv-name" }, LEVEL_LABEL[l]),

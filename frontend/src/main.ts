@@ -18,7 +18,44 @@ import { SettingsStore, settingsStorage } from "./settings/store";
 import { leavePage } from "./ui/lifecycle";
 import { CapstoneStore, LEVELS, type LevelId, type ModuleId, ProgressStore, browserStorage } from "./progress/store";
 import { h } from "./ui/dom";
-import { capstonePage, glossaryPage, levelPage, levelSceneId, notFound, securityPage } from "./ui/pages";
+import { glossaryPage, levelSceneId, notFound, securityPage } from "./ui/pages";
+
+// Halaman level dan capstone (widget, visual, kriptografi edukatif: ±2/3 kode aplikasi) dimuat malas. Rute pertama yang
+// membutuhkannya menampilkan slot "Memuat…", lalu dirender ulang setelah modul tiba.
+type LevelPages = typeof import("./ui/levelPages");
+let levelPages: LevelPages | null = null;
+let levelPagesLoading: Promise<LevelPages> | null = null;
+function loadLevelPages(): Promise<LevelPages> {
+  levelPagesLoading ??= import("./ui/levelPages").then((m) => (levelPages = m));
+  return levelPagesLoading;
+}
+function waitLevelPages(what: string): HTMLElement {
+  const want = location.hash;
+  const slot = h("div", { "aria-busy": "true" }, h("p", { class: "note", role: "status" }, `Memuat ${what}…`));
+  loadLevelPages().then(
+    () => { if (location.hash === want) render(); },
+    () => {
+      levelPagesLoading = null; // coba lagi pada navigasi berikutnya
+      slot.removeAttribute("aria-busy");
+      slot.replaceChildren(h("p", { class: "result bad", role: "alert" }, `Gagal memuat ${what}. Periksa koneksi lalu muat ulang halaman.`));
+    },
+  );
+  return slot;
+}
+/** Unduh modul halaman level saat browser senggang (dipanggil dari halaman yang biasanya mendahului level). */
+function prefetchLevelPages(): void {
+  if (levelPages || levelPagesLoading) return;
+  // Mode hemat data (Save-Data) di ponsel: jangan unduh lebih dulu; modul diunduh saat level benar-benar dibuka.
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const go = () => { void loadLevelPages().catch(() => { levelPagesLoading = null; }); };
+  if ("requestIdleCallback" in window) requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 1500);
+}
+
+// Dibuka langsung di halaman level/capstone: mulai unduh modulnya SEKARANG, sebelum store, palet, dan stage dibuat,
+// supaya unduhan berjalan bersamaan dengan inisialisasi (bukan menunggu render pertama).
+if (/^#\/?(modul\/m[1-4]\/[a-z]+|capstone)/.test(location.hash)) void loadLevelPages().catch(() => { levelPagesLoading = null; });
+
 
 const store = new ProgressStore(browserStorage());
 const capStore = new CapstoneStore(browserStorage());
@@ -54,7 +91,7 @@ function route(): HTMLElement {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   nextScene = null;
   if (parts.length === 0) { nextScene = { room: "core" }; return landingPage(store, stage); }
-  if (parts[0] === "peta") { nextScene = { room: "orbit", focus: null }; return mapPage(store, stage); }
+  if (parts[0] === "peta") { nextScene = { room: "orbit", focus: null }; prefetchLevelPages(); return mapPage(store, stage); }
   if (parts[0] === "glosarium") return glossaryPage(parts[1] ? decodeURIComponent(parts[1]) : "");
   if (parts[0] === "katalog") {
     // Katalog dimuat malas: tidak masuk bundle awal.
@@ -68,14 +105,15 @@ function route(): HTMLElement {
     return slot;
   }
   if (parts[0] === "keamanan") return securityPage(store, capStore);
-  if (parts[0] === "capstone") return capstonePage(store, capStore);
+  if (parts[0] === "capstone") return levelPages ? levelPages.capstonePage(store, capStore) : waitLevelPages("capstone");
   if (parts[0] === "modul" && parts[1]) {
     const m = parts[1] as ModuleId;
     if (!["m1", "m2", "m3", "m4"].includes(m)) return notFound();
-    if (!parts[2]) { nextScene = { room: "orbit", focus: m }; return moduleRoomPage(store, stage, m) ?? notFound(); }
+    if (!parts[2]) { nextScene = { room: "orbit", focus: m }; prefetchLevelPages(); return moduleRoomPage(store, stage, m) ?? notFound(); }
     if (LEVELS.includes(parts[2] as LevelId)) {
       const l = parts[2] as LevelId;
-      const page = levelPage(store, m, l, render, stage);
+      if (!levelPages) return waitLevelPages("halaman level");
+      const page = levelPages.levelPage(store, m, l, render, stage);
       const sid = levelSceneId(m, l);
       if (sid && page.classList.contains("level-room")) nextScene = { room: "level", id: sid };
       return page;

@@ -1,6 +1,6 @@
 // Command palette (Ctrl+K / ⌘K): lompat ke halaman, modul, level, atau istilah glosarium.
 // Pola ARIA combobox + listbox; panah atas/bawah memilih, Enter membuka, Esc menutup.
-import { GLOSSARY, MODULES, getLevel, requirementsOf } from "../content/registry";
+import { GLOSSARY, MODULES, levelMeta, requirementsOf } from "../content/registry";
 import { LEVEL_LABEL, LEVELS, type ProgressStore } from "../progress/store";
 import { h } from "../ui/dom";
 import { icon } from "./icon";
@@ -17,7 +17,7 @@ function items(store: ProgressStore): PaletteItem[] {
   for (const m of MODULES) {
     out.push({ id: `m-${m.id}`, title: m.title, group: "Modul", href: `#/modul/${m.id}`, hint: m.goal });
     for (const l of LEVELS) {
-      const c = getLevel(m.id, l);
+      const c = levelMeta(m.id, l);
       const unlocked = store.isUnlocked(m.id, l, (x) => requirementsOf(m.id, x));
       out.push({ id: `l-${m.id}-${l}`, title: `${m.title} · ${LEVEL_LABEL[l]}`, group: "Level", href: unlocked && c ? `#/modul/${m.id}/${l}` : `#/modul/${m.id}`,
         hint: !c ? "belum tersedia" : unlocked ? c.title : "terkunci: selesaikan level sebelumnya", locked: !unlocked || !c, keywords: c?.title });

@@ -1,21 +1,6 @@
 import { LEVELS, type LevelId, type LevelRequirements, type ModuleId } from "../progress/store";
-import { m1Expert } from "./m1-expert";
-import { m1Mahir } from "./m1-mahir";
-import { m1Menengah } from "./m1-menengah";
-import { m1Pemula } from "./m1-pemula";
-import { m2Expert } from "./m2-expert";
-import { m4Expert } from "./m4-expert";
-import { m4Mahir } from "./m4-mahir";
-import { m4Menengah } from "./m4-menengah";
-import { m4Pemula } from "./m4-pemula";
-import { m3Expert } from "./m3-expert";
-import { m3Mahir } from "./m3-mahir";
-import { m3Menengah } from "./m3-menengah";
-import { m3Pemula } from "./m3-pemula";
-import { m2Mahir } from "./m2-mahir";
-import { m2Menengah } from "./m2-menengah";
-import { m2Pemula } from "./m2-pemula";
-import type { GlossaryEntry, LevelContent, ModuleMeta } from "./types";
+import type { GlossaryEntry, LevelMeta, ModuleMeta } from "./types";
+import { LEVEL_META } from "./meta";
 
 export const MODULES: ModuleMeta[] = [
   { id: "m1", title: "Modul 1 · Edukasi dan pemahaman dasar", goal: "Memahami logika dan struktur data Bitcoin sebelum menulis kode transaksi." },
@@ -25,17 +10,17 @@ export const MODULES: ModuleMeta[] = [
 ];
 
 // Hanya level yang sudah dibuat. Yang lain tampil sebagai "belum tersedia" dan tetap terkunci.
-const CONTENT: LevelContent[] = [m1Pemula, m1Menengah, m1Mahir, m1Expert, m2Pemula, m2Menengah, m2Mahir, m2Expert, m3Pemula, m3Menengah, m3Mahir, m3Expert, m4Pemula, m4Menengah, m4Mahir, m4Expert];
 
-export function getLevel(m: ModuleId, l: LevelId): LevelContent | undefined {
-  return CONTENT.find((c) => c.module === m && c.level === l);
+/** Meta level (judul + ID latihan/checklist), ringan. Konten lengkap: getLevel() di levels.ts. */
+export function levelMeta(m: ModuleId, l: LevelId): LevelMeta | undefined {
+  return LEVEL_META.find((c) => c.module === m && c.level === l);
 }
 
 /** Level tanpa konten tidak bisa diselesaikan, sehingga rantai level di atasnya tetap terkunci. */
 export function requirementsOf(m: ModuleId, l: LevelId): LevelRequirements {
-  const c = getLevel(m, l);
+  const c = levelMeta(m, l);
   if (!c) return { checklistIds: ["__belum-dibuat"], exerciseIds: [] };
-  return { checklistIds: c.checklist.map((x) => x.id), exerciseIds: c.exercises.map((x) => x.id) };
+  return { checklistIds: [...c.checklistIds], exerciseIds: [...c.exerciseIds] };
 }
 
 export function allLevels(): { m: ModuleId; l: LevelId }[] {

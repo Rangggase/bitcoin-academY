@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–14j)
+# Tahap 5: Visual per level, laporan (bagian 1–15)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 14j).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 15).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -902,6 +902,72 @@ Setelah gambar pertama, widget dibangun dalam task terpisah; yang terpanjang 183
 - Kebocoran saat pengguna **berinteraksi** di dalam level (memutar Modul 4, menjalankan simulasi, membuat dompet) lalu pindah level. Uji ini hanya menavigasi.
 - Mode 2D (kualitas Mati) dan halaman di luar level (katalog, capstone) tidak diukur dengan skrip ini. Keduanya memakai cakupan render yang sama dan diuji di unit test, tetapi tidak di browser.
 - Browser lain dan ponsel sungguhan.
+
+## Bagian 15: Muat awal ponsel (pemecahan kode)
+**Alasan:** permintaan "percepat muat ponsel". Sebelumnya semua halaman mengunduh satu berkas JS utama 1.026 KB (348 KB gzip): seluruh teks 16 level, semua widget dan kriptonya, serta halaman level, walaupun pengguna hanya membuka landing atau peta.
+
+**Perubahan:**
+- **Halaman level dan capstone dimuat malas** (`ui/levelPages.ts`). `ui/pages.ts` kini hanya berisi halaman ringan (beranda, ruang modul, glosarium, keamanan, 404).
+  - Bila URL awal sudah menunjuk level atau capstone, `main.ts` mulai mengunduh chunk itu seketika (sebelum render pertama), jadi tidak menunggu `index.js` selesai.
+  - Saat chunk belum siap, halaman menampilkan "Memuat halaman level…" lalu merender ulang sendiri bila pengguna masih di URL yang sama.
+  - Dari peta dan ruang modul, chunk level diunduh lebih dulu saat browser senggang (`requestIdleCallback`), **kecuali** ponsel dalam mode hemat data (`Save-Data`).
+- **Widget dipisah ke chunk sendiri** (`ui/widgetRegistry.ts`, 96 KB gzip), diunduh paralel dengan halaman level. Teks pelajaran tampil dulu, slot widget terisi begitu chunk tiba. Perilaku cache widget (bagian 14f, 14j) tetap.
+- **Teks pelajaran tidak lagi ikut di JS awal.** Landing, peta, dan palet perintah hanya butuh judul level dan ID checklist/latihan (untuk progres dan kunci). Data itu ada di `src/content/meta.ts`, yang **dihasilkan** dari konten oleh `npm.cmd run content-meta` (`tools/gen-content-meta.mjs`, memakai Vite `ssrLoadModule`). Tes `content/meta.test.ts` gagal bila meta tidak sama dengan konten, jadi lupa menjalankan generator ketahuan di unit test.
+- **Gagal unduh** (jaringan putus, deploy baru): halaman level/capstone menampilkan peringatan "Gagal memuat … Periksa koneksi lalu muat ulang halaman."; slot widget menampilkan "Alat interaktif gagal dimuat…". Navigasi berikutnya mencoba lagi.
+
+**Ukuran (build produksi):**
+
+| Berkas | Sebelum | Sesudah |
+|---|---|---|
+| JS awal (`index`) | 1.026 KB / **348 KB gzip** | 90 KB / **34 KB gzip** |
+| Halaman level (`levelPages`) | (di JS awal) | 610 KB / 203 KB gzip, malas |
+| Widget (`widgetRegistry`) | (di JS awal) | 285 KB / 96 KB gzip, malas |
+| Scene 3D (`sceneHost`) | 193 KB gzip, malas | sama |
+
+Anggaran spesifikasi JS awal < 250 KB gzip kini terpenuhi dengan jauh (`docs/design-spec.md` diperbarui).
+
+**Hasil: throttling sungguhan** (`tools/measure-load.mjs`, baru). Chromium Playwright, emulasi ponsel 412×823, CPU diperlambat 4× dan jaringan dibatasi lewat CDP; median 3 putaran; build lama dan baru di-preview berdampingan. "Siap" = teks utama halaman muncul (`.lead` di landing, judul di peta, status visual di level).
+
+| Halaman | Jaringan | FCP lama → baru | Siap lama → baru | TBT setelah FCP lama → baru | Unduhan lama → baru |
+|---|---|---|---|---|---|
+| Landing | slow 4G | 3,06 → 1,47 s | 2,92 → 1,49 s | 293 → 273 ms | 709 → 424 KB |
+| Peta | slow 4G | 2,88 → 1,16 s | 2,76 → 1,04 s | 274 → 259 ms | 633 → 638 KB |
+| M1 Pemula | slow 4G | 3,38 → 1,00 s | 3,27 → 2,94 s | 177 → 810 ms | 633 → 641 KB |
+| M3 Pemula | slow 4G | 3,15 → 1,01 s | 3,04 → 2,65 s | 191 → 499 ms | 634 → 643 KB |
+| Landing | 4G | 1,44 → 1,08 s | 1,50 → 0,93 s | 259 → 220 ms | 709 → 424 KB |
+| Peta | 4G | 1,16 → 0,76 s | 1,04 → 0,63 s | 239 → 262 ms | 633 → 641 KB |
+| M1 Pemula | 4G | 1,63 → 0,62 s | 1,54 → 1,35 s | 220 → 210 ms | 633 → 641 KB |
+| M3 Pemula | 4G | 1,40 → 0,58 s | 1,31 → 1,04 s | 206 → 531 ms | 634 → 643 KB |
+
+(Baris peta slow 4G dari putaran sebelum widget dipisah; perubahan itu tidak menyentuh peta.)
+
+Cara membaca:
+- Landing dan peta: layar pertama 1,3–2,5× lebih cepat. Landing juga mengunduh 40% lebih sedikit.
+- Level yang dibuka langsung: sesuatu tampil jauh lebih cepat (FCP 3,4 → 1,0 s di slow 4G), tetapi yang tampil dulu adalah kerangka halaman dan "Memuat halaman level…". Status visual (teks utama) hanya 0,2–0,4 s lebih cepat, karena halaman level tetap harus mengunduh ±300 KB gzip sebelum bisa digambar.
+- **TBT setelah FCP naik di level** (hingga 810 ms). Ini bukan kerja tambahan: total waktu blokir thread utama justru turun atau setara (mis. slow 4G M3 917 → 740 ms). Yang berubah, FCP kini terjadi lebih awal, sehingga evaluasi chunk level dan pembangunan widget jatuh *setelah* FCP dan ikut dihitung. Pengguna bisa melihat halaman tetapi interaksi pertama bisa tertunda sampai ±0,8 s.
+- Unduhan halaman level sedikit naik (±8 KB) karena overhead beberapa chunk.
+
+**Lighthouse (mobile) tidak sepakat dengan dirinya sendiri:**
+
+| Halaman | Throttling simulasi (bawaan) lama → baru | Throttling devtools (sungguhan) lama → baru |
+|---|---|---|
+| Landing | skor 69 → 70–71; LCP 0,76 → 0,76–1,1 s | skor 63 → 83–85; LCP 4,4 → 2,5 s |
+| Level Pemula (M1/M2/M3) | skor 65–75 → 50–61; LCP 0,76–2,6 → 5,7–6,6 s | skor 60–72 → 70–83; LCP 4,2–5,8 → 2,0–2,1 s |
+
+- Throttling **simulasi** (lantern) tidak memperlambat apa pun saat muat; ia memperkirakan waktu dari grafik ketergantungan permintaan. Untuk level yang dibuka langsung, elemen LCP (status visual) menunggu rantai `index.js` → `levelPages.js` → `sceneHost.js`, dan lantern menghitung rantai itu dengan RTT dan bandwidth perkiraan. Hasilnya LCP 5,7–6,6 s, jauh di atas yang terukur dengan throttling sungguhan (2,0–2,1 s). Bagian mana dari model lantern yang membuat selisih sebesar itu tidak saya telusuri.
+- Throttling **devtools** (benar-benar memperlambat jaringan dan CPU) dan `measure-load.mjs` sama-sama menunjukkan perbaikan. Saya menganggap angka sungguhan lebih dekat ke ponsel, tetapi skor Lighthouse bawaan yang turun untuk level dicatat apa adanya; alat audit pihak lain (mis. PageSpeed Insights) memakai throttling simulasi dan akan melaporkan skor level lebih rendah daripada sebelumnya.
+- TBT Lighthouse level juga naik dengan throttling devtools (±0,3 → 0,5–1,6 s), dengan alasan yang sama seperti di atas.
+
+**Uji:**
+- Unit 731 lulus (62 berkas; baru: `content/meta.test.ts`). `tsc` bersih.
+- Regresi penuh di build produksi: 25 skrip `check-*` lulus, termasuk `check-level-leak` 7/7; `check-all-levels` 16/16 (axe, tanpa luapan, shader tertaut). Galat halaman 0. Alat yang mengimpor konten langsung (`audit-levels`, `check-all-levels`, `check-level-leak`) kini mengimpor `registry.ts` dan `levels.ts`.
+- Jalur gagal diuji dengan skrip sementara: permintaan `levelPages` dan `widgetRegistry` diblokir lalu dibuka lagi. Kedua peringatan tampil, navigasi berikutnya pulih, galat halaman 0.
+- Pengecekan `Save-Data` ditambahkan setelah regresi; hanya diperiksa `tsc` dan build, belum diuji di browser dengan mode hemat data aktif.
+
+**Belum diverifikasi / keterbatasan:**
+- Ponsel sungguhan dan browser lain. `measure-load.mjs` tidak memperlambat GPU; angka di atas perkiraan ponsel dari mesin ini (Intel UHD).
+- Pengguna yang membuka level langsung kini melihat "Memuat halaman level…" sebentar sebelum isi muncul (sebelumnya layar kosong lebih lama). Ini perubahan perilaku yang terlihat.
+- TBT setelah FCP di level belum diturunkan. Calon langkah: menunda pembangunan widget yang berat di bawah lipatan, atau menggeser kerja visual M1 (mining saat konstruksi) ke saat browser senggang.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

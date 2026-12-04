@@ -46,3 +46,12 @@ export interface GlossaryEntry {
   term: string;
   definition: string;
 }
+
+/** Bagian ringan konten level untuk landing, peta, dan palet perintah (dihasilkan: `npm run content-meta`). */
+export interface LevelMeta {
+  module: ModuleId;
+  level: LevelId;
+  title: string;
+  checklistIds: readonly string[];
+  exerciseIds: readonly string[];
+}

@@ -268,7 +268,7 @@ Visual per level mengikuti bagian 7 spesifikasi Anda. Catatan urutan: Modul 1 Ma
 | FPS GPU terintegrasi | ≥ 45 (Sedang) | **mesin Anda** sebagai sampel nyata; kelas lain tidak bisa saya verifikasi |
 | FPS ponsel menengah | ≥ 30 (Rendah) | emulasi Chromium hanya perkiraan; **perlu perangkat nyata (Anda)** |
 | LCP / INP / CLS | < 2,5 s / < 200 ms / < 0,1 | Lighthouse (Playwright Chromium lokal) |
-| JS awal | < 250 KB gzip | laporan build Vite; saat ini **146 KB gzip dalam satu berkas** (seluruh kripto + konten). Rencana: konten dan widget dipecah per level, shell awal ditargetkan ≤ 120 KB gzip, three.js dimuat malas |
+| JS awal | < 250 KB gzip | laporan build Vite. Tahap 5 bagian 15 (5 Des 2026): **34 KB gzip** + 6 KB bersama; halaman level 203 KB, widget 96 KB, dan three.js 193 KB dimuat malas (sebelumnya 348 KB gzip dalam satu berkas, melewati anggaran) |
 | Draw call | < 150/frame | `renderer.info.render.calls` dicatat di tes |
 | Kebocoran | stabil setelah 20× pindah ruang | `renderer.info.memory` (geometri/tekstur) kembali ke awal; heap JS lewat `performance.memory` (hanya Chromium, perkiraan) |
 

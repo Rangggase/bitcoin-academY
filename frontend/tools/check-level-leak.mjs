@@ -20,7 +20,7 @@ const { levels, progress } = await (async () => {
   await p.goto(DEV + "#/glosarium");
   await p.waitForTimeout(1500);
   const r = await p.evaluate(async () => {
-    const reg = await import("/src/content/registry.ts");
+    const reg = { ...(await import("/src/content/registry.ts")), ...(await import("/src/content/levels.ts")) };
     const st = {}, out = [];
     for (const m of reg.MODULES) for (const l of ["pemula", "menengah", "mahir", "expert"]) {
       const c = reg.getLevel(m.id, l);

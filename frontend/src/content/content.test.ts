@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LEVELS } from "../progress/store";
 import { ProgressStore } from "../progress/store";
-import { allLevels, getLevel, GLOSSARY, MODULES, requirementsOf } from "./registry";
+import { allLevels, GLOSSARY, MODULES, requirementsOf } from "./registry";
+import { getLevel } from "./levels";
 
 describe("validasi konten", () => {
   const contents = allLevels()

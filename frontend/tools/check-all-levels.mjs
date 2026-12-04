@@ -13,7 +13,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(BASE + "#/glosarium");
 await page.waitForTimeout(1500);
 const levels = await page.evaluate(async () => {
-  const reg = await import("/src/content/registry.ts");
+  const reg = { ...(await import("/src/content/registry.ts")), ...(await import("/src/content/levels.ts")) };
   const state = {};
   const out = [];
   for (const m of reg.MODULES) for (const l of ["pemula", "menengah", "mahir", "expert"]) {
