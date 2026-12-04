@@ -733,6 +733,33 @@ Setelah gambar pertama, widget dibangun dalam task terpisah; yang terpanjang 183
 - **Mode 2D (kualitas Mati):** tidak ada cache level, jadi centang tetap membangun ulang semua widget. Perilaku ini sama dengan sebelumnya.
 - Ponsel sungguhan, Firefox, dan Safari belum diukur.
 
+## Bagian 14g: Frame tanpa skrip ±1 detik setelah level dibuka
+**Cara:**
+- Trace Chromium dengan kategori GPU/cc/viz, Long Animation Frames, dan penanda peristiwa WebGL (`linkProgram`, `texImage2D`, ukuran kanvas).
+- A/B dengan mematikan panggilan gambar WebGL dalam jendela waktu tertentu (hanya di skrip uji).
+- Beberapa cara masuk: tab baru, reload, klik tautan dari halaman lain di situs yang sama, dan dari halaman `data:`.
+- Diuji di Chromium 159 (bawaan Playwright), Chrome 158, dan Edge 158.
+
+**Mekanisme (Chromium 159):**
+- Tepat ±1 detik setelah dokumen dimuat, thread utama menjalankan task tertunda bawaan browser (`task_delay` 1 dtk) yang menghancurkan `LayerTreeHost` dokumen sebelumnya.
+- Penghancuran itu memanggil `Finish` pada compositor. Di proses GPU, satu perintah teardown (`RendererCompositor`, `put_offset 1`) tertahan 411 ms di dalam driver, dan selama itu thread utama halaman terblokir.
+- Ini terjadi di semua cara masuk di atas, tetapi hanya bila 3D aktif. Dengan 3D mati, atau di halaman glosarium, tidak ada stall.
+- Panggilan gambar WebGL dimatikan 0–1.400 ms: stall hilang, dan tidak muncul juga saat gambar dimulai sesudahnya. Dimatikan hanya 950–1.400 ms: stall masih 294–308 ms (normal 364–416).
+- Kesimpulan: yang ditunggu adalah kerja driver dari gambar-gambar PERTAMA (±650–950 ms; kemungkinan kompilasi shader saat pertama dipakai), bukan render terus-menerus.
+
+**Di Chrome 158 dan Edge 158 stall ini tidak muncul** (2 peluncuran masing-masing). Jadi ini khas build Chromium uji, dan kode aplikasi tidak diubah.
+
+**Temuan di Chrome/Edge (belum ditangani, butuh keputusan):**
+- Frame awal scene (±600–680 ms) berisi skrip 178–310 ms dengan blokir 128–248 ms. Di Chromium uji frame yang sama ±145–177 ms.
+- Profil Chrome, biaya sekali saja:
+  - `onFirstUse` three.js (`getProgramInfoLog`/`getShaderInfoLog` yang menunggu penautan 16 program shader): ±130 ms.
+  - `computeBoundingSphere` sebuah InstancedMesh saat culling pertama: ±78 ms.
+  - `onBeforeRender` pertama: ±71 ms.
+  - `EdgesGeometry`: ±24 ms.
+- A/B melewati log shader (hanya di skrip uji): blokir 183–195 ms dibanding 202–248 ms. Hanya ±40–50 ms yang hilang, karena sisanya adalah waktu menunggu driver menautkan shader.
+- Perbaikan yang berarti: jangan menggambar scene sebelum `compileAsync` selesai, dan kompilasi juga pass efek (bloom dan lainnya) di latar. Akibatnya scene akan tampil sedikit lebih lambat (perkiraan ±0,1–0,2 dtk) agar halaman tidak membeku. Ini keputusan rancangan dan belum dibuat.
+- `computeBoundingSphere` dan `onBeforeRender` pertama bisa dipindah ke waktu bangun atau dihindari dengan bola batas tetap. Ini belum diukur per ruang.
+
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
 - uji di perangkat atau browser lain oleh pemilik proyek (ponsel sungguhan, Firefox, Safari, pembaca layar).
