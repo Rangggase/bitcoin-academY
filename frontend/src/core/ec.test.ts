@@ -2,7 +2,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
-  type Curve, SECP256K1, addPoints, curvePoints, derDecode, derEncode, fromBytes, messageHash, modInv, mulG, negate, onCurve, pointOrder,
+  type Curve, SECP256K1, addPoints, curvePoints, derDecode, derEncode, fromBytes, messageHash, modInv, mulG, mulPoint, negate, onCurve, pointOrder,
   pointToCompressed, pubFromPriv, recoverKeyFromNonceReuse, rfc6979, scalarMul, signWithNonce, toBytes32, verifySignature,
 } from "./ec";
 
@@ -63,6 +63,19 @@ describe("secp256k1 (dibandingkan dengan @noble/curves)", () => {
       const d = fromBytes(secp256k1.utils.randomSecretKey()) % N || 1n;
       expect(bytesToHex(pointToCompressed(pubFromPriv(d)!))).toBe(bytesToHex(secp256k1.getPublicKey(toBytes32(d), true)));
     }
+  });
+  it("double-and-add afin kita (scalarMul) cocok dengan noble untuk 6 kunci acak", () => {
+    for (let i = 0; i < 6; i++) {
+      const d = fromBytes(secp256k1.utils.randomSecretKey()) % N || 1n;
+      expect(bytesToHex(pointToCompressed(scalarMul(SECP256K1, d, SECP256K1.g).point!))).toBe(bytesToHex(secp256k1.getPublicKey(toBytes32(d), true)));
+    }
+  });
+  it("mulPoint (jalur cepat) = scalarMul untuk G, titik lain, dan skalar tepi (0, 1, n−1, n, n+1, > n)", () => {
+    const P = scalarMul(SECP256K1, 0xabcdef0123456789n, SECP256K1.g).point;
+    const ks = [0n, 1n, 2n, N - 1n, N, N + 1n, N + 12345n, 0xdeadbeefcafebabe1234n, fromBytes(secp256k1.utils.randomSecretKey())];
+    for (const base of [SECP256K1.g, P]) for (const k of ks) expect(mulPoint(SECP256K1, k, base)).toEqual(scalarMul(SECP256K1, k, base).point);
+    expect(mulPoint(SECP256K1, 5n, null)).toBeNull();
+    expect(() => mulPoint(SECP256K1, -1n, SECP256K1.g)).toThrow();
   });
   it("jejak double-and-add punya satu langkah per bit", () => {
     const k = 0xdeadbeefn;

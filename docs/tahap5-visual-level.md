@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–15)
+# Tahap 5: Visual per level, laporan (bagian 1–16)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 15).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 16).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -968,6 +968,64 @@ Cara membaca:
 - Ponsel sungguhan dan browser lain. `measure-load.mjs` tidak memperlambat GPU; angka di atas perkiraan ponsel dari mesin ini (Intel UHD).
 - Pengguna yang membuka level langsung kini melihat "Memuat halaman level…" sebentar sebelum isi muncul (sebelumnya layar kosong lebih lama). Ini perubahan perilaku yang terlihat.
 - TBT setelah FCP di level belum diturunkan. Calon langkah: menunda pembangunan widget yang berat di bawah lipatan, atau menggeser kerja visual M1 (mining saat konstruksi) ke saat browser senggang.
+
+## Bagian 16: TBT level setelah tampil pertama
+**Alasan:** bagian 15 membuat halaman level tampil jauh lebih awal, tetapi kerja berat setelah itu membuat interaksi pertama di ponsel bisa tertunda (TBT setelah FCP sampai 0,8 dtk di level Pemula dan, ternyata, sampai 1,7 dtk di level Mahir/Expert yang belum terukur di bagian 15).
+
+**Cara mencari:** profil CPU (CDP `Profiler`) saat level dibuka langsung, CPU 4× lebih lambat + slow 4G, build tanpa minify. Sampel dipetakan ke long task setelah FCP. Level selain Pemula dibuka dengan mengisi progres "selesai" lebih dulu.
+
+**Temuan (tugas panjang setelah FCP):**
+- **Menambang ulang rantai contoh setiap level dibuka:** visual M1 Pemula ±245 ms; widget rantai M1 Menengah ±920 ms. Hasilnya selalu sama karena datanya tetap.
+- **Perkalian titik kurva eliptik kode belajar** (double-and-add afin BigInt, invers modular di setiap langkah, ±18 ms per perkalian di CPU penuh): widget Taproot ±550 ms, RBF/CPFP ±470 ms, ECDSA ±265 ms, Schnorr ±245 ms, multisig ±160 ms.
+- **PBKDF2 2048 putaran**: widget passphrase menghitung 3 seed (±260 ms); widget deskriptor 1 seed (±95 ms).
+- **Tata letak seluruh halaman Materi** (±110–230 ms) dalam tugas yang sama dengan evaluasi chunk level (±80 ms).
+- **Pembuatan renderer dan pembangunan ruang 3D** dalam satu tugas (±200 ms).
+
+**Perbaikan:**
+- **Nonce prasetel** (`core/chain.ts`, `PRESET_NONCES`): rantai bawaan memakai nonce hasil penambangan sungguhan (nonce pertama dari 0 yang memenuhi target). Nonce itu **diverifikasi** saat dipakai (hash tiap blok dihitung ulang). Bila tidak lolos (data atau aturan header berubah), `buildChain` kembali menambang. Tes memastikan isinya sama persis dengan `mineChain` (nonce dan jumlah percobaan). Tombol "Tambang ulang" tetap menambang langsung.
+- **Jalur cepat perkalian titik** (`core/ec.ts`, `mulPoint`): perhitungan yang hanya butuh hasil (kunci publik, tanda tangan, verifikasi, tweak Taproot) memakai `@noble/curves` (sudah menjadi dependensi untuk BIP32). Jejak langkah double-and-add yang ditampilkan visual tetap kode belajar (`scalarMul`). Tes baru: `scalarMul` cocok dengan noble untuk kunci acak, dan `mulPoint` = `scalarMul` untuk G, titik lain, dan skalar tepi (0, 1, n−1, n, n+1, > n).
+- **PBKDF2 asinkron** (`mnemonicToSeedAsync`, `pbkdf2Async` noble, dipecah ±10 ms): dipakai widget passphrase. Widget itu juga mengingat hasil terakhir tiap kolom, jadi mengetik di satu kolom tidak menghitung ulang dua kolom lain. Sebelum seed siap, widget menampilkan "Menghitung seed (PBKDF2, 2048 putaran)…".
+- **Seed vektor uji publik** (`PUBLIC_TEST_SEED_HEX`, mnemonic "abandon … about" tanpa passphrase): dipakai widget deskriptor. Tes memastikan sama dengan PBKDF2.
+- **`content-visibility: auto`** pada bagian Materi (`.lv-sec`): bagian di luar layar tidak ditata saat level pertama dibuka. Tidak dipakai saat halaman yang sama digambar ulang (centang latihan/checklist), karena elemen baru belum punya ukuran yang diingat sehingga pemulihan posisi gulir bisa meleset.
+- **Jeda satu tugas** (`setTimeout 0`): antara evaluasi chunk level dan render halaman (`main.ts`), serta antara pembuatan renderer dan pembangunan ruang saat host 3D baru dibuat (`three/stage.ts`).
+
+**Hasil: profil ke-16 level** (satu putaran per level, build tanpa minify; TBT setelah FCP, ms):
+
+| | M1 | M2 | M3 | M4 |
+|---|---|---|---|---|
+| Pemula | 690 → 281 | 512 → 353 | 454 → 393 | 345 → 317 |
+| Menengah | 1.388 → 224 | 473 → 286 | 390 → 305 | 451 → 263 |
+| Mahir | 488 → 356 | 1.047 → 505 | 922 → 544 | 433 → 140 |
+| Expert | 543 → 277 | 1.713 → 418 | 377 → 227 | 514 → 319 |
+
+**Hasil: build produksi** (`tools/measure-load.mjs`, kini dengan opsi `UNLOCK=1`; slow 4G, CPU 4×, median 3 putaran, sebelum vs sesudah bagian 16):
+
+| Level | TBT setelah FCP | Total blokir | Siap |
+|---|---|---|---|
+| M1 Pemula | 726 → 363 ms | 966 → 558 ms | 2,94 → 2,66 s |
+| M3 Pemula | 564 → 340 ms | 728 → 566 ms | 2,69 → 2,59 s |
+| M1 Menengah | 1.338 → 368 ms | 1.583 → 583 ms | 2,74 → 2,66 s |
+| M2 Mahir | 1.067 → 459 ms | 1.253 → 708 ms | 2,85 → 2,72 s |
+| M2 Expert | 1.704 → 476 ms | 1.931 → 681 ms | 2,69 → 2,60 s |
+| M3 Mahir | 969 → 452 ms | 1.187 → 693 ms | 2,69 → 2,64 s |
+| M4 Expert | 605 → 457 ms | 830 → 668 ms | 2,72 → 2,67 s |
+
+FCP tidak berubah (±1 s); unduhan bertambah ≤1 KB.
+
+**Sisa (tidak dikerjakan):**
+- Tiga tugas scene 3D masing-masing ±100–150 ms: inisialisasi renderer, bangun ruang + kompilasi shader, frame pertama (render target). Ketiganya unit alami; memecahnya lebih jauh berarti mengubah urutan kompilasi yang diputuskan di bagian 14h.
+- Tugas render halaman level ±130–180 ms (tata letak bagian yang terlihat dan pembuatan DOM).
+- Widget RBF/CPFP (M3 Mahir) masih ±200 ms, sebagian besar pembuatan tabel prakomputasi `@noble/curves` saat perkalian pertama di halaman. Mengecilkan jendela tabel (4 bukan 6) menghemat ±15 ms di CPU penuh tetapi memperlambat setiap perkalian berikutnya; tidak diubah.
+
+**Uji:**
+- Unit 737 lulus (62 berkas; tes baru: nonce prasetel 2, `mulPoint`/`scalarMul` 2, seed asinkron dan konstanta 2). `tsc` bersih.
+- Regresi penuh di build produksi: 25 skrip `check-*` lulus, `check-all-levels` 16/16 (axe, tanpa luapan, shader tertaut), galat halaman 0.
+- **Temuan saat regresi:** tiga skrip Modul 4 (`check-m4pv`, `check-m4mv`, `check-m4av`) membandingkan zona Data dengan widget Materi lewat `innerText`. Selama bagian Materi dilewati oleh `content-visibility: auto`, `innerText` kosong (`textContent` tetap terisi). Kode aplikasi tidak membaca `innerText`; skrip kini menggulir ke widget dan menunggu teksnya tertata, seperti yang terjadi saat pengguna menggulir.
+
+**Belum diverifikasi:**
+- Ponsel sungguhan dan browser lain; angka di atas perkiraan dari mesin ini.
+- `content-visibility: auto`: lompat ke jangkar bagian (mis. dari daftar isi) di ponsel sungguhan; di Chromium ukuran perkiraan 900 px diganti ukuran nyata setelah bagian pernah tampil.
+- INP (respons saat mengetik di widget) tidak diukur; widget passphrase kini tidak memblokir saat mengetik, widget lain tidak diubah.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

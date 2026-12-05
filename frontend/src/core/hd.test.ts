@@ -2,7 +2,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import { type AddressType, MAINNET_FOR_TEST_VECTORS_ONLY as MAIN, TESTNET, accountPath, addressFor, deriveFromMaster, deriveFromXpub, p2shP2wpkhAddress, p2trAddress, pathOf, taggedHash } from "./addresses";
 import { derivePath, masterFromSeed } from "./bip32";
-import { generateEntropy, mnemonicToSeed } from "./bip39";
+import { PUBLIC_TEST_SEED_HEX, generateEntropy, mnemonicToSeed, mnemonicToSeedAsync } from "./bip39";
 import { HardenedFromPublicError, deriveChildPub, neuter, parseExtended, recoverParentPrivate, serializePrivate, serializePublic } from "./extkeys";
 import { walletFromEntropy } from "./wallet";
 import { entropyToMnemonic } from "./bip39";
@@ -163,5 +163,20 @@ describe("pembantu", () => {
   it("addressFor menolak tipe lewat tipe yang valid", () => {
     const pub = neuter(derivePath(rootAbout, "m/84'/1'/0'/0/0")).pub;
     for (const t of ["p2pkh", "p2sh-p2wpkh", "p2wpkh", "p2tr"] as const) expect(addressFor(t, pub, TESTNET).address.length).toBeGreaterThan(25);
+  });
+});
+
+describe("seed: varian asinkron dan konstanta vektor uji publik", () => {
+  it("PUBLIC_TEST_SEED_HEX sama dengan PBKDF2 atas mnemonic abandon … about tanpa passphrase", () => {
+    expect(PUBLIC_TEST_SEED_HEX).toBe(mnemonicToSeed(ABOUT).seedHex);
+  });
+  it("mnemonicToSeedAsync identik dengan mnemonicToSeed (tanpa dan dengan passphrase, termasuk NFKD)", async () => {
+    for (const pp of ["", "rahasia", "Rahasia", "TREZOR", "páss"]) {
+      const a = await mnemonicToSeedAsync(ABOUT, pp);
+      const b = mnemonicToSeed(ABOUT, pp);
+      expect(a.seedHex).toBe(b.seedHex);
+      expect(a.salt).toBe(b.salt);
+      expect(bytesToHex(a.seed)).toBe(b.seedHex);
+    }
   });
 });

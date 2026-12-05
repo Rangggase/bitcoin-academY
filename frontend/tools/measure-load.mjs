@@ -5,16 +5,22 @@
 // Pakai: `vite preview` (4173) + backend (8010), lalu
 //   `$env:PLAYWRIGHT_BROWSERS_PATH="0"; $env:NET="slow4g"; node tools/measure-load.mjs`
 // A/B: BUILDS="lama|http://127.0.0.1:4175/,baru|http://127.0.0.1:4173/" (build lama di-preview di port lain).
+// Level selain Pemula: UNLOCK=1 dan PAGES="m2a|#/modul/m2/mahir,…".
 // Batas: GPU tidak diperlambat; ini perkiraan ponsel, bukan ponsel sungguhan.
 import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
 const NETS = { slow4g: { latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 }, "4g": { latency: 60, downloadThroughput: (9 * 1024 * 1024) / 8, uploadThroughput: (3 * 1024 * 1024) / 8 } };
 const builds = (process.env.BUILDS ?? "build|http://127.0.0.1:4173/").split(",").map((x) => x.split("|"));
 const pages = (process.env.PAGES ?? "landing|,peta|#/peta,m1p|#/modul/m1/pemula,m3p|#/modul/m3/pemula").split(",").map((x) => x.split("|"));
 const net = process.env.NET ?? "slow4g", N = Number(process.env.N ?? 3);
+// UNLOCK=1: isi progres "selesai" untuk semua level (dari src/content/meta.ts) agar level selain Pemula bisa diukur.
+const META = JSON.parse(readFileSync(new URL("../src/content/meta.ts", import.meta.url), "utf8").replace(/^[\s\S]*?= \[/, "[").replace(/;\s*$/, ""));
+const UNLOCKED = JSON.stringify(Object.fromEntries(META.map((x) => [`${x.module}/${x.level}`, { quizBest: 1, checklist: Object.fromEntries(x.checklistIds.map((i) => [i, true])), exercises: Object.fromEntries(x.exerciseIds.map((i) => [i, true])) }])));
 const rows = [];
 for (let r = 0; r < N; r++) for (const [pname, hash] of pages) for (const [bname, base] of builds) {
   const b = await chromium.launch({ args: ["--enable-gpu", "--use-angle=d3d11", "--ignore-gpu-blocklist"] });
   const ctx = await b.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true });
+  if (process.env.UNLOCK) await ctx.addInitScript((st) => { localStorage.setItem("bitcoin-academy:progress:v1", st); }, UNLOCKED);
   await ctx.addInitScript((sel) => {
     window.__m = { lcp: 0, fcp: 0, lt: [], ready: 0 };
     const mo = new MutationObserver(() => { const e = document.querySelector(sel); if (e && e.textContent.trim()) { window.__m.ready = performance.now(); mo.disconnect(); } });

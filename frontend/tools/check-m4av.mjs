@@ -93,6 +93,9 @@ const p1 = (f) => `${f < 0 ? "−" : ""}${new Intl.NumberFormat("id-ID", { minim
   ok(`Kartu volatilitas periode = hitung ulang (${p1(X.annual)})`, (await card("m4av-ann")) === p1(X.annual), await card("m4av-ann"));
   ok(`Kartu volatilitas 30 hari pada tanggal akhir = hitung ulang (${p1(X.vol30)})`, (await card("m4av-vol")) === p1(X.vol30) && /3 Des 2026/.test(await card("m4av-vol-s")), await card("m4av-vol"));
   ok("Kartu drawdown akhir dan max drawdown = hitung ulang", (await card("m4av-dd")) === p1(X.ddEnd) && (await card("m4av-max")) === p1(X.mdd), `${await card("m4av-dd")} · ${await card("m4av-max")} vs ${p1(X.ddEnd)} · ${p1(X.mdd)}`);
+  // Bagian Materi di luar layar memakai content-visibility: auto (bagian 16): innerText kosong sampai bagian itu tampil.
+  await page.locator("#risk-result").scrollIntoViewIfNeeded();
+  await page.waitForFunction((s) => document.querySelector(s)?.innerText.trim() !== "", "#risk-result");
   const risk = await page.locator("#risk-result").innerText();
   ok("Sama dengan widget Materi (volatilitas tahunan dan max drawdown BTC, periode 1 tahun)", risk.includes(`Volatilitas tahunan BTC ${await card("m4av-ann")}`) && risk.includes(`Max drawdown BTC ${await card("m4av-max")}`), risk);
   const wins = await D.locator("#m4av-wins tbody tr").allInnerTexts();

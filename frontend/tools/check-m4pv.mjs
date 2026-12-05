@@ -76,6 +76,9 @@ const expect3y = (() => {
   ok(`DCA 3 tahun mingguan 100 USD: ${expect3y.n} pembelian, BTC cocok dengan hitungan ulang`, Math.abs(dBtc - expect3y.btc) < 1e-8 && (await card("m4pv-invested-s")).startsWith(`${expect3y.n}/${expect3y.n}`), `${dBtc} vs ${expect3y.btc.toFixed(8)}`);
   ok("Kartu angka = zona Data (disetor, nilai, perubahan)", num(await card("m4pv-invested")) === expect3y.invested && Math.abs(num(await card("m4pv-value")) - Math.round(expect3y.value)) <= 1 && /^[+−]\d+,\d\d%$/.test(await card("m4pv-change")), `${await card("m4pv-invested")} · ${await card("m4pv-value")} · ${await card("m4pv-change")}`);
   // Sama dengan kalkulator DCA di Materi (fungsi yang sama, masukan bawaan yang sama).
+  // Bagian Materi di luar layar memakai content-visibility: auto (bagian 16): innerText kosong sampai bagian itu tampil.
+  await page.locator("#dca-out").scrollIntoViewIfNeeded();
+  await page.waitForFunction((s) => document.querySelector(s)?.innerText.trim() !== "", "#dca-out");
   const mat = await page.locator("#dca-out").innerText();
   const mBtc = btcNum(/Jumlah BTC terkumpul\s+([\d.,]+) BTC/.exec(mat)?.[1] ?? "0");
   ok("Sama dengan kalkulator DCA Materi", Math.abs(mBtc - dBtc) < 1e-9, `${mBtc} vs ${dBtc}`);

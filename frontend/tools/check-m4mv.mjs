@@ -87,6 +87,9 @@ const pct1 = (f) => `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1
   ok("Kartu nilai DCA dan lump sum = hitung ulang (±1 USD)", Math.abs(num(await card("m4mv-dca")) - X.dca) <= 1 && Math.abs(num(await card("m4mv-lump")) - X.lump) <= 1, `${await card("m4mv-dca")} vs ${X.dca.toFixed(0)} · ${await card("m4mv-lump")} vs ${X.lump.toFixed(0)}`);
   ok("Kartu selisih = lump − DCA, porsi 'lump sum di depan' = hitung ulang", Math.abs(num(await card("m4mv-diff")) - (X.lump - X.dca)) <= 2 && (await card("m4mv-diff-s")).includes(pct1(X.ahead)), `${await card("m4mv-diff")} · ${await card("m4mv-diff-s")} vs ${pct1(X.ahead)}`);
   // Sama dengan widget perbandingan di Materi (fungsi yang sama, masukan bawaan yang sama: 100 USD mingguan, 3 tahun).
+  // Bagian Materi di luar layar memakai content-visibility: auto (bagian 16): innerText kosong sampai bagian itu tampil.
+  await page.locator("#cmp-table tbody").scrollIntoViewIfNeeded();
+  await page.waitForFunction((s) => document.querySelector(s)?.innerText.trim() !== "", "#cmp-table tbody");
   const mat = (await page.locator("#cmp-table tbody").innerText()).split("\n");
   const vis = (await D.locator("#m4mv-table tbody").innerText()).split("\n");
   ok("Tabel zona Data = widget Materi (cara beli, setoran, BTC, biaya rata-rata, nilai, perubahan, rugi terdalam)", mat.length >= 7 && mat.join("|") === vis.join("|"), `${mat.find((l) => /^Nilai pada/.test(l))} | ${vis.find((l) => /^Nilai pada/.test(l))}`);

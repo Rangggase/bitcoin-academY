@@ -202,6 +202,8 @@ body.on-level main { max-width: none; padding: 0; }
 body.on-level #app, body.on-level .shell, body.on-level main { pointer-events: none; }
 .level-room { display: grid; grid-template-columns: minmax(340px, 540px) minmax(280px, 1fr) minmax(280px, 340px); gap: 16px; padding: 16px; align-items: start; }
 .level-room > * { pointer-events: auto; }
+/* Bagian Materi di luar layar dilewati saat tata letak pertama (lihat LAZY_SEC di ui/levelPages.ts). */
+.lv-sec { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 .lr-zone { min-width: 0; }
 .lr-materi { background: var(--bg-panel-solid); border: 1px solid var(--line-panel); padding: 1rem 1.2rem; border-radius: var(--radius-panel); }
 .lr-collapse { float: right; margin: 0 0 .5rem .5rem; }

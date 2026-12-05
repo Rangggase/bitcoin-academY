@@ -141,9 +141,14 @@ export function createStage(settings: SettingsStore): Stage {
     const target = spec;
     if (!target) return;
     const my = gen;
+    const fresh = !host;
     let hst: Host;
     try {
       hst = await ensureHost();
+      // Host baru: pembuatan renderer (±100 ms di ponsel) dan pembangunan ruang (±100 ms) dipisah ke dua tugas agar thread
+      // utama tidak terblokir ±200 ms sekaligus (bagian 16 tahap 5). Tanpa jeda ini lanjutan `await` berjalan sebagai
+      // microtask di tugas yang sama.
+      if (fresh) await new Promise((r) => setTimeout(r, 0));
     } catch (e) {
       if (my !== gen) return;
       level = "off";

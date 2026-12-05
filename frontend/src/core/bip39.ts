@@ -1,5 +1,5 @@
 // BIP39: entropi -> mnemonic -> seed. Semua dihitung di browser. Menyediakan "jejak" untuk panel balik layar.
-import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { pbkdf2, pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { WORDLIST_EN } from "./wordlist-en";
@@ -85,3 +85,20 @@ export function mnemonicToSeed(mnemonic: string, passphrase = ""): SeedTrace & {
   const seed = pbkdf2(sha512, utf8ToBytes(mnemonic.normalize("NFKD")), utf8ToBytes(salt), { c: 2048, dkLen: 64 });
   return { seed, seedHex: bytesToHex(seed), salt, iterations: 2048 };
 }
+
+/**
+ * Sama dengan mnemonicToSeed, tetapi 2048 putaran PBKDF2 dipecah menjadi potongan ±10 ms (pbkdf2Async @noble/hashes)
+ * sehingga thread utama tidak terblokir ±50 ms per seed di ponsel (bagian 16 tahap 5). Hasilnya identik (tes bip39).
+ */
+export async function mnemonicToSeedAsync(mnemonic: string, passphrase = ""): Promise<SeedTrace & { seed: Uint8Array }> {
+  const salt = "mnemonic" + passphrase.normalize("NFKD");
+  const seed = await pbkdf2Async(sha512, utf8ToBytes(mnemonic.normalize("NFKD")), utf8ToBytes(salt), { c: 2048, dkLen: 64 });
+  return { seed, seedHex: bytesToHex(seed), salt, iterations: 2048 };
+}
+
+/**
+ * Seed vektor uji PUBLIK BIP39: mnemonic "abandon ×11 about" tanpa passphrase (entropi 16 byte nol). Dipakai widget yang
+ * hanya butuh pohon kunci contoh, agar tidak menghitung PBKDF2 setiap kali level dibuka. Bukan rahasia: tercantum di
+ * vektor uji resmi; tes bip39 memastikan sama dengan mnemonicToSeed.
+ */
+export const PUBLIC_TEST_SEED_HEX = "5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc19a5ac40b389cd370d086206dec8aa6c43daea6690f20ad3d8d48b2d2ce9e38e4";

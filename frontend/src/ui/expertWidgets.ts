@@ -5,7 +5,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils.js";
 import { hash160 } from "../core/address";
 import { derivePath, masterFromSeed } from "../core/bip32";
-import { entropyToMnemonic, mnemonicToSeed } from "../core/bip39";
+import { PUBLIC_TEST_SEED_HEX } from "../core/bip39";
 import { addChecksum, checkChecksum, deriveOutput, parseDescriptor } from "../core/descriptor";
 import { derEncode, fromBytes, pointToCompressed, pubFromPriv, rfc6979, signWithNonce } from "../core/ec";
 import { encodeSegwitAddress } from "../core/encoding";
@@ -315,7 +315,7 @@ export function taprootWidget(): HTMLElement {
 export function descriptorWidget(): HTMLElement {
   const ta = h("textarea", { id: "ds-in", rows: "4", autocomplete: "off", spellcheck: false, placeholder: "wpkh([fp/84h/1h/0h]tpub…/0/*)#checksum" }) as HTMLTextAreaElement;
   const out = h("div", { "aria-live": "polite" });
-  const seed = mnemonicToSeed(entropyToMnemonic(new Uint8Array(16)).mnemonic).seed; // mnemonic uji PUBLIK
+  const seed = hexToBytes(PUBLIC_TEST_SEED_HEX); // seed mnemonic uji PUBLIK "abandon … about" (dicek tes bip39)
   const master = masterFromSeed(seed);
   const fp = bytesToHex(fingerprintOf(neuter(master).pub));
   const acct = (p: number) => serializePublic(neuter(derivePath(master, `m/${p}'/1'/0'`)), "tpub");

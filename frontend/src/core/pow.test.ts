@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChain, hashOf, mineBlock, remine, validateChain, ZERO_HASH } from "./chain";
+import { buildChain, hashOf, mineBlock, mineChain, PRESET_NONCES, remine, validateChain, ZERO_HASH } from "./chain";
 import { buildMerkle, merkleProof, pathToRoot, txidFromText, verifyProof } from "./merkle";
 import {
   bitsToTarget, blockHash, DIFFICULTY_1_TARGET, difficultyOf, expectedAttempts, type Header, leadingZeroBits, mineRange,
@@ -149,5 +149,30 @@ describe("rantai blok edukatif", () => {
     const { chain } = make();
     chain[0].prevHash = "1".repeat(64);
     expect(validateChain(chain)[0].linkOk).toBe(false);
+  });
+});
+
+describe("nonce prasetel rantai bawaan", () => {
+  it("sama persis dengan hasil menambang dari nol (nonce dan jumlah percobaan)", () => {
+    expect(PRESET_NONCES.size).toBeGreaterThan(0);
+    for (const [key, nonces] of PRESET_NONCES) {
+      const datas = key.split("\n");
+      const mined = mineChain(datas);
+      expect(mined.chain.map((b) => b.nonce)).toEqual([...nonces]);
+      expect(buildChain(datas)).toEqual(mined);
+    }
+  });
+  it("nonce yang tidak lolos verifikasi diabaikan: rantai tetap ditambang dan valid", () => {
+    const datas = ["Alice → Bob 1", "Bob → Carol 0,5", "Carol → Dave 0,2", "Dave → Eve 0,1"];
+    const map = PRESET_NONCES as Map<string, readonly number[]>;
+    const saved = map.get(datas.join("\n"))!;
+    map.set(datas.join("\n"), [1, 2, 3, 4]);
+    try {
+      const r = buildChain(datas);
+      expect(validateChain(r.chain).every((s) => s.valid)).toBe(true);
+      expect(r.chain.map((b) => b.nonce)).toEqual([...saved]);
+    } finally {
+      map.set(datas.join("\n"), saved);
+    }
   });
 });

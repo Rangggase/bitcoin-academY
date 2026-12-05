@@ -1,5 +1,6 @@
 // Kurva eliptik dan ECDSA dengan BigInt, ditulis UNTUK BELAJAR (menyimpan jejak tiap langkah).
 // BUKAN konstan-waktu dan tidak untuk dana nyata. Dibandingkan dengan @noble/curves di tes.
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -92,7 +93,27 @@ export function scalarMul(c: Curve, k: bigint, pt: Pt): { point: Pt; steps: MulS
   return { point: acc, steps };
 }
 
-export const mulG = (c: Curve, k: bigint): Pt => scalarMul(c, k, c.g).point;
+/**
+ * k·P TANPA jejak langkah, untuk perhitungan yang hanya butuh hasilnya (kunci publik, tanda tangan, verifikasi, tweak
+ * Taproot). Untuk secp256k1 aritmetikanya didelegasikan ke @noble/curves (koordinat projektif + tabel prakomputasi G),
+ * ±50–100× lebih cepat daripada double-and-add afin di atas yang menghitung invers modular di setiap langkah. Di ponsel
+ * selisihnya ratusan milidetik thread utama per widget (bagian 16 tahap 5). Jejak langkah untuk visual tetap memakai
+ * scalarMul; tes ec memastikan keduanya memberi titik yang sama.
+ */
+export function mulPoint(c: Curve, k: bigint, pt: Pt): Pt {
+  if (c !== SECP256K1 || pt === null) return scalarMul(c, k, pt).point;
+  if (k < 0n) throw new Error("skalar negatif tidak didukung");
+  if (!onCurve(c, pt)) return scalarMul(c, k, pt).point; // titik di luar kurva: perilaku lama apa adanya
+  const kk = k % N; // setiap titik secp256k1 selain O berorde n (kofaktor 1)
+  if (kk === 0n) return null;
+  const base = pt === c.g || (pt.x === c.g?.x && pt.y === c.g.y) ? secp256k1.Point.BASE : secp256k1.Point.fromAffine(pt);
+  const r = base.multiply(kk);
+  if (r.is0()) return null;
+  const { x, y } = r.toAffine();
+  return { x, y };
+}
+
+export const mulG = (c: Curve, k: bigint): Pt => mulPoint(c, k, c.g);
 
 // ---------- Kurva mainan (visualisasi) ----------
 export function curvePoints(c: Curve): { x: bigint; y: bigint }[] {
@@ -177,7 +198,7 @@ export function verifySignature(Q: Pt, z: bigint, r: bigint, s: bigint): VerifyT
   const w = modInv(s, N);
   const u1 = mod(z * w, N);
   const u2 = mod(r * w, N);
-  const point = addPoints(SECP256K1, mulG(SECP256K1, u1), scalarMul(SECP256K1, u2, Q).point).result;
+  const point = addPoints(SECP256K1, mulG(SECP256K1, u1), mulPoint(SECP256K1, u2, Q)).result;
   if (point === null) return { ok: false, reason: "hasil titik di tak hingga", w, u1, u2, point };
   const ok = mod(point.x, N) === r;
   return { ok, reason: ok ? undefined : "x titik hasil ≠ r: tanda tangan tidak cocok dengan pesan/kunci publik", w, u1, u2, point };

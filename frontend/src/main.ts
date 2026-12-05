@@ -33,7 +33,8 @@ function waitLevelPages(what: string): HTMLElement {
   const want = location.hash;
   const slot = h("div", { "aria-busy": "true" }, h("p", { class: "note", role: "status" }, `Memuat ${what}…`));
   loadLevelPages().then(
-    () => { if (location.hash === want) render(); },
+    // Jeda satu tugas: evaluasi modul (±80 ms di ponsel) dan render halaman (±170 ms) tidak jadi satu tugas panjang.
+    () => { setTimeout(() => { if (location.hash === want) render(); }, 0); },
     () => {
       levelPagesLoading = null; // coba lagi pada navigasi berikutnya
       slot.removeAttribute("aria-busy");

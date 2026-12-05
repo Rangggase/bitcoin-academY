@@ -1,7 +1,7 @@
 // Widget Modul 2 Mahir: penganalisis alamat/WIF (Base58Check, Bech32/Bech32m) dan demo passphrase BIP39.
 // Hanya jaringan uji. Kunci/seed hanya di memori tab; tidak ada jaringan atau penyimpanan.
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { mnemonicToSeed, entropyToMnemonic } from "../core/bip39";
+import { mnemonicToSeedAsync, entropyToMnemonic } from "../core/bip39";
 import { TESTNET, p2trAddress } from "../core/addresses";
 import { masterFromSeed, derivePath, pubKey } from "../core/bip32";
 import { p2wpkh } from "../core/address";
@@ -112,22 +112,35 @@ export function encodingWidget(): HTMLElement {
 export function passphraseWidget(): HTMLElement {
   const EXAMPLE = entropyToMnemonic(new Uint8Array(16)).mnemonic; // "abandon … about": mnemonic uji PUBLIK
   const inputs = ["", "rahasia", "Rahasia"].map((v, i) => h("input", { type: "text", id: `pp-${i}`, value: v, autocomplete: "off", spellcheck: false, placeholder: "kosong = tanpa passphrase" }) as HTMLInputElement);
-  const out = h("div", { "aria-live": "polite" });
-  const draw = () => {
-    const rows = inputs.map((inp) => {
-      const { seed, seedHex } = mnemonicToSeed(EXAMPLE, inp.value);
-      const node = derivePath(masterFromSeed(seed), "m/84'/1'/0'/0/0");
-      const addr = p2wpkh(pubKey(node.key), "tb").address;
-      return h("tr", {}, h("td", {}, inp.value === "" ? h("i", {}, "(kosong)") : inp.value), h("td", {}, h("code", {}, seedHex.slice(0, 16) + "…")), h("td", {}, hex(addr)));
-    });
+  const out = h("div", { "aria-live": "polite" }, h("p", { class: "note" }, "Menghitung seed (PBKDF2, 2048 putaran)…"));
+  // Seed dihitung asinkron (PBKDF2 dipecah ±10 ms per potongan, bagian 16 tahap 5); hasil terakhir tiap kolom diingat
+  // agar mengetik di satu kolom tidak menghitung ulang dua kolom lain. Gambar hanya dari permintaan terbaru.
+  const last: ({ value: string; seedHex: string; addr: string } | null)[] = inputs.map(() => null);
+  let gen = 0;
+  const rowOf = async (i: number) => {
+    const value = inputs[i].value;
+    const hit = last[i];
+    if (hit && hit.value === value) return hit;
+    const { seed, seedHex } = await mnemonicToSeedAsync(EXAMPLE, value);
+    const node = derivePath(masterFromSeed(seed), "m/84'/1'/0'/0/0");
+    return (last[i] = { value, seedHex, addr: p2wpkh(pubKey(node.key), "tb").address });
+  };
+  const draw = async () => {
+    const my = ++gen;
+    const data = [];
+    for (let i = 0; i < inputs.length; i++) {
+      data.push(await rowOf(i));
+      if (my !== gen) return;
+    }
+    const rows = data.map((d) => h("tr", {}, h("td", {}, d.value === "" ? h("i", {}, "(kosong)") : d.value), h("td", {}, h("code", {}, d.seedHex.slice(0, 16) + "…")), h("td", {}, hex(d.addr))));
     fill(out,
       h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Passphrase", "Seed (16 hex pertama)", "Alamat m/84'/1'/0'/0/0"].map((x) => h("th", {}, x)))), h("tbody", {}, ...rows))),
       h("p", { class: "note" }, "Mnemonic yang sama menghasilkan dompet yang sama sekali berbeda untuk tiap passphrase, termasuk perbedaan huruf besar-kecil (“rahasia” ≠ “Rahasia”). Tidak ada checksum untuk passphrase: passphrase yang salah tidak menghasilkan error, hanya dompet kosong yang lain."),
       behind("mengapa seed berubah", h("p", { class: "note" }, "seed = PBKDF2-HMAC-SHA512(mnemonic, salt = “mnemonic” + passphrase, 2048 putaran). Passphrase ikut ke salt, jadi seluruh pohon BIP32 berubah. Ini bukan enkripsi: tidak ada “dompet asli” yang dibuka."), h("p", { class: "note" }, "Manfaat: lapisan pertahanan kedua jika 12 kata bocor, dan dompet “umpan” (passphrase kosong atau bernilai kecil). Risiko: lupa passphrase = dana hilang permanen; tidak ada cara pemulihan.")),
     );
   };
-  for (const i of inputs) i.addEventListener("input", draw);
-  draw();
+  for (const i of inputs) i.addEventListener("input", () => void draw());
+  void draw();
   return h("div", { class: "widget", role: "group", "aria-label": "Demo passphrase BIP39" },
     h("p", { class: "banner-inline" }, "Memakai mnemonic uji PUBLIK “abandon … about” dan alamat jaringan uji. Jangan memasukkan passphrase sungguhan."),
     h("p", { class: "mnemonic" }, EXAMPLE),

@@ -110,6 +110,7 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw:
   if (stage && sceneId && !levelCache) levelCache = { key, visual: sceneId === "lv-m1-pemula" ? m1Visual(stage) : sceneId === "lv-m1-menengah" ? m1mVisual(stage) : sceneId === "lv-m2-menengah" ? m2mVisual(stage) : sceneId === "lv-m3-pemula" ? m3Visual(stage) : sceneId === "lv-m3-menengah" ? m3mVisual(stage) : sceneId === "lv-m2-mahir" ? m2maVisual(stage) : sceneId === "lv-m2-expert" ? m2xVisual(stage) : sceneId === "lv-m3-mahir" ? m3maVisual(stage) : sceneId === "lv-m3-expert" ? m3xVisual(stage) : sceneId === "lv-m1-mahir" ? m1maVisual(stage) : sceneId === "lv-m1-expert" ? m1xVisual(stage) : sceneId === "lv-m4-pemula" ? m4pVisual(stage) : sceneId === "lv-m4-menengah" ? m4mVisual(stage) : sceneId === "lv-m4-mahir" ? m4aVisual(stage) : sceneId === "lv-m4-expert" ? m4xVisual(stage) : m2Visual(stage), mem: { tab: null, collapsed: false }, widgets: new Map(), scope: new Set() };
   const visual = stage && sceneId ? levelCache!.visual : null;
 
+  const lazy = again ? undefined : LAZY_SEC;
   const materi = h(
     "div",
     {},
@@ -120,10 +121,10 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw:
     bar(frac),
     h("small", {}, `Kemajuan level: ${pct(frac)}${store.isComplete(m, l, req) ? " · level selesai ✅" : ""}`),
     ...c.sections.map((s) => sectionEl(s, stage && sceneId ? levelCache ?? undefined : undefined, !again)),
-    h("section", { "aria-labelledby": "latihan" }, h("h2", { id: "latihan" }, "Latihan"), ...c.exercises.map((x) => checkItem(x.text, !!prog.exercises[x.id], (v) => { store.setExercise(m, l, x.id, v); rerender(); }, "Sudah saya kerjakan"))),
-    h("section", { "aria-labelledby": "cek" }, h("h2", { id: "cek" }, "Saya sudah bisa menjelaskan…"), h("p", { class: "note" }, "Centang hanya jika Anda benar-benar bisa menjelaskannya dengan kata-kata sendiri, tanpa melihat teks."), ...c.checklist.map((x) => checkItem(x.text, !!prog.checklist[x.id], (v) => { store.setChecklist(m, l, x.id, v); rerender(); }))),
+    h("section", { "aria-labelledby": "latihan", class: lazy }, h("h2", { id: "latihan" }, "Latihan"), ...c.exercises.map((x) => checkItem(x.text, !!prog.exercises[x.id], (v) => { store.setExercise(m, l, x.id, v); rerender(); }, "Sudah saya kerjakan"))),
+    h("section", { "aria-labelledby": "cek", class: lazy }, h("h2", { id: "cek" }, "Saya sudah bisa menjelaskan…"), h("p", { class: "note" }, "Centang hanya jika Anda benar-benar bisa menjelaskannya dengan kata-kata sendiri, tanpa melihat teks."), ...c.checklist.map((x) => checkItem(x.text, !!prog.checklist[x.id], (v) => { store.setChecklist(m, l, x.id, v); rerender(); }))),
     quizEl(store, c),
-    h("section", {}, h("h2", {}, "Sumber primer"), h("ul", {}, ...c.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label))))),
+    h("section", { class: lazy }, h("h2", {}, "Sumber primer"), h("ul", {}, ...c.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label))))),
   );
   if (!stage || !visual || !levelCache) return materi;
   const own = `#/modul/${m}/${l}`;
@@ -137,6 +138,14 @@ export function levelPage(store: ProgressStore, m: ModuleId, l: LevelId, redraw:
 /** Widget dengan pembersih terdaftar di cakupan cache level (bila ada); tanpa cache: cakupan render halaman. */
 const scoped = (scope: Scope | undefined, s: LevelContent["sections"][number]) => (scope ? withScope(scope, () => widgets!.widgetEl(s)) : widgets!.widgetEl(s));
 
+/**
+ * Bagian Materi di luar layar tidak ditata (layout) saat level pertama kali dibuka: `content-visibility: auto`
+ * (components.css). Di ponsel tata letak seluruh halaman Materi memakan ±150 ms thread utama tepat saat halaman level tiba
+ * (bagian 16 tahap 5). Tidak dipakai saat menggambar ulang level yang sama (centang latihan/checklist): elemen baru belum
+ * punya ukuran yang diingat, sehingga pemulihan posisi gulir bisa meleset.
+ */
+const LAZY_SEC = "lv-sec";
+
 function sectionEl(s: LevelContent["sections"][number], cache: { widgets: Map<string, HTMLElement>; scope: Scope } | undefined, defer: boolean): HTMLElement {
   const keep = cache?.widgets;
   const kept = s.widget ? keep?.get(s.id) : undefined;
@@ -145,7 +154,7 @@ function sectionEl(s: LevelContent["sections"][number], cache: { widgets: Map<st
   const sync = !!s.widget && !defer && !!widgets;
   const widget = kept ?? (!s.widget ? null : sync ? scoped(cache?.scope, s) : deferredWidget(s, keep, cache?.scope));
   if (!kept && sync && widget && keep) keep.set(s.id, widget);
-  return h("section", { id: s.id }, h("h2", {}, s.title), trusted(s.html), widget, s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null);
+  return h("section", { id: s.id, class: defer ? LAZY_SEC : undefined }, h("h2", {}, s.title), trusted(s.html), widget, s.behindTheScenes ? behind(s.title.replace(/^\d+\.\s*/, ""), trusted(s.behindTheScenes)) : null);
 }
 
 
