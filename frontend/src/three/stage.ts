@@ -100,7 +100,8 @@ export function createStage(settings: SettingsStore): Stage {
     loader.el.classList.add("stage-loader");
     document.body.append(loader.el);
     const done = () => { loader.stop(); loader.el.remove(); };
-    hostReady = import("./sceneHost").then(({ createHost }) => {
+    // Evaluasi modul three (±15–20 ms di CPU 4×) dan pembuatan renderer dipisah ke dua tugas (bagian 18 tahap 5).
+    hostReady = import("./sceneHost").then((m) => new Promise<typeof m>((r) => setTimeout(() => r(m), 0))).then(({ createHost }) => {
       loader.step(1);
       if (my !== gen) throw new Error("dibatalkan");
       const hst = createHost(canvas, landUrl, {

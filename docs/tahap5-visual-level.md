@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–17)
+# Tahap 5: Visual per level, laporan (bagian 1–18)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) dan kebocoran saat berinteraksi diuji (bagian 17). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 17).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), dan tugas scene 3D dipecah (bagian 18). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 18).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1124,6 +1124,82 @@ FCP tidak berubah (±1 s); unduhan bertambah ≤1 KB.
 - Firefox dan Safari (perilaku `<thead>` di atas khas Chromium; belum dicek di mesin lain).
 - Ponsel sungguhan dan sesi sungguhan yang berjam-jam; skrip ini mensimulasikan ±10 menit interaksi.
 - Widget yang memanggil backend sungguhan (harga terkini, status transaksi, node regtest): di uji ini semua `/api` di-mock, jadi jalur sukses dengan data nyata tidak dilewati.
+
+## Bagian 18: Pecah tugas scene 3D
+**Alasan:** sisa bagian 16: saat level dibuka di ponsel, pembuatan scene 3D masih memblokir thread utama dalam beberapa tugas besar. Yang terbesar adalah frame pertama (90–135 ms).
+
+**Cara mencari:** profil CPU (CDP `Profiler`) pada build tanpa minify, CPU 4×, viewport ponsel 412×915 DPR 1,75. Level dibuka langsung, dan sampel dipetakan ke long task. Untuk memeriksa gerbang kompilasi, skrip sementara menghitung `renderer.info.programs` setelah gerbang selesai dan setelah frame pertama.
+
+**Temuan:**
+- **Gerbang kompilasi mengompilasi scene kosong** (regresi dari bagian 16). Bagian 16 menyisipkan jeda satu tugas antara pembuatan renderer dan pembangunan ruang. Frame pertama bisa jatuh di jeda itu, sehingga gerbang (bagian 14h) berjalan sebelum ruang ada. Akibatnya program ruang dibuat dan ditautkan sinkron di gambar pertama. Di M2 Mahir dan M4 Expert hanya ada 1 program setelah gerbang, padahal setelah frame pertama ada 5–7.
+- **Frame pertama** (contoh M4 Expert, 110 ms):
+  - `setProgram` 66 ms, termasuk pengambilan lokasi uniform yang malas (`getUniforms`/`WebGLUniforms`), 36–39 ms;
+  - program baru ±20 ms;
+  - alokasi render target 8 ms.
+- **Pembuatan host** 62–90 ms dalam satu tugas:
+  - `WebGLRenderer` 21–46 ms;
+  - `EffectComposer` + efek 7–12 ms;
+  - `resize` 8–20 ms;
+  - evaluasi modul three ±15–18 ms.
+- **`ctx.compile()` di dalam pembangunan ruang:** three menyusun sumber shader di thread utama (M1 Pemula ±40 ms), padahal gerbang mengompilasi ulang scene yang sama.
+
+**Perbaikan** (`three/engine/director.ts`, `three/stage.ts`):
+- **Gerbang menunggu ruang aktif:** `warmUp()` baru dimulai bila sudah ada ruang aktif. Jumlah program setelah gerbang kini sama dengan setelah frame pertama (M1 Pemula 5, M2 Mahir 7, M4 Expert 7).
+- **Gerbang dipecah ke beberapa tugas** (masing-masing di `setTimeout` sendiri):
+  1. buat rantai pasca-proses (`ensureComposer`, kini dibuat saat gerbang dimulai, bukan di konstruktor Director);
+  2. kirim shader scene;
+  3. kirim shader pasca-proses;
+  4. ambil lokasi uniform/atribut tiap program, ±8 ms per tugas (`UNIFORM_SLICE_MS`);
+  5. **gambar awal** ke render target 1×1, ±12 ms per tugas (`PREDRAW_SLICE_MS`). Anak ruang aktif digambar bergiliran (anak lain disembunyikan sementara, lalu dikembalikan sebelum tugas selesai), dan kamera diletakkan di pose ruang lebih dulu agar objek yang lolos frustum culling sama dengan frame pertama. Dengan begitu unggah geometri dan inisialisasi uniform material terjadi di sini, bukan di frame pertama.
+- **`ctx.compile()` ditunda:** kompilasi dijalankan di tugas tersendiri (`queueCompile`, dirangkap bila dipanggil berkali-kali). Sebelum gerbang berjalan, panggilan ini dilewati karena gerbang mengompilasi seluruh scene. Selama tugas itu belum berjalan, frame tidak menggambar, supaya program tidak ditautkan sinkron.
+- **Evaluasi modul three dan pembuatan renderer** dipisah satu tugas (`stage.ts`).
+
+**Hasil: profil** (build tanpa minify, CPU 4×; long task ≥40 ms yang berasal dari scene):
+
+| Tugas | Sebelum | Sesudah |
+|---|---|---|
+| Pembuatan host (renderer) | 62–90 ms | 48–57 ms. Sekali 95 ms dan sekali 151 ms, saat `getContext` sendiri 53–77 ms. |
+| Gerbang kompilasi | <40 ms, karena scene masih kosong (lihat temuan) | tidak ada tugas ≥40 ms |
+| Frame pertama | 90–135 ms | M1 Expert, M2 Mahir, M3 Mahir, M4 Expert: tidak ada tugas ≥40 ms. M1 Pemula: 45–53 ms, sebagian besar penempatan label DOM (`placeLabels` 9–25 ms). |
+| Bangun ruang M1 Pemula | ±60 ms (termasuk `compileAsync` ±40 ms) | tidak ada tugas ≥40 ms |
+| Bangun ruang M2 Mahir | 38–61 ms | 51–64 ms (tidak diubah) |
+
+**Hasil: build produksi lama vs baru** (`tools/measure-load.mjs`, `UNLOCK=1`, **4G**, CPU 4×, median 5 putaran; jaringan berbeda dari tabel bagian 16, jadi angkanya tidak bisa dibandingkan langsung dengan tabel itu):
+
+| Level | TBT setelah FCP | Total blokir | Siap |
+|---|---|---|---|
+| M1 Pemula | 271 → 127 ms | 473 → 365 ms | 960 → 878 ms |
+| M2 Mahir | 374 → 242 ms | 558 → 489 ms | 914 → 963 ms |
+| M3 Mahir | 383 → 217 ms | 590 → 453 ms | 914 → 892 ms |
+| M4 Expert | 251 → 190 ms | 492 → 380 ms | 934 → 898 ms |
+
+FCP tidak berubah. LCP tidak dilaporkan karena elemen LCP berganti-ganti antar putaran (512–1.044 ms di kedua build). Unduhan bertambah ±1 KB.
+
+**Harga yang dibayar:** gerbang lebih panjang, jadi scene muncul sedikit lebih lambat. Ini sesuai keputusan bagian 14h: scene boleh tampil sedikit lebih lambat asal halaman responsif. Diukur sebagai frame sesudah gerbang selesai (CPU 4×, median 3 putaran):
+
+| Level | Lama | Baru |
+|---|---|---|
+| M1 Pemula | 1.001 ms | 1.141 ms |
+| M2 Mahir | 1.387 ms | 1.600 ms |
+| M3 Mahir | 1.176 ms | 1.326 ms |
+| M4 Expert | 993 ms | 1.029 ms |
+
+Di build lama, frame itu masih mengerjakan 90–135 ms (penautan program dan unggah) sebelum gambar tampil. Selisih waktu tampil yang sebenarnya karena itu lebih kecil dari angka tabel, tetapi tidak diukur langsung.
+
+**Visual:** tangkapan layar 412×823 lama vs baru setelah 2,5 dtk diperiksa mata untuk M2 Mahir dan M4 Expert, dan tampak identik. M1 Pemula dan M3 Mahir juga difoto tetapi tidak dibandingkan piksel per piksel. `check-all-levels` (shader tertaut di ke-16 level) ikut regresi di bawah.
+
+**Sisa (tidak dikerjakan):**
+- `getContext` dan `initGLContext` (±30–75 ms) adalah satu panggilan browser, jadi tidak bisa dipecah.
+- Bangun ruang M2 Mahir (51–64 ms) sebagian besar berasal dari kode geometri three yang baru pertama kali dijalankan (JIT). Memecahnya berarti mengubah API semua ruang menjadi bertahap.
+- Widget dengan prakomputasi tabel `@noble/curves` (ECDSA 72–93 ms, RBF/CPFP 137–148 ms) dan tugas render halaman level (120–190 ms) tidak termasuk scene 3D.
+
+**Uji:**
+- Unit 739 lulus (62 berkas), `tsc` bersih. Director memakai WebGL sungguhan, jadi diuji lewat skrip browser, bukan tes unit.
+- Regresi penuh di build produksi: 26 skrip `check-*` lulus, termasuk `check-interact-leak` (kebocoran setelah interaksi, kini dengan composer yang dibuat malas). `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+
+**Belum diverifikasi:**
+- Ponsel dan GPU sungguhan. GPU tidak diperlambat dalam pengukuran ini.
+- Penerbangan antarruang setelah gerbang (ruang baru lewat `queueCompile`) hanya diuji lewat skrip regresi, tanpa profil terpisah.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

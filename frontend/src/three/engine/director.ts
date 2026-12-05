@@ -1,7 +1,7 @@
 // SceneDirector: SATU renderer WebGL, SATU scene, dan kamera yang terbang antar "ruang" (Group di lokasi berbeda).
 // Ruang yang tidak terlibat disembunyikan (tidak digambar). Renderer, pasca-proses, loop, ukuran, pointer, dan
 // penerbangan diurus di sini; ruang hanya membangun objek dan menyatakan pose kamera yang diinginkan.
-import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, FogExp2, Group, HalfFloatType, LinearSRGBColorSpace, Material, Mesh, NoToneMapping, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, FogExp2, Group, HalfFloatType, LinearSRGBColorSpace, Material, Mesh, NoToneMapping, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from "three";
 import { BlendFunction, BloomEffect, ChromaticAberrationEffect, Effect, EffectComposer, EffectPass, NoiseEffect, Pass, RenderPass, VignetteEffect, VignetteTechnique } from "postprocessing";
 import { color as C } from "../../design/tokens";
 import { QUALITY, type QualityLevel, type QualityParams } from "../../settings/quality";
@@ -52,6 +52,14 @@ export const col = (k: keyof typeof C) => new Color(C[k]);
 
 /** Batas tunggu gerbang kompilasi: lewat dari ini scene tetap digambar (shader yang belum siap ditunggu seperti dulu). */
 export const WARM_MAX_MS = 1500;
+/**
+ * Setelah shader terkompilasi, lokasi uniform/atribut tiap program diambil di potongan tugas sepanjang ini. three
+ * mengambilnya malas saat program pertama dipakai (getActiveUniform/getUniformLocation sinkron ke proses GPU): terukur
+ * 24–39 ms per pembukaan level di frame pertama pada CPU 4× (bagian 18 tahap 5).
+ */
+export const UNIFORM_SLICE_MS = 8;
+/** Potongan waktu gambar awal (unggah geometri, uniform material) per tugas sebelum frame pertama. */
+export const PREDRAW_SLICE_MS = 12;
 /** Jeda sejak gerbang kompilasi selesai / pindah ruang sampai status tautan program diperiksa (juga saat adegan diam). */
 export const PROGRAM_CHECK_MS = 1000;
 
@@ -96,7 +104,7 @@ export class Director {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(42, 1, 0.1, 160);
   readonly ctx: RoomContext;
-  private composer: EffectComposer;
+  private composer: EffectComposer | null = null;
   private rooms = new Map<string, Room>();
   private active: Room | null = null;
   private flight: { from: RoomPose; start: number; dur: number; prev: Room | null; last: number; wall0: number } | null = null;
@@ -121,6 +129,7 @@ export class Director {
   private warm: "belum" | "proses" | "siap" = "belum";
   private checkedPrograms = new Set<number>();
   private checkTimer = 0;
+  private compileTimer = 0;
 
   constructor(private canvas: HTMLCanvasElement, private opts: DirectorOptions) {
     const q = QUALITY[opts.quality];
@@ -149,26 +158,9 @@ export class Director {
       portrait: () => !this.fitRect() && (canvas.clientWidth || innerWidth) < (canvas.clientHeight || innerHeight),
       fitAspect: () => { const f = this.fitRect(); return f ? f.w / f.h : null; },
       invalidate: () => this.invalidate(),
-      compile: () => void r.compileAsync(this.scene, this.camera).then(() => this.invalidate()),
+      compile: () => this.queueCompile(),
       retarget: (id) => { if (this.active?.id === id) this.retarget(); },
     };
-
-    this.composer = new EffectComposer(r, { frameBufferType: HalfFloatType });
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    const fx: Effect[] = [];
-    if (q.bloom && opts.bloom) fx.push(new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.1, intensity: 1.1, mipmapBlur: true, radius: 0.7 }));
-    if (q.chromatic) fx.push(new ChromaticAberrationEffect({ offset: new Vector2(0.0006, 0.0004), radialModulation: true, modulationOffset: 0.4 }));
-    if (q.vignette) fx.push(new VignetteEffect({ technique: VignetteTechnique.DEFAULT, darkness: 0.6, offset: 0.35 }));
-    if (q.grain && opts.grain) {
-      const n = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-      n.blendMode.opacity.value = 0.06;
-      fx.push(n);
-    }
-    fx.push(new Effect("SrgbEncode", `
-      vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { outputColor = vec4(toSrgb(max(inputColor.rgb, 0.0)), inputColor.a); }`,
-      { blendFunction: BlendFunction.SET }));
-    this.composer.addPass(new EffectPass(this.camera, ...fx));
 
     this.on(window, "pointermove", (e) => this.onMove(e as PointerEvent));
     this.on(canvas, "pointerdown", (e) => this.onDown(e as PointerEvent));
@@ -180,6 +172,33 @@ export class Director {
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     this.resize();
+  }
+
+  /**
+   * Rantai pasca-proses dibuat saat gerbang kompilasi dimulai (frame pertama dengan ruang aktif), bukan di konstruktor:
+   * pembuatan renderer + composer + efek sekaligus terukur 56–105 ms dalam satu tugas di CPU 4× (bagian 18 tahap 5).
+   */
+  private ensureComposer(): EffectComposer {
+    if (this.composer) return this.composer;
+    const c = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType });
+    c.addPass(new RenderPass(this.scene, this.camera));
+    const fx: Effect[] = [];
+    if (this.ctx.q.bloom && this.opts.bloom) fx.push(new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.1, intensity: 1.1, mipmapBlur: true, radius: 0.7 }));
+    if (this.ctx.q.chromatic) fx.push(new ChromaticAberrationEffect({ offset: new Vector2(0.0006, 0.0004), radialModulation: true, modulationOffset: 0.4 }));
+    if (this.ctx.q.vignette) fx.push(new VignetteEffect({ technique: VignetteTechnique.DEFAULT, darkness: 0.6, offset: 0.35 }));
+    if (this.ctx.q.grain && this.opts.grain) {
+      const n = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
+      n.blendMode.opacity.value = 0.06;
+      fx.push(n);
+    }
+    fx.push(new Effect("SrgbEncode", `
+      vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) { outputColor = vec4(toSrgb(max(inputColor.rgb, 0.0)), inputColor.a); }`,
+      { blendFunction: BlendFunction.SET }));
+    c.addPass(new EffectPass(this.camera, ...fx));
+    c.setSize(this.canvas.clientWidth || innerWidth, this.canvas.clientHeight || innerHeight);
+    this.composer = c;
+    return c;
   }
 
   private on(t: EventTarget, type: string, f: EventListener) {
@@ -299,7 +318,7 @@ export class Director {
   private resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false);
-    this.composer.setSize(w, h);
+    this.composer?.setSize(w, h);
     this.applyViewOffset();
     this.invalidate();
   }
@@ -376,7 +395,7 @@ export class Director {
     quad.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     quad.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
     const post = new Scene();
-    for (const m of postMaterials(this.composer.passes)) {
+    for (const m of postMaterials(this.ensureComposer().passes)) {
       const mesh = new Mesh(quad, m);
       mesh.frustumCulled = false;
       post.add(mesh);
@@ -390,9 +409,71 @@ export class Director {
       this.invalidate();
       this.scheduleCheck();
     };
+    // Gambar awal ke target 1×1 di tugas-tugas pendek: unggah geometri ke GPU dan inisialisasi uniform material terjadi
+    // di sini, bukan di frame pertama (terukur 70–90 ms di CPU 4× tanpa langkah ini, bagian 18 tahap 5). Anak ruang aktif
+    // digambar bergiliran (yang lain disembunyikan sementara), sebanyak muat dalam PREDRAW_SLICE_MS per tugas.
+    const rt = new WebGLRenderTarget(1, 1);
+    let kid = 0;
+    const predraw = () => {
+      if (this.warm === "siap" || this.disposed || !this.active) { rt.dispose(); return; }
+      if (kid === 0 && !this.flight) this.placeCamera(performance.now()); // kamera di pose ruang: frustum culling sama
+      const r = this.renderer, prev = r.getRenderTarget(), kids = this.active.group.children;
+      const shown = kids.map((k) => k.visible);
+      const end = performance.now() + PREDRAW_SLICE_MS;
+      r.setRenderTarget(rt);
+      while (kid < kids.length && performance.now() < end) {
+        if (shown[kid]) {
+          kids.forEach((k, j) => { k.visible = j === kid; });
+          r.render(this.scene, this.camera);
+        }
+        kid++;
+      }
+      kids.forEach((k, j) => { k.visible = shown[j]; });
+      r.setRenderTarget(prev);
+      if (kid < kids.length) { setTimeout(predraw, 0); return; }
+      rt.dispose();
+      done();
+    };
+    // Shader siap: ambil lokasi uniform/atribut per program di tugas-tugas pendek, baru gambar pertama.
+    let compiled = false;
+    const prefetch = () => {
+      if (compiled) return;
+      compiled = true;
+      const progs = [...(this.renderer.info.programs ?? [])];
+      const slice = () => {
+        if (this.warm === "siap" || this.disposed) return;
+        const end = performance.now() + UNIFORM_SLICE_MS;
+        while (progs.length && performance.now() < end) progs.pop()?.getUniforms();
+        if (progs.length) setTimeout(slice, 0);
+        else setTimeout(predraw, 0);
+      };
+      slice();
+    };
+    // Tiap langkah di tugas sendiri: composer (di frame ini), kirim shader scene, kirim shader pasca-proses. Digabung,
+    // ketiganya terukur 55–60 ms dalam satu frame di CPU 4× (bagian 18 tahap 5).
     const r = this.renderer;
-    Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(post, this.camera)]).then(done, done);
+    const next = (f: () => void) => setTimeout(() => { if (this.warm === "proses" && !this.disposed) f(); }, 0);
+    next(() => {
+      const scene = r.compileAsync(this.scene, this.camera);
+      scene.catch(() => undefined);
+      next(() => void Promise.all([scene, r.compileAsync(post, this.camera)]).then(prefetch, prefetch));
+    });
     setTimeout(done, WARM_MAX_MS);
+  }
+
+  /**
+   * Kompilasi shader ruang (ctx.compile) di tugas tersendiri, bukan di dalam pembangunan ruang: three menyusun sumber
+   * shader di thread utama (terukur ±40 ms di CPU 4×, bagian 18 tahap 5). Sebelum gerbang berjalan tidak perlu:
+   * gerbang mengompilasi seluruh scene. Frame menunggu tugas ini agar program tidak ditautkan sinkron saat menggambar.
+   */
+  private queueCompile(): void {
+    if (this.warm === "belum" || this.compileTimer || this.disposed) return;
+    this.compileTimer = window.setTimeout(() => {
+      this.compileTimer = 0;
+      if (this.disposed) return;
+      void this.renderer.compileAsync(this.scene, this.camera).then(() => this.invalidate(), () => undefined);
+      this.invalidate();
+    }, 0);
   }
 
   /** Cek tautan dijadwalkan ulang: setelah gerbang kompilasi dan setelah pindah ruang (program ruang baru). */
@@ -413,7 +494,11 @@ export class Director {
   private frame(now: number) {
     this.raf = 0;
     if (this.disposed || this.paused || document.hidden) return;
-    if (this.warm !== "siap") { if (this.warm === "belum") this.warmUp(); return; } // done() memanggil invalidate()
+    // Gerbang baru dimulai setelah ada ruang aktif. Sejak pembuatan renderer dan pembangunan ruang dipisah ke dua tugas
+    // (bagian 16), frame pertama bisa jatuh di antaranya; gerbang lalu mengompilasi scene kosong dan program ruang
+    // ditautkan di gambar pertama (terukur 4–6 program, bagian 18). go() memanggil invalidate().
+    if (this.warm !== "siap") { if (this.warm === "belum" && this.active) this.warmUp(); return; } // done() memanggil invalidate()
+    if (this.compileTimer) return; // queueCompile() memanggil invalidate()
     const state = this.opts.reduced ? "aktif" : idleState(performance.now() - this.lastActivity, !!this.flight);
     if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; if (state === "diam") this.checkPrograms(); }
     if (state === "diam") return; // render berhenti; invalidate() berikutnya menjalankan loop lagi
@@ -425,7 +510,7 @@ export class Director {
     if (!this.opts.reduced) for (const r of this.rooms.values()) if (r.group.visible) r.update?.(t);
     this.placeCamera(now);
     this.renderer.info.reset();
-    this.composer.render(dt / 1000);
+    this.ensureComposer().render(dt / 1000);
     if (this.opts.onAnchors && this.active?.anchors) {
       const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
       const cam = this.camera;
@@ -443,12 +528,13 @@ export class Director {
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.checkTimer);
+    clearTimeout(this.compileTimer);
     if (this.raf) cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     for (const [t, type, f] of this.listeners) t.removeEventListener(type, f);
     for (const r of this.rooms.values()) r.dispose();
     disposeTree(this.scene);
-    this.composer.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
