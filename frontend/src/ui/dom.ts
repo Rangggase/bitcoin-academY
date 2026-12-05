@@ -49,6 +49,17 @@ export function behind(title: string, ...content: Child[]): HTMLElement {
   return h("details", { class: "behind" }, h("summary", {}, `🔍 Lihat di balik layar: ${title}`), ...content);
 }
 
+/**
+ * Baris judul kolom untuk tabel yang digambar ulang SANGAT sering (tiap langkah simulasi yang berjalan otomatis).
+ * Sengaja <tbody> pertama, bukan <thead>: Chromium (diuji Chromium 159, Chrome 158, Edge 158) membuat satu objek
+ * MediaQuerySet (±160 B) setiap kali <thead>/<tfoot> dimasukkan ke dokumen dan tidak pernah melepasnya sampai halaman
+ * dimuat ulang (bagian 17 tahap 5). Judul tetap terbaca sebagai judul kolom lewat th scope="col". Tabel yang hanya
+ * digambar ulang karena klik pengguna tetap memakai <thead>.
+ */
+export function headRow(...cols: string[]): HTMLTableSectionElement {
+  return h("tbody", { class: "head-row" }, h("tr", {}, ...cols.map((x) => h("th", { scope: "col" }, x))));
+}
+
 /** Ganti isi elemen; nilai kosong (null/false) dilewati. */
 export function fill(el: HTMLElement, ...children: Child[]): void {
   el.replaceChildren(...(children.filter(Boolean) as (Node | string)[]));

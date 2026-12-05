@@ -44,10 +44,10 @@ const num = (s) => Number(s.replace(/\./g, "").replace(",", "."));
   const status = () => V.locator("#m1xv-status").innerText();
   const t0 = await tags(page);
   ok("Awal: jaringan jujur 70% vs penyerang 30%, rantai utama, label SIMULASI", t0.includes("Jaringan jujur · 70% hashrate") && t0.includes("Penyerang · 30% hashrate") && t0.includes("Rantai utama") && /SIMULASI/.test(await V.innerText()), t0.join(" | "));
-  const odds = await D.locator("#m1xv-odds tbody tr").allInnerTexts();
+  const odds = await D.locator("#m1xv-odds tbody:not(.head-row) tr").allInnerTexts();
   ok("Tabel peluang z = 0..6; q = 30%, z = 2: whitepaper 44,6%, pasti (lebih panjang) 23,3%", odds.length === 7 && /^2\s+44,6%\s+43,2%\s+23,3%/.test(odds[2]), odds[2]);
   await V.locator("#m1xv-q").selectOption("0.1");
-  const o10 = (await D.locator("#m1xv-odds tbody tr").allInnerTexts())[5];
+  const o10 = (await D.locator("#m1xv-odds tbody:not(.head-row) tr").allInnerTexts())[5];
   ok("q = 10%, z = 5: whitepaper 0,091% vs hitungan pasti 0,18% (rumus whitepaper meremehkan)", /^5\s+0,091%\s+0,18%/.test(o10), o10);
   await V.locator("#m1xv-q").selectOption("0.45");
 
@@ -85,7 +85,7 @@ const num = (s) => Number(s.replace(/\./g, "").replace(",", "."));
 
   // Mayoritas
   await V.locator("#m1xv-q").selectOption("0.55");
-  const o55 = await D.locator("#m1xv-odds tbody tr").allInnerTexts();
+  const o55 = await D.locator("#m1xv-odds tbody:not(.head-row) tr").allInnerTexts();
   ok("q = 55% (mayoritas): semua z 100%", o55.every((r) => (r.match(/100,0%/g) ?? []).length === 3), o55[6]);
 
   // Jalankan/Hentikan

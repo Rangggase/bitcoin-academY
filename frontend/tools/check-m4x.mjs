@@ -102,6 +102,8 @@ const URL_X = BASE + "#/modul/m4/expert";
   await page.waitForSelector("#sens-result", { timeout: 15000 });
   await page.waitForSelector("#of-result", { timeout: 15000 });
   await page.waitForSelector("#oc-result", { timeout: 15000 });
+  // Widget dibangun bertahap setelah frame pertama (bagian 15); tunggu sebelum menghitung (lihat check-m4m).
+  await page.waitForFunction((k) => document.querySelectorAll(".widget .edu-note").length >= k, 4, { timeout: 15000 }).catch(() => {});
   ok("Setiap widget (4) memuat catatan SIMULASI EDUKATIF", (await page.locator(".widget .edu-note").count()) === 4);
   ok("Sumbu dan satuan dijelaskan untuk setiap grafik (5 catatan sumbu)", (await page.locator(".axis-note").count()) === 5);
 

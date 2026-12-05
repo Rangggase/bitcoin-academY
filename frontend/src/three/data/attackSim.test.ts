@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { attackerSuccess, simulateAttack } from "../../core/consensus";
 import { selfishRevenue, simulateSelfish } from "../../core/security";
-import { GIVE_UP, finishRace, newDoubleSpend, newSelfish, nextRace, raceExact, raceMany, selfishShare, stepDouble, stepSelfish } from "./attackSim";
+import { GIVE_UP, LOG_KEEP, finishRace, newDoubleSpend, newSelfish, nextRace, raceExact, raceMany, selfishShare, stepDouble, stepSelfish } from "./attackSim";
 
 describe("double spend: hitungan pasti", () => {
   it("z = 0: lebih panjang = q/p (gambler's ruin satu langkah); menyusul = pasti", () => {
@@ -163,6 +163,25 @@ describe("selfish mining: blok eksplisit = core/security.simulateSelfish", () =>
     expect(() => newSelfish(0.3, 1.2)).toThrow();
     expect(() => newDoubleSpend(0, 1)).toThrow();
     expect(() => newDoubleSpend(0.3, -1)).toThrow();
+  });
+});
+
+describe("log simulasi dibatasi (simulasi yang dibiarkan berjalan)", () => {
+  it("selfish: 5.000 langkah tidak menumpuk 5.000 baris log; baris terakhir tetap kejadian terbaru", () => {
+    const a = newSelfish(0.35, 0.5, 7), b = newSelfish(0.35, 0.5, 7);
+    for (let i = 0; i < 5000; i++) stepSelfish(a);
+    for (let i = 0; i < 37; i++) stepSelfish(b);
+    expect(a.log.length).toBeGreaterThanOrEqual(LOG_KEEP);
+    expect(a.log.length).toBeLessThanOrEqual(LOG_KEEP * 2);
+    expect(a.log.at(-1)).toMatch(/^Langkah 5000: /);
+    expect(b.log).toHaveLength(37); // di bawah batas: tidak ada yang dipangkas
+  });
+  it("double spend: banyak balapan, log tetap terbatas", () => {
+    const s = newDoubleSpend(0.3, 2, 7);
+    for (let i = 0; i < 20000; i++) { if (s.outcome) nextRace(s); else stepDouble(s); }
+    expect(s.race).toBeGreaterThan(100);
+    expect(s.log.length).toBeLessThanOrEqual(LOG_KEEP * 2);
+    expect(s.log.at(-1)).toMatch(/Balapan|konfirmasi|merilis|menyerah/);
   });
 });
 

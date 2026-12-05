@@ -41,7 +41,7 @@ const tags = (page) => page.locator(".lr-tag:not([hidden])").allTextContents();
   const status = () => V.locator("#m1ma-status").innerText();
   const t0 = await tags(page);
   ok("Awal: enam node berlabel, label SIMULASI", ["Penambang A · G", "Penambang B · G", "Node Anda · G", "Node 1 · G", "Node 2 · G", "Node 3 · G"].every((x) => t0.includes(x)) && /SIMULASI/.test(await V.innerText()), t0.join(" | "));
-  ok("Zona Data: tabel node dan pohon blok", (await D.locator("#m1ma-nodes tbody tr").count()) === 6 && (await D.locator("#m1ma-blocks tbody tr").count()) === 1);
+  ok("Zona Data: tabel node dan pohon blok", (await D.locator("#m1ma-nodes tbody:not(.head-row) tr").count()) === 6 && (await D.locator("#m1ma-blocks tbody:not(.head-row) tr").count()) === 1);
   if (shots) await page.screenshot({ path: `${shots}/1440-m1max-awal.jpg`, type: "jpeg", quality: 75 });
 
   // Fork dengan jeda panjang: jaringan terbelah, lalu satu cabang menang.

@@ -89,6 +89,8 @@ const setVal = async (page, sel, v) => { await page.locator(sel).fill(String(v))
   ok("Level Mahir terbuka setelah Menengah selesai: 8 bagian + banner", secs === 8 && /Simulasi edukatif/.test(await text(page, "#m4-edu")), `${secs} bagian`);
   await page.waitForSelector("#ret-result", { timeout: 10000 });
   await page.waitForSelector("#bt-result", { timeout: 10000 });
+  // Widget dibangun bertahap setelah frame pertama (bagian 15); tunggu sebelum menghitung (lihat check-m4m).
+  await page.waitForFunction((k) => document.querySelectorAll(".widget .edu-note").length >= k, 5, { timeout: 15000 }).catch(() => {});
   ok("Setiap widget (5) memuat catatan SIMULASI EDUKATIF", (await page.locator(".widget .edu-note").count()) === 5);
   ok("Sumbu dan satuan dijelaskan untuk setiap grafik (5 catatan sumbu)", (await page.locator(".axis-note").count()) === 5);
 

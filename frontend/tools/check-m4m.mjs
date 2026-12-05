@@ -97,6 +97,9 @@ const cell = async (page, r, c) => text(page, `#cmp-table tbody tr:nth-child(${r
   await page.waitForSelector("#pipeline-data", { timeout: 20000 });
   const secs = await page.locator("section#pipeline-data, section#cache-ratelimit, section#sqlite, section#auto-refresh, section#rupiah, section#dca-lumpsum, section#batasan").count();
   ok("Level Menengah terbuka setelah Pemula selesai: 7 bagian + banner", secs === 7 && /Simulasi edukatif/.test(await text(page, "#m4-edu")), `${secs} bagian`);
+  // Widget dibangun bertahap setelah frame pertama (bagian 15); tunggu sampai keempatnya ada sebelum menghitung. Tanpa ini
+  // hitungannya bisa 3 saat mesin sibuk (terjadi sekali di regresi bagian 17).
+  await page.waitForFunction(() => document.querySelectorAll(".widget .edu-note").length >= 4, null, { timeout: 15000 }).catch(() => {});
   ok("Setiap widget memuat catatan SIMULASI EDUKATIF", (await page.locator(".widget .edu-note").count()) === 4);
 
   // Panel pipeline

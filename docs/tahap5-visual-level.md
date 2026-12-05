@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–16)
+# Tahap 5: Visual per level, laporan (bagian 1–17)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 16).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) dan kebocoran saat berinteraksi diuji (bagian 17). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 17).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1026,6 +1026,104 @@ FCP tidak berubah (±1 s); unduhan bertambah ≤1 KB.
 - Ponsel sungguhan dan browser lain; angka di atas perkiraan dari mesin ini.
 - `content-visibility: auto`: lompat ke jangkar bagian (mis. dari daftar isi) di ponsel sungguhan; di Chromium ukuran perkiraan 900 px diganti ukuran nyata setelah bagian pernah tampil.
 - INP (respons saat mengetik di widget) tidak diukur; widget passphrase kini tidak memblokir saat mengetik, widget lain tidak diubah.
+
+## Bagian 17: Uji kebocoran dengan interaksi
+**Alasan:** uji kebocoran bagian 14j hanya menavigasi antarlevel. Belum diuji apa yang terjadi bila pengguna **memakai** kontrol di dalam level (memutar simulasi, mengubah input, menekan tombol, menjawab kuis) lalu pindah level, atau membiarkan simulasi berjalan.
+
+**Alat baru: `tools/check-interact-leak.mjs`.**
+- Build produksi (CSP aktif), kualitas Sedang. Semua `/api/*` di-mock: harga Modul 4 dengan data SINTETIS, endpoint lain 404. Tidak ada permintaan jaringan sungguhan. Tombol bertuliskan "Siarkan" tidak pernah ditekan, dan uji gagal bila ada permintaan ke `/api/broadcast` (hasil: tidak ada).
+- Setiap kunjungan level (16 level per siklus, ±50 dtk per siklus) melakukan hal berikut:
+  - menggulir ke setiap bagian Materi, sehingga widget tertunda dibangun;
+  - memindah setiap `<select>` ke opsi berikutnya lalu mengembalikannya;
+  - menggeser range;
+  - mengetik di kolom teks/angka (jalur galat), lalu memulihkannya;
+  - mencentang lalu membatalkan checkbox widget;
+  - menekan setiap tombol widget dan kontrol visual: 7–30 tombol per level, 230 per siklus;
+  - menjawab dan mengirim kuis;
+  - membatalkan lalu mencentang lagi satu latihan (halaman digambar ulang dua kali);
+  - menyeret dan mengeklik kanvas 3D.
+- Setelah pemanasan, siklus berikutnya dibandingkan pada heap JS setelah gc, geometri/tekstur GPU, elemen DOM, pendengar di `window`/`document` (CDP `DOMDebugger`), interval dan timer hidup (dihitung lewat pembungkus `setInterval`/`setTimeout`), Worker, canvas, dan galat.
+- Fase terakhir: simulasi otomatis M1 Mahir dan M1 Expert dibiarkan berjalan 20 dtk; jumlah objek `MediaQuerySet` Blink (dari snapshot heap) tidak boleh naik.
+- Opsi: `CYCLES`, `WARM`, `TRACE=1` (cetak tiap siklus), `SNAP=awalan` (simpan snapshot heap awal/akhir), `CENSUS=1` (sensus aksi per level).
+
+**Temuan 1: kode aplikasi tidak menahan halaman, pendengar, timer, atau Worker setelah interaksi.**
+- 8 siklus × 16 level dengan interaksi (sebelum perbaikan apa pun): pendengar `window`/`document` 22/1 → 22/1, interval hidup 0 → 0, Worker 2 → 2, DOM 533 → 533, galat 0.
+- Node DOM terlepas di snapshot heap: 14 → 14 (pemanasan → akhir). Pola bocor bagian 14j (salinan halaman lama) tidak muncul lagi.
+- Heap JS naik 18,8 → 21,2 MB lalu melandai. Diff snapshot (+2,5 MB dalam 6 siklus):
+  - ±1,8 MB kode hasil kompilasi V8. Interaksi menjalankan jauh lebih banyak fungsi daripada navigasi saja.
+  - ±0,35 MB objek `MediaQuerySet` Blink (temuan 2).
+  - Sisanya artefak alat ukur: pesan konsol 404 dari mock, data jaringan DevTools karena sesi CDP, dan buffer Resource Timing.
+
+**Temuan 2: Chromium menahan satu objek untuk setiap `<thead>`/`<tfoot>` yang dimasukkan ke dokumen.**
+- Objek ±1.300 `MediaQuery` yang dicatat di bagian 14j tanpa ditelusuri ternyata naik terus. Dengan interaksi jumlahnya ±21 per kunjungan level; dalam 6 siklus bertambah 2.140.
+- Rantai penahan: `HTMLDocument` → `StyleEngine` → tabel hash → `MediaQuerySet` → `MediaQuery` → `MediaQueryFeatureExpNode`, ±160 B per objek. Kode aplikasi tidak memegangnya.
+- Uji pemisahan (snapshot sebelum/sesudah):
+  - `matchMedia` tanpa pendengar ×1.500: tidak bertambah. Dengan pendengar `change`: +1 per daftar, tetapi aplikasi hanya memasang satu, sekali di `stage.ts`.
+  - Mode 2D: angkanya sama, jadi penyebabnya bukan scene 3D.
+  - Menyalin isi panel Data menambah objek; menyalin per jenis elemen menunjukkan hanya `<thead>` yang menambah.
+- Di halaman HTML kosong tanpa CSS aplikasi:
+
+| Aksi (masing-masing 20×) | `MediaQuerySet` bertambah |
+|---|---|
+| `<table><thead>` dimasukkan lalu dibuang | +20 |
+| `<table><tfoot>` | +20 |
+| `<table><tbody>` | 0 |
+| `<thead>` yang sama dipindah ke tabel baru | +20 |
+| `<thead>` tetap, isi tabel diganti (`replaceChildren`) | +20 |
+| Tabel tanpa `<thead>` (baris `th scope="col"` di `tbody`) | 0 |
+| `<thead>` dibuat tetapi tidak dimasukkan ke dokumen | 0 |
+
+- Tidak dibatasi: 5.000 `<thead>` meninggalkan 5.000 objek. Objek ini berada di heap native Blink, sehingga hampir tidak terlihat di `Runtime.getHeapUsage` (+1 KB untuk 4.000 `<thead>`). Ukuran heap JS di skrip uji tidak menangkapnya; jumlah objeknya hanya terlihat di snapshot.
+- Sama di Chromium 159.0.8154.6 (Playwright), Chrome 158.0.8127.90, dan Edge 158.0.4370.45 yang terpasang di mesin ini. Firefox dan Safari belum diuji.
+- **Dampak:** tabel yang digambar ulang karena klik menambah ±160 B per `<thead>`, yaitu ±3,4 KB per kunjungan level dengan banyak klik. Ini kecil. Yang tidak kecil adalah tabel yang digambar ulang **setiap langkah simulasi otomatis**: M1 Mahir menambah ±186 objek per menit dan M1 Expert ±87 per menit, selama simulasi dibiarkan berjalan.
+
+**Temuan 3: simulasi yang dibiarkan berjalan menumpuk keadaan tanpa batas.**
+- Simulasi jaringan M1 Mahir (`three/data/netSim.ts`) menyimpan seluruh pohon blok dan daftar transaksi tiap node. Diukur di Node (CPU penuh):
+
+| Langkah | Blok | Tx per node | Ukuran (JSON) | Satu langkah + tampilan |
+|---|---|---|---|---|
+| 500 | 82 | 561 | 0,05 MB | 0,28 ms |
+| 2.000 | 310 | 2.149 | 0,21 MB | 1,10 ms |
+| 5.000 | 757 | 5.319 | 0,51 MB | 3,53 ms |
+| 20.000 | 2.859 | 20.989 | 2,09 MB | 13,35 ms |
+
+  Satu langkah tiap 650 ms, jadi 20.000 langkah ≈ 3,6 jam. Waktu per langkah ikut naik karena pemindaian `includes` pada daftar yang terus memanjang.
+- Simulasi selfish mining M1 Expert (`three/data/attackSim.ts`) menambah satu baris log per langkah tanpa batas: 5.000 baris setelah 5.000 langkah ("+1.000 blok cepat" menambah 1.000 sekaligus). Log double spend juga tidak dipangkas, tetapi tumbuh lebih lambat (119 baris setelah 5.000 langkah). Tampilan hanya memakai 6 baris terakhir.
+
+**Perbaikan:**
+- `ui/dom.ts`: `headRow(...kolom)` membuat baris judul kolom di `<tbody class="head-row">` pertama, bukan di `<thead>`. Judul tetap judul kolom lewat `th scope="col"`. Dipakai hanya di empat tabel yang digambar ulang setiap langkah simulasi: tabel node dan pohon blok (M1 Mahir), serta tabel peluang dan blok di jendela (M1 Expert). Tidak ada CSS yang menargetkan `thead`, jadi tampilan tidak berubah. Skrip `check-m1max` dan `check-m1xv` kini menghitung baris data dengan `tbody:not(.head-row) tr`.
+- `attackSim.ts`: log dipangkas berkala ke 50 baris terakhir (`LOG_KEEP`; panjang selalu 50–100). Determinisme tetap: dua simulasi dengan benih sama menghasilkan log sama.
+- `m1maVisual.ts`: putaran otomatis "Jalankan" dijeda sendiri di langkah 2.000 (`RUN_MAX_TICKS`, ±22 menit berjalan). Setelah itu tombol Jalankan nonaktif dan status menulis "Putaran otomatis dijeda di langkah 2.000 agar memori dan CPU tetap ringan; tekan "Ulang" untuk mulai lagi". "Satu langkah" tetap bisa dipakai. Diuji dengan jam tiruan Playwright: 2.005 langkah dipercepat dalam 2,5 dtk, pesan muncul, tombol nonaktif, "Ulang" mengaktifkannya kembali, tanpa galat.
+- Pemangkasan keadaan `netSim` di tengah jalan (membuang blok lama) tidak dikerjakan. Pohon blok dipakai untuk reorg dan tampilan, sehingga memangkasnya mengubah perilaku simulasi; batas langkah lebih aman.
+
+**Hasil (build produksi, Chromium Playwright, Intel UHD):**
+
+| Ukuran | Sebelum | Sesudah |
+|---|---|---|
+| `MediaQuerySet` selama simulasi M1 Mahir berjalan 60 dtk | 18 → 204 | 14 → 14 |
+| `MediaQuerySet` selama simulasi M1 Expert berjalan 60 dtk | 17 → 104 | 15 → 15 |
+| `check-interact-leak` (pemanasan 6, 10 siklus): heap setelah gc | (sebelum perbaikan, pemanasan 2, 8 siklus: 18,8 → 21,2 MB) | 20,2 → 21,7 MB; 5 siklus terakhir 21,3–21,7 |
+| Diff snapshot pemanasan → akhir | +2,5 MB (6 siklus) | +2,2 MB (10 siklus): kode V8 1,55 MB, `MediaQuerySet` dari tabel yang digambar ulang karena klik ±0,54 MB (±21 per kunjungan), sisanya artefak alat ukur |
+| Pendengar / interval / Worker / DOM terlepas | 22/1 · 0 · 2 · 14 | sama |
+
+**Temuan tentang alat ukur:**
+- `getHeapUsage` (dipakai `check-level-leak` dan skrip ini) hanya mengukur heap JS. Objek native Blink seperti `MediaQuerySet` hanya terlihat lewat snapshot heap, sehingga skrip ini menghitungnya di fase simulasi.
+- Hitungan geometri GPU mula-mula naik-turun berkala (313–412, periode 4 siklus). Penyebabnya: director menyimpan semua ruang yang pernah dibangun, isi tiap ruang mengikuti tampilan terakhirnya, dan skrip awalnya memindah `<select>` ke opsi berikutnya tanpa mengembalikannya. Skrip kini mengembalikan select, membaca geometri di peta modul (bukan di ruang level yang keadaannya ikut diklik), dan memakai toleransi 10%. Kebocoran satu geometri per kunjungan tetap terdeteksi (±128 dalam 8 siklus).
+
+**Sisa (tidak dikerjakan):**
+- 42 tempat lain masih memakai `<thead>` untuk tabel yang digambar ulang karena klik atau perubahan input (±160 B per gambar ulang, ±3,4 KB per kunjungan level dengan banyak klik). Mengganti semuanya mengurangi semantik `thead` (mis. judul yang diulang saat dicetak) demi selisih yang kecil. Bila pengguna sangat lama di satu tab, angka ini tetap tumbuh sampai halaman dimuat ulang.
+- Kenaikan kode hasil kompilasi V8 (±1,5–1,8 MB) dibatasi oleh mesin JS sendiri; tidak ada yang bisa dilakukan aplikasi.
+
+**Uji:**
+- Unit 739 lulus (62 berkas; tes baru: log `attackSim` terbatas untuk selfish mining dan double spend). `tsc` bersih.
+- `check-interact-leak`: 12/12 lulus (pemanasan 3, 8 siklus; juga pemanasan 6, 10 siklus). Jeda otomatis simulasi jaringan diuji terpisah dengan jam tiruan Playwright (lihat Perbaikan).
+- Regresi penuh di build produksi: 26 skrip `check-*` lulus, termasuk `check-interact-leak` yang baru serta `check-m1max` dan `check-m1xv` dengan selektor baris data yang baru. `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+- **Temuan saat regresi:** `check-m4m` sekali gagal 37/38. Skrip menghitung catatan SIMULASI EDUKATIF di widget segera setelah bagian pertama muncul, padahal sejak bagian 15 widget dibangun bertahap setelah frame pertama; saat mesin sibuk hitungannya baru 3 dari 4. Dijalankan sendirian lulus 3/3. `check-m4m`, `check-m4ma`, dan `check-m4x` (pola yang sama) kini menunggu semua widget ada sebelum menghitung; lulus 38/38, 33/33, 38/38. Kode aplikasi tidak berubah karena temuan ini.
+
+**Belum diverifikasi:**
+- Firefox dan Safari (perilaku `<thead>` di atas khas Chromium; belum dicek di mesin lain).
+- Ponsel sungguhan dan sesi sungguhan yang berjam-jam; skrip ini mensimulasikan ±10 menit interaksi.
+- Widget yang memanggil backend sungguhan (harga terkini, status transaksi, node regtest): di uji ini semua `/api` di-mock, jadi jalur sukses dengan data nyata tidak dilewati.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

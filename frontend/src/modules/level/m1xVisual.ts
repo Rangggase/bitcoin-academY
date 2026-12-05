@@ -12,7 +12,7 @@ import {
 import { doubleView, selfishView } from "../../three/data/attackView";
 import type { AttackView } from "../../three/data/levelViews";
 import type { Stage } from "../../three/stage";
-import { fill, h } from "../../ui/dom";
+import { fill, h, headRow } from "../../ui/dom";
 import { type LevelVisual, placeLabels } from "./levelRoom";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -140,7 +140,7 @@ export function m1xVisual(stage: Stage): LevelVisual {
         h("tr", { class: ds.outcome === "menang" ? "bad" : "" }, h("th", { scope: "row" }, "Hasil"), h("td", { id: "m1xv-outcome" }, ds.outcome === "menang" ? "penyerang menang (double spend berhasil)" : ds.outcome === "gagal" ? "penyerang menyerah" : "berlangsung")))),
       h("h2", { class: "lr-sub" }, `Peluang berhasil pada q = ${pct(q, 0)}`),
       h("table", { class: "lr-table grid", id: "m1xv-odds" },
-        h("thead", {}, h("tr", {}, ...["z", "Whitepaper (Poisson, menyusul)", "Pasti, menyusul", "Pasti, harus lebih panjang"].map((x) => h("th", { scope: "col" }, x)))),
+        headRow("z", "Whitepaper (Poisson, menyusul)", "Pasti, menyusul", "Pasti, harus lebih panjang"),
         h("tbody", {}, ...[0, 1, 2, 3, 4, 5, 6].map((k) => h("tr", { class: k === z ? "on" : "" },
           h("th", { scope: "row" }, String(k)), h("td", { class: "mono" }, prob(attackerSuccess(q, k))), h("td", { class: "mono" }, prob(raceExact(q, k, false))), h("td", { class: "mono" }, prob(raceExact(q, k, true))))))),
       h("p", { class: "note" }, "Kolom pertama: rumus whitepaper bagian 11 (pendekatan Poisson; berhasil = menyusul sama panjang). Kolom kedua: hitungan pasti model yang sama (binomial negatif + gambler's ruin; Rosenfeld 2012). Untuk q kecil whitepaper meremehkan peluangnya, mis. q = 10%, z = 5: 0,091% vs 0,178%. Kolom ketiga: aturan node sungguhan dan simulasi ini, rantai penyerang harus LEBIH panjang, karena saat seri node tetap di blok yang lebih dulu diterima. Mulai q = 50%, penyerang pasti berhasil, berapa pun z."),
@@ -183,7 +183,7 @@ export function m1xVisual(stage: Stage): LevelVisual {
       h("p", { class: "note" }, `Hasil pendek sangat acak; tekan "+${fmt(MC_TRIALS)} blok cepat" beberapa kali dan lihat porsinya mendekati rumus. Blok yatim adalah kerja yang terbuang: dengan selfish mining, rantai utama tumbuh lebih lambat daripada jumlah blok yang ditemukan (${counted ? `${fmt(counted)} dari ${fmt(sm.step)}` : "—"}), lalu penyesuaian difficulty (tidak dimodelkan di sini) menurunkannya sehingga pendapatan per waktu pool ikut naik.`),
       h("h2", { class: "lr-sub" }, `Blok di jendela (${v.blocks.length})`),
       h("table", { class: "lr-table grid", id: "m1xv-blocks" },
-        h("thead", {}, h("tr", {}, ...["Blok", "Tinggi", "Penemu", "Status"].map((x) => h("th", { scope: "col" }, x)))),
+        headRow("Blok", "Tinggi", "Penemu", "Status"),
         h("tbody", {}, ...[...v.blocks].sort((a, b) => b.height - a.height || a.lane - b.lane).slice(0, 14).map((b) => h("tr", { class: b.status === "yatim" ? "bad" : "" },
           h("th", { scope: "row", class: "mono" }, b.id), h("td", { class: "mono" }, fmt(b.height)), h("td", {}, b.owner === "penyerang" ? "pool" : b.owner === "jujur" ? "jujur" : "awal"), h("td", {}, b.status))))),
       log(sm.log),

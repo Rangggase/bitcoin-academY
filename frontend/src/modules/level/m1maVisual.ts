@@ -8,12 +8,18 @@ import type { NetView } from "../../three/data/levelViews";
 import { type NetSim, NODE_LABEL, RING, type NetNodeId, forkNow, netStats, newNet, step } from "../../three/data/netSim";
 import { netView } from "../../three/data/netView";
 import type { Stage } from "../../three/stage";
-import { fill, h } from "../../ui/dom";
+import { fill, h, headRow } from "../../ui/dom";
 import { type LevelVisual, placeLabels } from "./levelRoom";
 
 const NS = "http://www.w3.org/2000/svg";
 const ROOM = "lv-m1-mahir";
 const STEP_MS = 650;
+/**
+ * Putaran otomatis ("Jalankan") dijeda di langkah ini. Simulasi menyimpan seluruh pohon blok dan daftar transaksi
+ * tiap node, jadi memori dan waktu per langkah tumbuh terus selama berjalan (terukur di CPU penuh: ±0,1 MB dan
+ * +0,6 ms per 1.000 langkah; bagian 17 tahap 5). 2.000 langkah = ±22 menit berjalan.
+ */
+export const RUN_MAX_TICKS = 2000;
 const SEED = 21;
 const MAX_HEIGHT = 2_099_999;
 const fmt = (n: number) => n.toLocaleString("id-ID");
@@ -45,7 +51,11 @@ export function m1maVisual(stage: Stage): LevelVisual {
   const act = (fn: () => void) => { note = null; fn(); render(); };
   const stop = () => { if (timer !== null) { clearInterval(timer); timer = null; } };
   stepB.addEventListener("click", () => act(() => { step(sim); }));
-  runB.addEventListener("click", () => { if (timer !== null) stop(); else timer = window.setInterval(() => { step(sim); render(); }, STEP_MS); render(); });
+  runB.addEventListener("click", () => {
+    if (timer !== null) stop();
+    else if (sim.tick < RUN_MAX_TICKS) timer = window.setInterval(() => { step(sim); if (sim.tick >= RUN_MAX_TICKS) stop(); render(); }, STEP_MS);
+    render();
+  });
   forkB.addEventListener("click", () => act(() => { forkNow(sim); }));
   delaySel.addEventListener("change", () => act(() => { sim.delay = Number(delaySel.value); }));
   resetB.addEventListener("click", () => act(() => { stop(); sim = newNet(SEED, Number(delaySel.value)); }));
@@ -84,7 +94,9 @@ export function m1maVisual(stage: Stage): LevelVisual {
     fill(badge, isNet ? statusBadge("simulasi", "SIMULASI: 6 node, waktu dipercepat") : statusBadge("nyata", "Aturan konsensus nyata (GetBlockSubsidy)"));
     runB.textContent = timer !== null ? "Hentikan" : "Jalankan";
     runB.setAttribute("aria-pressed", String(timer !== null));
-    fill(status, note ?? (isNet ? netStatus() : halvStatus()));
+    runB.disabled = timer === null && sim.tick >= RUN_MAX_TICKS;
+    const paused = sim.tick >= RUN_MAX_TICKS ? `Putaran otomatis dijeda di langkah ${fmt(RUN_MAX_TICKS)} agar memori dan CPU tetap ringan; tekan "Ulang" untuk mulai lagi ("Satu langkah" tetap bisa dipakai). ` : "";
+    fill(status, note ?? (isNet ? paused + netStatus() : halvStatus()));
     status.classList.toggle("bad", !!note);
     fill(data, ...(isNet ? netData() : halvData()));
     fill(fallback, isNet ? netSvg() : halvSvg());
@@ -111,12 +123,12 @@ export function m1maVisual(stage: Stage): LevelVisual {
     return [
       h("h2", { class: "lr-sub" }, "Node (SIMULASI)"),
       h("table", { class: "lr-table grid", id: "m1ma-nodes" },
-        h("thead", {}, h("tr", {}, ...["Node", "Ujung (tinggi)", "Mempool (tx)", "Sepakat dgn Node Anda"].map((x) => h("th", { scope: "col" }, x)))),
+        headRow("Node", "Ujung (tinggi)", "Mempool (tx)", "Sepakat dgn Node Anda"),
         h("tbody", {}, ...v.nodes.map((n) => h("tr", { class: n.id === "anda" ? "on" : "" }, h("th", { scope: "row" }, n.label), h("td", { class: "mono" }, `${n.tip} (${fmt(n.height)})`), h("td", { class: "mono" }, fmt(n.mempool.length)), h("td", {}, n.splitSide ? "✘ beda" : "✔"))))),
       h("p", { class: "note" }, `Cincin: Penambang A – Node Anda – Node 1 – Penambang B – Node 2 – Node 3 – kembali ke A. Setiap sambungan butuh ${sim.delay} langkah. Porsi hashrate SIMULASI: A 55%, B 45%; rata-rata satu blok tiap ±7 langkah. Di Bitcoin, blok rata-rata tiap 10 menit dan jeda propagasi hanya hitungan detik, jadi fork jauh lebih jarang daripada di sini.`),
       h("h2", { class: "lr-sub" }, "Pohon blok (8 tinggi terakhir)"),
       h("table", { class: "lr-table grid", id: "m1ma-blocks" },
-        h("thead", {}, h("tr", {}, ...["Blok", "Tinggi", "Menurut Node Anda", "Dipegang", "Tx + coinbase"].map((x) => h("th", { scope: "col" }, x)))),
+        headRow("Blok", "Tinggi", "Menurut Node Anda", "Dipegang", "Tx + coinbase"),
         h("tbody", {}, ...[...v.blocks].reverse().map((b) => h("tr", { class: b.status === "stale" ? "bad" : "" }, h("th", { scope: "row", class: "mono" }, b.id), h("td", { class: "mono" }, fmt(b.height)), h("td", {}, b.status === "belum-sampai" ? "belum sampai" : b.status), h("td", { class: "mono" }, `${b.holders}/6`), h("td", { class: "mono" }, b.miner === "genesis" ? "—" : `${b.ntx} + 1`))))),
       h("h2", { class: "lr-sub" }, "Ringkasan"),
       h("table", { class: "kv" }, h("tbody", {},
