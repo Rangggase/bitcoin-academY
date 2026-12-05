@@ -2,7 +2,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
-  type Curve, SECP256K1, addPoints, curvePoints, derDecode, derEncode, fromBytes, messageHash, modInv, mulG, mulPoint, negate, onCurve, pointOrder,
+  type Curve, SECP256K1, addPoints, curvePoints, derDecode, derEncode, fromBytes, messageHash, modInv, mulAddPublic, mulG, mulPoint, negate, onCurve, pointOrder,
   pointToCompressed, pubFromPriv, recoverKeyFromNonceReuse, rfc6979, scalarMul, signWithNonce, toBytes32, verifySignature,
 } from "./ec";
 
@@ -70,6 +70,16 @@ describe("secp256k1 (dibandingkan dengan @noble/curves)", () => {
       expect(bytesToHex(pointToCompressed(scalarMul(SECP256K1, d, SECP256K1.g).point!))).toBe(bytesToHex(secp256k1.getPublicKey(toBytes32(d), true)));
     }
   });
+  it("mulAddPublic (jalur verifikasi) = mulG(a) + mulPoint(b, Q), termasuk skalar 0, n−1, ≥ n, dan hasil tak hingga", () => {
+    const n = SECP256K1.n!;
+    const Q = mulG(SECP256K1, 0xc0ffeen)!;
+    const old = (a: bigint, b: bigint, q: { x: bigint; y: bigint }) => addPoints(SECP256K1, mulG(SECP256K1, a), mulPoint(SECP256K1, b, q)).result;
+    const rnd = () => fromBytes(secp256k1.utils.randomSecretKey());
+    const pairs: [bigint, bigint][] = [[0n, 0n], [0n, 7n], [7n, 0n], [1n, 1n], [n - 1n, 2n], [n, 3n], [n + 5n, n - 1n], [rnd(), rnd()], [rnd(), rnd()], [rnd(), rnd()]];
+    for (const [a, b] of pairs) for (const q of [Q, SECP256K1.g!]) expect(mulAddPublic(a, b, q)).toEqual(old(a, b, q));
+    expect(mulAddPublic(1n, n - 1n, SECP256K1.g!)).toBeNull(); // G − G = O
+  });
+
   it("mulPoint (jalur cepat) = scalarMul untuk G, titik lain, dan skalar tepi (0, 1, n−1, n, n+1, > n)", () => {
     const P = scalarMul(SECP256K1, 0xabcdef0123456789n, SECP256K1.g).point;
     const ks = [0n, 1n, 2n, N - 1n, N, N + 1n, N + 12345n, 0xdeadbeefcafebabe1234n, fromBytes(secp256k1.utils.randomSecretKey())];

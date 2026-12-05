@@ -115,6 +115,19 @@ export function mulPoint(c: Curve, k: bigint, pt: Pt): Pt {
 
 export const mulG = (c: Curve, k: bigint): Pt => mulPoint(c, k, c.g);
 
+/**
+ * a·G + b·Q secp256k1 KHUSUS VERIFIKASI (a, b, dan Q semuanya publik): Strauss–Shamir `mulAddUnsafe` noble, jalur yang
+ * sama dengan verifikasi ECDSA noble sendiri. Tanpa tabel prakomputasi dan tanpa perlindungan waktu-konstan, yang memang
+ * tidak dibutuhkan untuk nilai publik; terukur ±4× lebih cepat daripada dua mulPoint (bagian 19 tahap 5). Jangan dipakai
+ * untuk skalar rahasia. Q harus titik di kurva (pemanggil memeriksanya).
+ */
+export function mulAddPublic(a: bigint, b: bigint, Q: { x: bigint; y: bigint }): Pt {
+  const r = secp256k1.Point.BASE.mulAddUnsafe(mod(a, N), secp256k1.Point.fromAffine(Q), mod(b, N));
+  if (r.is0()) return null;
+  const { x, y } = r.toAffine();
+  return { x, y };
+}
+
 // ---------- Kurva mainan (visualisasi) ----------
 export function curvePoints(c: Curve): { x: bigint; y: bigint }[] {
   const out: { x: bigint; y: bigint }[] = [];
@@ -198,7 +211,7 @@ export function verifySignature(Q: Pt, z: bigint, r: bigint, s: bigint): VerifyT
   const w = modInv(s, N);
   const u1 = mod(z * w, N);
   const u2 = mod(r * w, N);
-  const point = addPoints(SECP256K1, mulG(SECP256K1, u1), mulPoint(SECP256K1, u2, Q)).result;
+  const point = mulAddPublic(u1, u2, Q); // u1·G + u2·Q; semua nilai publik
   if (point === null) return { ok: false, reason: "hasil titik di tak hingga", w, u1, u2, point };
   const ok = mod(point.x, N) === r;
   return { ok, reason: ok ? undefined : "x titik hasil ≠ r: tanda tangan tidak cocok dengan pesan/kunci publik", w, u1, u2, point };

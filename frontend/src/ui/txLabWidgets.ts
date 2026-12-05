@@ -16,8 +16,9 @@ const f2 = (n: number) => (Math.round(n * 100) / 100).toString();
 
 function newWallet() {
   const keys = [randomBytes(32), randomBytes(32), randomBytes(32)];
-  const addr = keys.map((k) => p2wpkh(pubKey(k), "tb").address);
-  return { keys, addr }; // 0: pemilik koin, 1: kembalian, 2: penerima (tiruan)
+  const pubs = keys.map(pubKey); // dihitung sekali: dipakai tiap susun ulang dan verifikasi
+  const addr = pubs.map((p) => p2wpkh(p, "tb").address);
+  return { keys, pubs, addr }; // 0: pemilik koin, 1: kembalian, 2: penerima (tiruan)
 }
 
 const outpoint = (c: { txid: string; vout: number }) => `${c.txid}:${c.vout}`;
@@ -38,7 +39,7 @@ export function rbfCpfpLabWidget(): HTMLElement {
   const rbfOut = h("div", { "aria-live": "polite" });
 
   const mkTx = (rate: number, seq: number): BuildResult =>
-    buildPayment({ priv: w.keys[0], keys: w.keys, coins: [coin()], outputs: [{ address: w.addr[2], value: Math.round(Number(amount.value)) }], changeAddress: w.addr[1], feeRate: rate, hrp: "tb", sequence: seq });
+    buildPayment({ priv: w.keys[0], keys: w.keys, pubs: w.pubs, coins: [coin()], outputs: [{ address: w.addr[2], value: Math.round(Number(amount.value)) }], changeAddress: w.addr[1], feeRate: rate, hrp: "tb", sequence: seq });
   const facts = (b: BuildResult): TxFacts => ({ fee: b.fee, vsize: b.vsize, signals: signalsRbf(b.tx.inputs.map((i) => i.sequence)), inputs: b.tx.inputs.map(outpoint) });
 
   const drawRbf = () => {
@@ -49,7 +50,7 @@ export function rbfCpfpLabWidget(): HTMLElement {
       const fr = facts(r);
       const inc = Number(incr.value);
       const res = checkReplacement(fo, fr, { incrementalRate: inc, newUnconfirmedInputs: newInput.checked, evictions: 1, fullRbf: fullRbf.checked });
-      const okSigs = verifyInputs(o.tx, [coin()], w.keys.map(pubKey)).every(Boolean) && verifyInputs(r.tx, [coin()], w.keys.map(pubKey)).every(Boolean);
+      const okSigs = verifyInputs(o.tx, [coin()], w.pubs).every(Boolean) && verifyInputs(r.tx, [coin()], w.pubs).every(Boolean);
       const row = (name: string, b: BuildResult, f: TxFacts) => h("tr", {}, h("td", {}, name), h("td", {}, h("code", { title: b.txid }, short(b.txid))), h("td", {}, `${fmtSat(b.fee)} sat`), h("td", {}, `${b.vsize} vB`), h("td", {}, f2(b.feeRate)), h("td", {}, fmtSat(b.change)), h("td", {}, f.signals ? "ya" : "tidak"));
       fill(rbfOut,
         h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Transaksi", "txid", "Fee", "Ukuran", "sat/vB", "Kembalian", "Sinyal RBF"].map((x) => h("th", {}, x)))), h("tbody", {}, row("Asli", o, fo), row("Pengganti", r, fr)))),
@@ -71,12 +72,12 @@ export function rbfCpfpLabWidget(): HTMLElement {
 
   const drawCpfp = () => {
     try {
-      const parent = buildPayment({ priv: w.keys[0], keys: w.keys, coins: [coin()], outputs: [{ address: w.addr[2], value: 30_000 }], changeAddress: w.addr[1], feeRate: Number(pRate.value), hrp: "tb" });
+      const parent = buildPayment({ priv: w.keys[0], keys: w.keys, pubs: w.pubs, coins: [coin()], outputs: [{ address: w.addr[2], value: 30_000 }], changeAddress: w.addr[1], feeRate: Number(pRate.value), hrp: "tb" });
       if (!parent.change) throw new BuildError("kembalian", "Induk tidak punya output kembalian untuk dibelanjakan anak; kurangi jumlah.");
       const changeIdx = parent.tx.outputs.length - 1;
       const pc: SpendCoin = { txid: parent.txid, vout: changeIdx, value: parent.change, key: 1 };
       const target0 = Number(target.value);
-      const mkChild = (rate: number) => buildPayment({ priv: w.keys[1], keys: w.keys, coins: [pc], outputs: [{ address: w.addr[0], value: Math.round(Number(cAmt.value)) }], changeAddress: w.addr[1], feeRate: rate, hrp: "tb" });
+      const mkChild = (rate: number) => buildPayment({ priv: w.keys[1], keys: w.keys, pubs: w.pubs, coins: [pc], outputs: [{ address: w.addr[0], value: Math.round(Number(cAmt.value)) }], changeAddress: w.addr[1], feeRate: rate, hrp: "tb" });
       let child = mkChild(target0);
       for (let i = 0; i < 4; i++) {
         const need = cpfpChildFee({ parentFee: parent.fee, parentVsize: parent.vsize, childVsize: child.vsize, targetRate: target0 });
@@ -85,7 +86,7 @@ export function rbfCpfpLabWidget(): HTMLElement {
         child = mkChild(rate);
       }
       const pk = packageRate(parent.fee, parent.vsize, child.fee, child.vsize);
-      const ok = verifyInputs(parent.tx, [coin()], w.keys.map(pubKey)).every(Boolean) && verifyInputs(child.tx, [pc], w.keys.map(pubKey)).every(Boolean);
+      const ok = verifyInputs(parent.tx, [coin()], w.pubs).every(Boolean) && verifyInputs(child.tx, [pc], w.pubs).every(Boolean);
       const row = (name: string, b: BuildResult) => h("tr", {}, h("td", {}, name), h("td", {}, h("code", { title: b.txid }, short(b.txid))), h("td", {}, `${fmtSat(b.fee)} sat`), h("td", {}, `${b.vsize} vB`), h("td", {}, f2(b.feeRate)));
       fill(cpfpOut,
         h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Transaksi", "txid", "Fee", "Ukuran", "sat/vB"].map((x) => h("th", {}, x)))), h("tbody", {}, row("Induk (macet, fee rendah)", parent), row("Anak (membelanjakan kembalian induk)", child), h("tr", { class: "total" }, h("td", {}, h("b", {}, "Paket")), h("td", {}), h("td", {}, h("b", {}, `${fmtSat(parent.fee + child.fee)} sat`)), h("td", {}, h("b", {}, `${parent.vsize + child.vsize} vB`)), h("td", {}, h("b", {}, f2(pk))))))),
@@ -99,7 +100,10 @@ export function rbfCpfpLabWidget(): HTMLElement {
   const regen = h("button", { type: "button", class: "ghost" }, "Kunci tiruan baru");
   regen.addEventListener("click", () => { w = newWallet(); drawRbf(); drawCpfp(); });
   drawRbf();
-  drawCpfp();
+  // Bagian CPFP (3–6 transaksi ditandatangani) disusun di tugas berikutnya: digabung dengan RBF, pembuatan widget
+  // terukur ±90 ms di CPU 4× (bagian 19 tahap 5).
+  fill(cpfpOut, h("p", { class: "note" }, "Menyusun transaksi induk dan anak…"));
+  setTimeout(drawCpfp, 0);
   return h("div", { class: "widget", role: "group", "aria-label": "Lab RBF dan CPFP" },
     h("p", { class: "banner-inline" }, "SIMULASI penuh di browser: kunci acak sesaat dan koin TIRUAN (tidak ada di jaringan mana pun). Transaksi benar-benar disusun dan ditandatangani agar mekaniknya nyata, tetapi tidak ada yang disiarkan dan tidak bisa disiarkan."),
     h("div", { class: "row" }, regen),

@@ -2,7 +2,7 @@
 // Ditulis untuk BELAJAR dengan BigInt; diuji dengan seluruh vektor resmi BIP340 dan BIP341.
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils.js";
 import { taggedHash } from "./addresses";
-import { SECP256K1, type Pt, addPoints, mod, mulG, mulPoint, negate } from "./ec";
+import { SECP256K1, type Pt, addPoints, mod, mulAddPublic, mulG } from "./ec";
 import { compactSize } from "./tx";
 
 const P = SECP256K1.p;
@@ -82,9 +82,7 @@ export function schnorrVerifyTrace(sig: Uint8Array, msg: Uint8Array, pk: Uint8Ar
   if (r >= P) return { ok: false, reason: "r ≥ p" };
   if (s >= N) return { ok: false, reason: "s ≥ n" };
   const e = bi(taggedHash("BIP0340/challenge", concatBytes(sig.slice(0, 32), pk, msg))) % N;
-  const sG = mulG(SECP256K1, s);
-  const eP = mulPoint(SECP256K1, e, Pp);
-  const R = addPoints(SECP256K1, sG, negate(SECP256K1, eP)).result; // R = s·G − e·P
+  const R = mulAddPublic(s, N - e, Pp); // R = s·G − e·P; semua nilai publik
   if (R === null) return { ok: false, reason: "R di tak hingga", e, R };
   if (R.y % 2n !== 0n) return { ok: false, reason: "R berkoordinat y ganjil", e, R };
   if (R.x !== r) return { ok: false, reason: "x(R) ≠ r", e, R };

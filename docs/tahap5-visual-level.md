@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–18)
+# Tahap 5: Visual per level, laporan (bagian 1–19)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), dan tugas scene 3D dipecah (bagian 18). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 5 Des 2026 (bagian 18).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), dan widget kripto diringankan (bagian 19). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 19).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1200,6 +1200,76 @@ Di build lama, frame itu masih mengerjakan 90–135 ms (penautan program dan ung
 **Belum diverifikasi:**
 - Ponsel dan GPU sungguhan. GPU tidak diperlambat dalam pengukuran ini.
 - Penerbangan antarruang setelah gerbang (ruang baru lewat `queueCompile`) hanya diuji lewat skrip regresi, tanpa profil terpisah.
+
+## Bagian 19: Widget kripto lebih ringan
+**Alasan:** setelah bagian 18, tugas terpanjang yang tersisa saat level dibuka berasal dari widget Materi yang menghitung kriptografi secp256k1 sungguhan (kunci publik, tanda tangan, verifikasi).
+
+**Cara mencari:** profil CPU ke-16 level (build tanpa minify, CPU 4×, viewport ponsel). Hanya long task ≥50 ms yang berasal dari widget yang ditampilkan.
+
+**Temuan (sebelum):**
+
+| Level | Widget | Tugas |
+|---|---|---|
+| M2 Mahir | ECDSA | 78–93 ms |
+| M2 Expert | multisig PSBT | 97–106 ms |
+| M2 Expert | deskriptor | 71–74 ms |
+| M3 Mahir | lab RBF/CPFP | 148–152 ms |
+| M3 Expert | lab sighash | 57–76 ms |
+
+Level lain tidak punya tugas widget ≥50 ms.
+
+Penyebabnya:
+- **Perkalian G pertama di halaman** membangun tabel prakomputasi `@noble/curves` (jendela 6, untuk skalar bertopeng 384 bit), terukur 31–47 ms. Kode aritmetika noble yang belum dioptimalkan mesin JS juga berjalan di sini. Biaya ini dibayar sekali per sesi, di dalam tugas widget kripto pertama.
+- **Verifikasi tanda tangan** (ECDSA `verifySignature`, Schnorr `schnorrVerifyTrace`) memakai dua perkalian waktu-konstan bertopeng, padahal semua nilainya publik. Verifikasi noble sendiri memakai Strauss–Shamir `mulAddUnsafe`.
+- **Lab RBF/CPFP menghitung kunci publik yang sama berulang kali:**
+  - `w.keys.map(pubKey)` dipanggil 4× untuk verifikasi;
+  - setiap susunan ulang transaksi (perkiraan fee, 2–5 kali per bagian) menghitung ulang kunci publik setiap input.
+
+**Perbaikan:**
+- `core/ec.ts`: `mulAddPublic(a, b, Q)` = a·G + b·Q lewat `mulAddUnsafe` noble, khusus nilai publik. Dipakai di `verifySignature` dan `schnorrVerifyTrace` (R = s·G + (n−e)·P). Semua jalur yang memakai kunci rahasia tetap waktu-konstan.
+  - Tes baru: hasilnya sama persis dengan `mulG(a) + mulPoint(b, Q)` untuk skalar 0, 1, n−1, n, > n, skalar acak, Q = G dan titik lain, serta hasil tak hingga (G − G).
+  - Tes BIP340/ECDSA yang sudah ada tetap lulus.
+- `core/txbuild.ts`: `BuildParams.pubs` (opsional) berisi kunci publik yang sudah dihitung, sejajar dengan `keys`.
+- `ui/txLabWidgets.ts`:
+  - dompet tiruan menghitung kunci publiknya sekali, lalu dipakai untuk susun ulang dan verifikasi;
+  - bagian CPFP disusun di tugas berikutnya (`setTimeout`), dengan teks "Menyusun transaksi induk dan anak…" sementara.
+- `ui/widgetRegistry.ts` + `ui/levelPages.ts`: sebelum widget pertama yang memakai secp256k1 (`SECP_WIDGETS`), tabel prakomputasi dibangun di tugas antrean sendiri (`warmSecpFor`). Sesudahnya widget itu dibangun di tugas berikutnya.
+- **Perbaikan bagian 18 (ditemukan di sini):**
+  - Batas `WARM_MAX_MS` (1,5 dtk) memotong langkah-langkah pendek gerbang kompilasi bila widget kripto sedang bergantian memakai thread. Akibatnya frame pertama mengerjakan sisanya sekaligus: frame ±50–55 ms tepat ±1,5 dtk setelah gerbang dimulai, muncul di 3 dari 6 muat M2 Mahir.
+  - Kini batas itu hanya berlaku selama menunggu kompilasi shader. Langkah sesudahnya selalu maju, dan galat di langkah mana pun membuat gerbang langsung selesai (`guard`), sehingga scene tetap tampil.
+  - Setelah perbaikan: 0 dari 4 muat menunjukkan frame itu (build lama: 1 dari 4).
+
+**Hasil: profil** (build tanpa minify, CPU 4×):
+- Tugas widget di M2 Mahir, M2 Expert, M3 Mahir, dan M3 Expert tidak lagi ≥40 ms.
+- Tugas pemanasan tabel sendiri 44–73 ms.
+- TBT setelah FCP M3 Mahir: 173–185 → 71–106 ms.
+
+**Hasil: build produksi lama (bagian 18) vs baru** (`tools/measure-load.mjs`, `UNLOCK=1`, 4G, CPU 4×; TBT setelah FCP, median):
+
+| Level | Putaran 1 (5×) | Putaran 2 (7×, build final) |
+|---|---|---|
+| M2 Mahir | 231 → 278 ms | 253 → 192 ms |
+| M2 Expert | 203 → 144 ms | 182 → 167 ms |
+| M3 Mahir | 250 → 151 ms | 302 → 169 ms |
+| M3 Expert | 60 → 60 ms | 69 → 64 ms |
+
+- Putaran 1 belum memuat perbaikan batas gerbang.
+- **M3 Mahir** membaik jelas di kedua putaran.
+- **M2 Mahir:** hasilnya belum bisa dipastikan. Di build produksi, tugas pemanasan sendiri 54–80 ms, karena kode noble yang belum dioptimalkan JIT ikut dibayar di tugas pertama mana pun. Untuk level dengan satu widget kripto ringan, memisahkannya hampir tidak mengurangi total kerja.
+- FCP, "siap", dan unduhan tidak berubah.
+
+**Tidak dikerjakan:**
+- **Jendela tabel 5 (bukan 6):** diukur di Node (CPU penuh). Membangun tabel turun dari 20–25 ke 12–16 ms, tetapi setiap perkalian berikutnya naik dari 0,50–0,54 ke 0,60–0,63 ms. Pengaturannya juga global untuk semua kode secp256k1 (BIP32, alamat). Sejalan dengan bagian 16, tidak diubah.
+- **Web Worker untuk kriptografi widget:** akan memindahkan seluruh kerja dari thread utama, tetapi semua widget kripto harus menjadi asinkron. Belum dikerjakan; perlu keputusan pemilik proyek bila diinginkan.
+- **Widget deskriptor** (HMAC-SHA512 turunan BIP32, ±35 ms di CPU 4×) tidak diubah.
+
+**Uji:**
+- Unit 740 lulus (62 berkas; tes baru `mulAddPublic`). `tsc` bersih.
+- Regresi penuh di build produksi: 26 skrip `check-*` lulus (termasuk `check-interact-leak`). `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+
+**Belum diverifikasi:**
+- Ponsel sungguhan. Biaya JIT dan tabel noble di mesin JS ponsel bisa berbeda.
+- Interaksi (INP) di lab RBF/CPFP: setiap ketikan masih menyusun ulang dan menandatangani transaksi secara sinkron. Kerjanya kini lebih sedikit (kunci publik tidak dihitung ulang, verifikasi lebih murah), tetapi tidak diukur.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

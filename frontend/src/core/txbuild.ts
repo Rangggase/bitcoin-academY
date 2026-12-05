@@ -81,6 +81,8 @@ export interface BuildParams {
   feeRate: number; // sat/vB
   hrp: string;
   sequence?: number; // bawaan 0xfffffffd (mengaktifkan RBF); lihat Modul 3 Mahir
+  /** Kunci publik yang sudah dihitung, sejajar dengan `keys`: tanpa ini tiap susunan ulang menghitungnya lagi. */
+  pubs?: Uint8Array[];
 }
 
 export interface BuildResult {
@@ -109,12 +111,12 @@ export function p2wpkhSignature(sighash: Uint8Array, priv: Uint8Array): Uint8Arr
   return concatBytes(derEncode(t.r, t.s), Uint8Array.of(SIGHASH_ALL));
 }
 
-function signAll(tx: Tx, coins: SpendCoin[], keys: Uint8Array[]): string[] {
+function signAll(tx: Tx, coins: SpendCoin[], keys: Uint8Array[], pubs?: Uint8Array[]): string[] {
   const hashes: string[] = [];
   tx.inputs.forEach((inp, i) => {
     const priv = keys[coins[i].key ?? 0];
     if (!priv) throw new BuildError("kunci", "Koin merujuk kunci yang tidak tersedia.");
-    const pub = pubKey(priv);
+    const pub = pubs?.[coins[i].key ?? 0] ?? pubKey(priv);
     const h = sighashSegwitV0(tx, i, p2pkhScript(hash160(pub)), BigInt(coins[i].value), SIGHASH_ALL);
     hashes.push(bytesToHex(h));
     inp.witness = [p2wpkhSignature(h, priv), pub];
@@ -147,7 +149,7 @@ export function buildPayment(p: BuildParams): BuildResult {
       inputs: p.coins.map((c) => ({ txid: c.txid, vout: c.vout, scriptSig: new Uint8Array(0), sequence, witness: [] })),
       outputs: [...dests.map((d) => ({ value: BigInt(d.value), script: d.script })), ...(changeValue > 0 ? [{ value: BigInt(changeValue), script: change.script }] : [])],
     };
-    return { tx, hashes: signAll(tx, p.coins, keys) };
+    return { tx, hashes: signAll(tx, p.coins, keys, p.keys ? p.pubs : undefined) };
   };
 
   let fee = Math.ceil(p.feeRate * estimateVsize(p.coins.length, [...dests.map((d) => d.script), change.script]));

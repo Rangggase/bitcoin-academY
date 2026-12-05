@@ -50,7 +50,7 @@ export interface DirectorOptions {
 
 export const col = (k: keyof typeof C) => new Color(C[k]);
 
-/** Batas tunggu gerbang kompilasi: lewat dari ini scene tetap digambar (shader yang belum siap ditunggu seperti dulu). */
+/** Batas tunggu kompilasi shader di gerbang: lewat dari ini scene tetap digambar (shader yang belum siap ditunggu seperti dulu). */
 export const WARM_MAX_MS = 1500;
 /**
  * Setelah shader terkompilasi, lokasi uniform/atribut tiap program diambil di potongan tugas sepanjang ini. three
@@ -414,23 +414,30 @@ export class Director {
     // digambar bergiliran (yang lain disembunyikan sementara), sebanyak muat dalam PREDRAW_SLICE_MS per tugas.
     const rt = new WebGLRenderTarget(1, 1);
     let kid = 0;
+    // Galat di langkah mana pun: gerbang langsung selesai dan frame menggambar seperti sebelum bagian 18.
+    const guard = (f: () => void) => () => { try { f(); } catch { rt.dispose(); done(); } };
     const predraw = () => {
-      if (this.warm === "siap" || this.disposed || !this.active) { rt.dispose(); return; }
+      if (this.warm === "siap" || this.disposed) { rt.dispose(); return; }
+      const room = this.active;
+      if (!room) { rt.dispose(); done(); return; }
       if (kid === 0 && !this.flight) this.placeCamera(performance.now()); // kamera di pose ruang: frustum culling sama
-      const r = this.renderer, prev = r.getRenderTarget(), kids = this.active.group.children;
+      const r = this.renderer, prev = r.getRenderTarget(), kids = room.group.children;
       const shown = kids.map((k) => k.visible);
       const end = performance.now() + PREDRAW_SLICE_MS;
       r.setRenderTarget(rt);
-      while (kid < kids.length && performance.now() < end) {
-        if (shown[kid]) {
-          kids.forEach((k, j) => { k.visible = j === kid; });
-          r.render(this.scene, this.camera);
+      try {
+        while (kid < kids.length && performance.now() < end) {
+          if (shown[kid]) {
+            kids.forEach((k, j) => { k.visible = j === kid; });
+            r.render(this.scene, this.camera);
+          }
+          kid++;
         }
-        kid++;
+      } finally {
+        kids.forEach((k, j) => { k.visible = shown[j]; });
+        r.setRenderTarget(prev);
       }
-      kids.forEach((k, j) => { k.visible = shown[j]; });
-      r.setRenderTarget(prev);
-      if (kid < kids.length) { setTimeout(predraw, 0); return; }
+      if (kid < kids.length) { setTimeout(guard(predraw), 0); return; }
       rt.dispose();
       done();
     };
@@ -444,10 +451,10 @@ export class Director {
         if (this.warm === "siap" || this.disposed) return;
         const end = performance.now() + UNIFORM_SLICE_MS;
         while (progs.length && performance.now() < end) progs.pop()?.getUniforms();
-        if (progs.length) setTimeout(slice, 0);
-        else setTimeout(predraw, 0);
+        if (progs.length) setTimeout(guard(slice), 0);
+        else setTimeout(guard(predraw), 0);
       };
-      slice();
+      guard(slice)();
     };
     // Tiap langkah di tugas sendiri: composer (di frame ini), kirim shader scene, kirim shader pasca-proses. Digabung,
     // ketiganya terukur 55–60 ms dalam satu frame di CPU 4× (bagian 18 tahap 5).
@@ -458,7 +465,10 @@ export class Director {
       scene.catch(() => undefined);
       next(() => void Promise.all([scene, r.compileAsync(post, this.camera)]).then(prefetch, prefetch));
     });
-    setTimeout(done, WARM_MAX_MS);
+    // Batas waktu hanya untuk MENUNGGU kompilasi (bila compileAsync tak kunjung selesai). Setelah itu langkah pendek di atas
+    // selalu maju; memotongnya membuat frame pertama mengerjakan sisanya sekaligus (terukur frame ±55 ms tepat 1,5 dtk
+    // setelah gerbang dimulai, saat widget kripto bergantian memakai thread; bagian 19 tahap 5).
+    setTimeout(() => { if (!compiled) done(); }, WARM_MAX_MS);
   }
 
   /**

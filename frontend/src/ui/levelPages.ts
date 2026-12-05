@@ -76,13 +76,15 @@ function pumpWidgets(): void {
 }
 function deferredWidget(s: LevelContent["sections"][number], keep?: Map<string, HTMLElement>, scope?: Scope): HTMLElement {
   const slot = h("div", { class: "widget widget-slot", "aria-busy": "true" }, h("p", { class: "note" }, "Menyiapkan alat interaktif…"));
-  widgetQueue.push(() => {
+  const job = () => {
     if (!slot.isConnected) return; // halaman sudah ditinggalkan atau digambar ulang sebelum giliran widget ini
+    if (widgets!.warmSecpFor(s)) { widgetQueue.unshift(job); return; } // tabel secp256k1 di tugas sendiri
     const w = scoped(scope, s);
     if (w && keep) keep.set(s.id, w);
     if (w) slot.replaceWith(w);
     else slot.remove();
-  });
+  };
+  widgetQueue.push(job);
   if (!widgetPump) {
     widgetPump = true;
     // Setelah frame berikutnya digambar; di tab tersembunyi requestAnimationFrame tertahan, jadi langsung pakai timer.
