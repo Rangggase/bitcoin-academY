@@ -1,10 +1,11 @@
 // Widget Modul 2 Mahir: penganalisis alamat/WIF (Base58Check, Bech32/Bech32m) dan demo passphrase BIP39.
 // Hanya jaringan uji. Kunci/seed hanya di memori tab; tidak ada jaringan atau penyimpanan.
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { mnemonicToSeedAsync, entropyToMnemonic } from "../core/bip39";
+import { entropyToMnemonic } from "../core/bip39";
 import { TESTNET, p2trAddress } from "../core/addresses";
-import { masterFromSeed, derivePath, pubKey } from "../core/bip32";
 import { p2wpkh } from "../core/address";
+import { calc } from "../core/cryptoAsync";
+import { SECP256K1, pointToCompressed } from "../core/ec";
 import {
   BECH32_CHARSET, EncodingError, base58CheckDecode, base58CheckEncode, bech32Decode, bech32Encode, decodeSegwitAddress, wifDecode,
 } from "../core/encoding";
@@ -81,12 +82,13 @@ export function encodingWidget(): HTMLElement {
   };
   input.addEventListener("input", analyze);
 
-  // Contoh dibuat saat runtime dari kunci publik tetap (angka 1/2/3). Semuanya contoh jaringan uji.
-  const pubOf = (k: number) => { const b = new Uint8Array(32); b[31] = k; return pubKey(b); };
+  // Contoh dibuat saat runtime dari kunci publik kunci privat 1, yaitu 1·G = G (titik generator; tanpa perkalian titik,
+  // jadi tidak memicu tabel prakomputasi secp256k1). Semuanya contoh jaringan uji.
+  const G1 = pointToCompressed(SECP256K1.g!);
   const p2pkh = base58CheckEncode(Uint8Array.from([0x6f, ...hexToBytes("751e76e8199196d454941c45d1b3a323f1433bd6")])).encoded;
   const p2sh = "2Mww8dCYPUpKHofjgcXcBCEGmniw9CoaiD2";
-  const segwit = p2wpkh(pubOf(1), "tb").address;
-  const taproot = p2trAddress(pubOf(1), TESTNET).address;
+  const segwit = p2wpkh(G1, "tb").address;
+  const taproot = p2trAddress(G1, TESTNET).address;
   const wif = "cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA"; // kunci privat 1: contoh publik testnet
   const swapped = (() => { const d = bech32Decode(segwit); return bech32Encode("tb", d.data, "bech32m"); })();
   const samples: [string, string][] = [
@@ -113,17 +115,17 @@ export function passphraseWidget(): HTMLElement {
   const EXAMPLE = entropyToMnemonic(new Uint8Array(16)).mnemonic; // "abandon … about": mnemonic uji PUBLIK
   const inputs = ["", "rahasia", "Rahasia"].map((v, i) => h("input", { type: "text", id: `pp-${i}`, value: v, autocomplete: "off", spellcheck: false, placeholder: "kosong = tanpa passphrase" }) as HTMLInputElement);
   const out = h("div", { "aria-live": "polite" }, h("p", { class: "note" }, "Menghitung seed (PBKDF2, 2048 putaran)…"));
-  // Seed dihitung asinkron (PBKDF2 dipecah ±10 ms per potongan, bagian 16 tahap 5); hasil terakhir tiap kolom diingat
-  // agar mengetik di satu kolom tidak menghitung ulang dua kolom lain. Gambar hanya dari permintaan terbaru.
+  // Seed (PBKDF2) dan turunan alamat dihitung di Worker kriptografi bersama (core/cryptoAsync, bagian 20 tahap 5); hasil
+  // terakhir tiap kolom diingat agar mengetik di satu kolom tidak menghitung ulang dua kolom lain. Gambar hanya dari
+  // permintaan terbaru.
   const last: ({ value: string; seedHex: string; addr: string } | null)[] = inputs.map(() => null);
   let gen = 0;
   const rowOf = async (i: number) => {
     const value = inputs[i].value;
     const hit = last[i];
     if (hit && hit.value === value) return hit;
-    const { seed, seedHex } = await mnemonicToSeedAsync(EXAMPLE, value);
-    const node = derivePath(masterFromSeed(seed), "m/84'/1'/0'/0/0");
-    return (last[i] = { value, seedHex, addr: p2wpkh(pubKey(node.key), "tb").address });
+    const { seedHex, addr } = await calc("passphraseRow", value);
+    return (last[i] = { value, seedHex, addr });
   };
   const draw = async () => {
     const my = ++gen;
@@ -139,8 +141,9 @@ export function passphraseWidget(): HTMLElement {
       behind("mengapa seed berubah", h("p", { class: "note" }, "seed = PBKDF2-HMAC-SHA512(mnemonic, salt = “mnemonic” + passphrase, 2048 putaran). Passphrase ikut ke salt, jadi seluruh pohon BIP32 berubah. Ini bukan enkripsi: tidak ada “dompet asli” yang dibuka."), h("p", { class: "note" }, "Manfaat: lapisan pertahanan kedua jika 12 kata bocor, dan dompet “umpan” (passphrase kosong atau bernilai kecil). Risiko: lupa passphrase = dana hilang permanen; tidak ada cara pemulihan.")),
     );
   };
-  for (const i of inputs) i.addEventListener("input", () => void draw());
-  void draw();
+  const drawSafe = () => draw().catch((e: Error) => fill(out, h("p", { class: "result bad" }, e.message)));
+  for (const i of inputs) i.addEventListener("input", () => void drawSafe());
+  void drawSafe();
   return h("div", { class: "widget", role: "group", "aria-label": "Demo passphrase BIP39" },
     h("p", { class: "banner-inline" }, "Memakai mnemonic uji PUBLIK “abandon … about” dan alamat jaringan uji. Jangan memasukkan passphrase sungguhan."),
     h("p", { class: "mnemonic" }, EXAMPLE),

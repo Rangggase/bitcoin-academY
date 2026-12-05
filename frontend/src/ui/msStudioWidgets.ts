@@ -8,7 +8,7 @@ import { broadcastConfirm } from "../components/modal";
 import { p2wpkh } from "../core/address";
 import { pubKey } from "../core/bip32";
 import { broadcastGate } from "../core/broadcastgate";
-import { fromBytes, pointToCompressed, pubFromPriv } from "../core/ec";
+import { fromBytes, pointToCompressed, pubFromPriv, warmBaseWhenIdle } from "../core/ec";
 import { type MsBuild, buildMultisigPsbt, multisigInputWeight } from "../core/msbuild";
 import { multisigScript, p2wshAddress, parseMultisig } from "../core/multisig";
 import { type Psbt, combinePsbts, extractTx, finalizeInput, parsePsbt, partialSigs, serializePsbt, signInput, toBase64, verifyPartialSig } from "../core/psbt";
@@ -338,6 +338,7 @@ export function multisigStudioWidget(wallet: WalletPorts, node: NodePorts): HTML
     else if (c.kind === "review") openReview();
   };
   handleStudioCommands(runCommand);
+  warmBaseWhenIdle(); // tanda tangan per klik tetap di thread ini: tabel G dibangun saat menganggur (bagian 20)
 
   let quiet = false;
   function drawAll() { if (quiet) return; drawTop(); drawCoins(); drawBuild(); drawSign(); drawSend(); publish(); }

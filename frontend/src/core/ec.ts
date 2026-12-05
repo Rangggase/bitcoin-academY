@@ -115,6 +115,24 @@ export function mulPoint(c: Curve, k: bigint, pt: Pt): Pt {
 
 export const mulG = (c: Curve, k: bigint): Pt => mulPoint(c, k, c.g);
 
+let baseWarm = false;
+/**
+ * Bangun tabel prakomputasi G milik `@noble/curves` di thread ini (31–80 ms di CPU 4×, sekali per thread). Mengembalikan
+ * true bila tabel baru saja dibangun. Lihat bagian 19–20 tahap 5.
+ */
+export function warmBase(): boolean {
+  if (baseWarm) return false;
+  baseWarm = true;
+  secp256k1.Point.BASE.multiply(1n); // jalur yang sama dengan getPublicKey: perkalian waktu-konstan bertopeng
+  return true;
+}
+/** `warmBase()` saat halaman menganggur, untuk widget yang menandatangani di thread utama tetapi tidak saat dibuat. */
+export function warmBaseWhenIdle(): void {
+  if (baseWarm) return;
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => warmBase());
+  else setTimeout(() => warmBase(), 0);
+}
+
 /**
  * a·G + b·Q secp256k1 KHUSUS VERIFIKASI (a, b, dan Q semuanya publik): Strauss–Shamir `mulAddUnsafe` noble, jalur yang
  * sama dengan verifikasi ECDSA noble sendiri. Tanpa tabel prakomputasi dan tanpa perlindungan waktu-konstan, yang memang

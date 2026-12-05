@@ -1,7 +1,7 @@
 // Pemetaan id widget → pembangun widget Materi, beserta semua modul widget. Dimuat malas oleh levelPages.ts SETELAH
 // halaman level tampil (widget memang dibangun setelah gambar pertama), sehingga teks pelajaran dan visual level tidak
 // menunggu kode widget diunduh.
-import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { warmBase } from "../core/ec";
 import type { CapstoneStore } from "../progress/store";
 import type { LevelContent } from "../content/types";
 import { coinSelectWidget, feeMarketWidget, txSizeWidget, txStatusWidget } from "./feeWidgets";
@@ -33,20 +33,21 @@ export function widgetEl(s: LevelContent["sections"][number]): HTMLElement | nul
   );
 }
 
-/** Widget yang mengalikan titik secp256k1 (kunci publik, tanda tangan) saat dibuat. */
-const SECP_WIDGETS = new Set(["curve", "ecdsa", "nonce", "multisig-psbt", "schnorr", "taproot", "descriptor", "rbfcpfp", "sighashlab", "msstudio", "txbuilder"]);
-let secpWarm = false;
+/**
+ * Widget yang masih mengalikan titik secp256k1 di thread utama SAAT DIBUAT. Widget kriptografi lain menghitung di Worker
+ * kriptografi bersama (core/cryptoAsync, bagian 20 tahap 5); multisig PSBT dan studio multisig menandatangani di thread
+ * utama hanya saat diklik dan membangun tabelnya saat halaman menganggur (core/ec `warmBaseWhenIdle`).
+ */
+const SECP_WIDGETS = new Set(["txbuilder"]);
 
 /**
- * Perkalian G pertama di halaman membangun tabel prakomputasi `@noble/curves` (terukur 31–47 ms di CPU 4×, sekali per
+ * Perkalian G pertama di halaman membangun tabel prakomputasi `@noble/curves` (terukur 31–80 ms di CPU 4×, sekali per
  * sesi). Sebelum widget pertama yang membutuhkannya, tabel dibangun di tugas sendiri agar tidak menumpuk dengan kerja
  * widget itu (bagian 19 tahap 5). Mengembalikan true bila tabel baru saja dibangun.
  */
 export function warmSecpFor(s: LevelContent["sections"][number]): boolean {
-  if (secpWarm || !s.widget || !SECP_WIDGETS.has(s.widget)) return false;
-  secpWarm = true;
-  secp256k1.Point.BASE.multiply(1n); // jalur yang sama dengan getPublicKey: perkalian waktu-konstan bertopeng
-  return true;
+  if (!s.widget || !SECP_WIDGETS.has(s.widget)) return false;
+  return warmBase();
 }
 
 /** Isi capstone (alur dompet → faucet → transaksi → bukti blok). */

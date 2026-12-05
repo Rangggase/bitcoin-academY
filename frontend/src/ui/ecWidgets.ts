@@ -1,11 +1,10 @@
 // Widget Modul 2 Mahir: kurva eliptik, ECDSA, dan nonce dipakai ulang. Kunci hanya di memori tab.
 // Tidak ada jaringan, penyimpanan, log, atau URL.
+// Perhitungan secp256k1 (k·G, tanda tangan, verifikasi, pemulihan nonce) berjalan di Worker kriptografi bersama
+// (core/cryptoAsync → core/cryptoCalc); halaman hanya menggambar hasilnya. Kurva mainan mod 17 tetap dihitung di sini.
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
-import {
-  type Curve, type Pt, SECP256K1, addPoints, curvePoints, derEncode, fromBytes, messageHash, mod, negate, onCurve, pointOrder, pointToCompressed,
-  pubFromPriv, recoverKeyFromNonceReuse, rfc6979, scalarMul, signWithNonce, toBytes32, verifySignature,
-} from "../core/ec";
+import { calc, latest } from "../core/cryptoAsync";
+import { type Curve, type Pt, SECP256K1, addPoints, curvePoints, fromBytes, mod, negate, onCurve, pointOrder } from "../core/ec";
 import { behind, fill, h } from "./dom";
 
 const N = SECP256K1.n!;
@@ -96,25 +95,25 @@ export function curveWidget(): HTMLElement {
     try {
       const t = kIn.value.trim();
       k = BigInt(t.startsWith("0x") || t.startsWith("0X") ? t : t.replace(/[^0-9]/g, ""));
-    } catch { fill(bigOut, h("p", { class: "result bad" }, "Masukkan bilangan bulat (desimal atau 0x…).")); return; }
-    if (k < 1n || k >= N) { fill(bigOut, h("p", { class: "result bad" }, `k harus di rentang 1 … n−1 (n = ${shortHex(N)}). k = n menghasilkan titik di tak hingga, sebab n·G = O.`)); return; }
-    const t0 = performance.now();
-    const { point, steps } = scalarMul(SECP256K1, k, SECP256K1.g);
-    const ms = performance.now() - t0;
-    const ref = secp256k1.getPublicKey(toBytes32(k), true);
-    const mine = bytesToHex(pointToCompressed(point!));
+    } catch { curveLatest.cancel(); bigOut.removeAttribute("aria-busy"); fill(bigOut, h("p", { class: "result bad" }, "Masukkan bilangan bulat (desimal atau 0x…).")); return; }
+    if (k < 1n || k >= N) { curveLatest.cancel(); bigOut.removeAttribute("aria-busy"); fill(bigOut, h("p", { class: "result bad" }, `k harus di rentang 1 … n−1 (n = ${shortHex(N)}). k = n menghasilkan titik di tak hingga, sebab n·G = O.`)); return; }
+    bigOut.setAttribute("aria-busy", "true");
+    curveLatest(calc("curveRun", k)).then((c) => { bigOut.removeAttribute("aria-busy"); showBig(c); }, (e: Error) => { bigOut.removeAttribute("aria-busy"); fill(bigOut, h("p", { class: "result bad" }, e.message)); });
+  };
+  const curveLatest = latest();
+  const showBig = ({ point, steps, ms, mine, ref }: Awaited<ReturnType<typeof calc<"curveRun">>>) => {
     const adds = steps.filter((s) => s.bit === 1).length;
     const show = steps.length > 8 ? [...steps.slice(0, 5), null, ...steps.slice(-2)] : steps;
     fill(bigOut,
       h("p", { class: "result" }, `Kunci publik Q = k·G dihitung dalam ${steps.length} langkah gandakan dan ${adds} langkah tambah (${ms.toFixed(0)} ms).`),
       h("table", { class: "kv" }, h("tbody", {},
-        h("tr", {}, h("th", {}, "x"), h("td", {}, hex(hx(point!.x)))),
-        h("tr", {}, h("th", {}, "y"), h("td", {}, hex(hx(point!.y)))),
+        h("tr", {}, h("th", {}, "x"), h("td", {}, hex(hx(point.x)))),
+        h("tr", {}, h("th", {}, "y"), h("td", {}, hex(hx(point.y)))),
         h("tr", {}, h("th", {}, "Terkompresi (33 byte)"), h("td", {}, hex(mine))))),
-      h("p", { class: mine === bytesToHex(ref) ? "result ok" : "result bad" }, mine === bytesToHex(ref) ? "✔ Sama dengan hasil pustaka @noble/curves." : "✘ Berbeda dari pustaka (bug!)."),
+      h("p", { class: mine === ref ? "result ok" : "result bad" }, mine === ref ? "✔ Sama dengan hasil pustaka @noble/curves." : "✘ Berbeda dari pustaka (bug!)."),
       behind("langkah double-and-add",
         h("p", { class: "note" }, "Baca bit k dari kiri: tiap bit = gandakan akumulator; bila bit = 1, tambahkan G. Dengan cara ini 256 bit hanya butuh ≈ 256 + 128 operasi titik, bukan 2²⁵⁶ penjumlahan. Tetapi kebalikannya (mencari k dari Q) tidak punya jalan pintas: itu masalah logaritma diskret."),
-        h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Langkah", "Bit", "Operasi", "x akumulator"].map((x) => h("th", {}, x)))), h("tbody", {}, ...show.map((s, i) => s === null ? h("tr", {}, h("td", { colspan: "4" }, `… (${steps.length - 7} langkah disembunyikan) …`)) : h("tr", {}, h("td", {}, String(i < 5 ? i + 1 : steps.length - (show.length - 1 - i))), h("td", {}, String(s.bit)), h("td", {}, s.op), h("td", {}, h("code", {}, s.acc ? shortHex(s.acc.x) : "O"))))))),
+        h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Langkah", "Bit", "Operasi", "x akumulator"].map((x) => h("th", {}, x)))), h("tbody", {}, ...show.map((s, i) => s === null ? h("tr", {}, h("td", { colspan: "4" }, `… (${steps.length - 7} langkah disembunyikan) …`)) : h("tr", {}, h("td", {}, String(i < 5 ? i + 1 : steps.length - (show.length - 1 - i))), h("td", {}, String(s.bit)), h("td", {}, s.op), h("td", {}, h("code", {}, s.accX !== null ? shortHex(s.accX) : "O"))))))),
     );
   };
   const go = h("button", { type: "button" }, "Hitung k·G");
@@ -147,29 +146,25 @@ export function ecdsaWidget(): HTMLElement {
   const out = h("div", { "aria-live": "polite" });
   const err = h("p", { class: "result bad", role: "alert" });
   let showKey = false;
+  const dsaLatest = latest();
 
   const draw = () => {
-    err.textContent = "";
-    try {
-      const h32 = messageHash(msg.value);
-      const z = fromBytes(h32);
-      kIn.disabled = nonceMode.value !== "manual";
-      const k = nonceMode.value === "rfc" ? rfc6979(d, h32) : BigInt(kIn.value.trim() || "1");
-      const t = signWithNonce(d, z, k);
-      const Q = pubFromPriv(d)!;
-      const der = derEncode(t.r, t.s);
-      let vz = z;
-      let vs = t.s;
-      let vQ: Pt = Q;
-      if (tamper.value === "msg") vz = fromBytes(messageHash(msg.value + "!"));
-      if (tamper.value === "s") vs = t.s ^ 1n;
-      if (tamper.value === "key") vQ = pubFromPriv(d + 1n);
-      const v = verifySignature(vQ, vz, t.r, vs);
-      const noble = secp256k1.verify(der, h32, secp256k1.getPublicKey(toBytes32(d), true), { prehash: false, format: "der" });
+    kIn.disabled = nonceMode.value !== "manual";
+    let k: bigint | undefined;
+    try { if (nonceMode.value === "manual") k = BigInt(kIn.value.trim() || "1"); } catch (e) { dsaLatest.cancel(); out.removeAttribute("aria-busy"); err.textContent = (e as Error).message; return; }
+    const mode = nonceMode.value === "manual" ? "manual" : "rfc";
+    const tv = tamper.value as "none" | "msg" | "s" | "key";
+    out.setAttribute("aria-busy", "true");
+    dsaLatest(calc("ecdsaRun", { d, msg: msg.value, mode, k, tamper: tv })).then((r) => {
+      out.removeAttribute("aria-busy");
+      err.textContent = "";
+      const { z, k, v, noble } = r;
+      const t = r;
       const toggle = h("button", { type: "button", class: "ghost" }, showKey ? "Sembunyikan kunci privat" : "Tampilkan kunci privat");
       toggle.addEventListener("click", () => { showKey = !showKey; draw(); });
       const newKey = h("button", { type: "button", class: "ghost" }, "Kunci baru");
       newKey.addEventListener("click", () => { d = fromBytes(secp256k1.utils.randomSecretKey()); draw(); });
+      const der = t.der;
       fill(out,
         h("div", { class: "row" }, newKey, toggle),
         h("p", { class: "banner-inline" }, "Kunci demo ini hanya ada di memori tab dan hanya untuk latihan jaringan uji."),
@@ -177,10 +172,10 @@ export function ecdsaWidget(): HTMLElement {
         h("h3", {}, "Penandatanganan"),
         h("ol", { class: "steps" },
           step("1. Hash pesan", "z = SHA-256(SHA-256(pesan)). (Pada transaksi, yang di-hash adalah sighash, bukan teks bebas.)", hex(hx(z))),
-          step("2. Nonce k", nonceMode.value === "rfc" ? "k dihitung deterministik dari kunci privat dan z (RFC 6979): pesan sama → k sama, pesan beda → k beda." : "k dipilih manual. Jangan pernah memakai k yang sama dua kali (lihat demo berikutnya).", hex(hx(k))),
-          step("3. Titik R dan r", "R = k·G, lalu r = x(R) mod n.", hex(`R = (${shortHex(t.R!.x)}, ${shortHex(t.R!.y)})`), hex(`r = ${hx(t.r)}`)),
+          step("2. Nonce k", mode === "rfc" ? "k dihitung deterministik dari kunci privat dan z (RFC 6979): pesan sama → k sama, pesan beda → k beda." : "k dipilih manual. Jangan pernah memakai k yang sama dua kali (lihat demo berikutnya).", hex(hx(k))),
+          step("3. Titik R dan r", "R = k·G, lalu r = x(R) mod n.", hex(`R = (${shortHex(t.R.x)}, ${shortHex(t.R.y)})`), hex(`r = ${hx(t.r)}`)),
           step("4. s", `s = k⁻¹·(z + r·d) mod n.${t.lowSApplied ? " Karena s > n/2, dipakai n − s (aturan low-S Bitcoin; kedua nilai sama-sama valid secara matematis, tetapi hanya satu yang standar)." : " s sudah ≤ n/2 (low-S)."}`, hex(`s = ${hx(t.s)}`)),
-          step("5. Tanda tangan (DER)", "Pasangan (r, s) dikodekan DER; pada transaksi ditambah 1 byte tipe sighash.", hex(bytesToHex(der)))),
+          step("5. Tanda tangan (DER)", "Pasangan (r, s) dikodekan DER; pada transaksi ditambah 1 byte tipe sighash.", hex(der))),
         h("h3", {}, "Verifikasi (hanya memakai kunci publik)"),
         h("label", { for: "dsa-tamper" }, "Skenario", tamper),
         h("ol", { class: "steps" },
@@ -189,10 +184,10 @@ export function ecdsaWidget(): HTMLElement {
           step("3. Titik hasil", "X = u₁·G + u₂·Q", hex(v.point ? `(${shortHex(v.point.x)}, ${shortHex(v.point.y)})` : "-")),
           step("4. Bandingkan", "Tanda tangan sah jika x(X) mod n = r.", hex(v.point ? `x(X) mod n = ${shortHex(mod(v.point.x, N))}` : "-"), hex(`r = ${shortHex(t.r)}`))),
         h("p", { class: v.ok ? "result ok" : "result bad" }, v.ok ? "✔ Tanda tangan VALID." : `✘ Tanda tangan TIDAK valid. ${v.reason ?? ""}`),
-        tamper.value === "none" ? h("p", { class: noble ? "result ok" : "result bad" }, noble ? "✔ Pustaka @noble/curves juga menerimanya." : "✘ Ditolak pustaka (bug!).") : null,
+        tv === "none" ? h("p", { class: noble ? "result ok" : "result bad" }, noble ? "✔ Pustaka @noble/curves juga menerimanya." : "✘ Ditolak pustaka (bug!).") : null,
         h("p", { class: "note" }, "Mengapa ini membuktikan kepemilikan tanpa membuka d? Karena X = (z·s⁻¹)G + (r·s⁻¹)(dG) = k·G hanya jika s dihitung dengan d yang benar; verifikator tidak pernah melihat d atau k."),
       );
-    } catch (e) { err.textContent = (e as Error).message; }
+    }, (e: Error) => { out.removeAttribute("aria-busy"); err.textContent = e.message; });
   };
   for (const c of [msg, nonceMode, kIn, tamper]) c.addEventListener("input", draw);
   draw();
@@ -213,18 +208,12 @@ export function nonceWidget(): HTMLElement {
   const mode = h("select", { id: "nr-mode" }, h("option", { value: "reuse" }, "Dompet ceroboh: k SAMA untuk dua pesan"), h("option", { value: "rfc" }, "Dompet benar: RFC 6979 (k beda per pesan)")) as HTMLSelectElement;
   const out = h("div", { "aria-live": "polite" });
 
+  const nrLatest = latest();
   const draw = () => {
-    const h1 = messageHash(m1.value);
-    const h2 = messageHash(m2.value);
-    const z1 = fromBytes(h1);
-    const z2 = fromBytes(h2);
-    const kFixed = 0x1c0ffee5eedn;
-    const k1 = mode.value === "reuse" ? kFixed : rfc6979(d, h1);
-    const k2 = mode.value === "reuse" ? kFixed : rfc6979(d, h2);
-    const a = signWithNonce(d, z1, k1);
-    const b = signWithNonce(d, z2, k2);
-    const Q = pubFromPriv(d)!;
-    const rec = z1 === z2 ? null : recoverKeyFromNonceReuse(Q, a.r, z1, a.s, z2, b.s);
+    out.setAttribute("aria-busy", "true");
+    nrLatest(calc("nonceRun", d, m1.value, m2.value, mode.value === "rfc" ? "rfc" : "reuse")).then((r) => { out.removeAttribute("aria-busy"); show(r); }, (e: Error) => { out.removeAttribute("aria-busy"); fill(out, h("p", { class: "result bad" }, e.message)); });
+  };
+  const show = ({ a, b, rec }: Awaited<ReturnType<typeof calc<"nonceRun">>>) => {
     const newKey = h("button", { type: "button", class: "ghost" }, "Kunci baru");
     newKey.addEventListener("click", () => { d = fromBytes(secp256k1.utils.randomSecretKey()); draw(); });
     fill(out,
@@ -235,7 +224,7 @@ export function nonceWidget(): HTMLElement {
       h("p", { class: a.r === b.r ? "result bad" : "result ok" }, a.r === b.r ? "r SAMA pada dua tanda tangan: itu tanda nonce dipakai ulang. Siapa pun yang melihat keduanya (publik di blockchain) bisa menghitung kunci privat." : "r berbeda: nonce berbeda, tidak ada kebocoran dari pasangan ini."),
       rec
         ? h("div", {},
-            h("p", { class: "result bad" }, rec.d === d ? "Serangan BERHASIL: kunci privat pulih dari dua tanda tangan dan kunci publik saja." : "Pulih tetapi berbeda (bug)."),
+            h("p", { class: "result bad" }, rec.same ? "Serangan BERHASIL: kunci privat pulih dari dua tanda tangan dan kunci publik saja." : "Pulih tetapi berbeda (bug)."),
             behind("langkah serangan", h("ol", {}, h("li", {}, "s₁ − s₂ = k⁻¹·(z₁ − z₂) → k = (z₁ − z₂)/(s₁ − s₂) mod n."), h("li", {}, "s₁ = k⁻¹(z₁ + r·d) → d = (s₁·k − z₁)/r mod n."), h("li", {}, "Karena normalisasi low-S bisa membalik tanda s, keempat kombinasi tanda dicoba dan dipilih yang cocok dengan kunci publik.")), h("p", { class: "note" }, "k yang dipulihkan:"), hex(hx(rec.k)), h("p", { class: "note" }, "Kunci privat pulih sama dengan kunci asli (tidak ditampilkan di sini)."), h("p", { class: "note" }, "Kasus nyata: kunci penandatanganan konsol game dan beberapa dompet Android lama bocor karena nonce tetap/acak lemah. Dompet yang benar memakai RFC 6979 atau pustaka yang teraudit.")))
         : h("p", { class: "result ok" }, "Serangan gagal: tidak ada hubungan aljabar yang bisa dimanfaatkan dari dua nonce yang berbeda."),
     );

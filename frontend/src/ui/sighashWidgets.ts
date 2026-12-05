@@ -1,26 +1,21 @@
 // Widget lab sighash (BIP143). Simulasi murni: kunci acak sesaat di memori, koin tiruan, tanpa jaringan.
-import { randomBytes } from "@noble/hashes/utils.js";
-import { p2wpkh } from "../core/address";
-import { pubKey } from "../core/bip32";
-import { runSighashLabAsync } from "../core/sighashAsync";
+import { calc } from "../core/cryptoAsync";
 import { HASH_TYPES, type LabResult, MUTATIONS } from "../core/sighashlab";
-import { addressToScript } from "../core/txbuild";
 import { behind, fill, h } from "./dom";
 
 export function sighashLabWidget(): HTMLElement {
   const out = h("div", { "aria-live": "polite" });
   const run = h("button", { type: "button", id: "sh-run" }, "Jalankan lab dengan kunci acak baru");
   const status = h("p", { class: "note", role: "status" });
-  // 48 verifikasi ECDSA berjalan di Web Worker (±0,5 dtk); hasil lama tetap tampil sampai hasil baru tiba.
+  // Kunci acak, alamat tujuan acak, dan 48 verifikasi ECDSA dihitung di Worker kriptografi bersama (core/cryptoAsync);
+  // hasil lama tetap tampil sampai hasil baru tiba.
   let seq = 0;
   const draw = () => {
     const my = ++seq;
-    const dest = p2wpkh(pubKey(randomBytes(32)), "tb").address;
-    const script = addressToScript(dest, "tb").script;
     run.disabled = true;
     out.setAttribute("aria-busy", "true");
     status.textContent = "Menandatangani dan memverifikasi 48 kombinasi…";
-    runSighashLabAsync(script, script).then(
+    calc("sighashLab").then(
       (lab) => { if (my === seq) show(lab); },
       (e: Error) => { if (my === seq) status.textContent = `Lab gagal: ${e.message}`; },
     ).finally(() => { if (my === seq) { run.disabled = false; out.removeAttribute("aria-busy"); } });

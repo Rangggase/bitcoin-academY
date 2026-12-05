@@ -35,7 +35,7 @@ describe("penjaga keamanan kunci", () => {
   });
 
   it("lapisan visual 3D dan landing tidak mengimpor kode kunci, dan tidak menulis judul tab", () => {
-    const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "multisig", "msbuild", "Widgets"];
+    const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "multisig", "msbuild", "Widgets", "crypto"];
     const visual = files.filter((f) => /^src\/(three|modules|design|settings|components)\//.test(posix(f)));
     expect(visual.length).toBeGreaterThan(5);
     for (const f of visual) {
@@ -51,7 +51,7 @@ describe("penjaga keamanan kunci", () => {
   });
 
   it("modul jaringan (net/ dan txWidgets) tidak mengimpor kode kunci atau seed", () => {
-    const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "hdWidgets", "walletWidgets", "ecWidgets", "expertWidgets", "descriptor", "multisig"];
+    const larangan = ["bip32", "bip39", "wallet", "extkeys", "psbt", "schnorr", "core/ec", "addresses", "hdWidgets", "walletWidgets", "ecWidgets", "expertWidgets", "descriptor", "multisig", "crypto"];
     const netFiles = files.filter((f) => posix(f).startsWith("src/net/") || f.includes("txWidgets") || f.includes("txview") || f.includes("feeWidgets"));
     expect(netFiles.length).toBeGreaterThanOrEqual(2);
     for (const f of netFiles) {

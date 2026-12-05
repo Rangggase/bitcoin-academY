@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–19)
+# Tahap 5: Visual per level, laporan (bagian 1–20)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), dan widget kripto diringankan (bagian 19). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 19).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), dan kriptografi widget dipindah ke Web Worker (bagian 20). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 20).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1260,7 +1260,7 @@ Penyebabnya:
 
 **Tidak dikerjakan:**
 - **Jendela tabel 5 (bukan 6):** diukur di Node (CPU penuh). Membangun tabel turun dari 20–25 ke 12–16 ms, tetapi setiap perkalian berikutnya naik dari 0,50–0,54 ke 0,60–0,63 ms. Pengaturannya juga global untuk semua kode secp256k1 (BIP32, alamat). Sejalan dengan bagian 16, tidak diubah.
-- **Web Worker untuk kriptografi widget:** akan memindahkan seluruh kerja dari thread utama, tetapi semua widget kripto harus menjadi asinkron. Belum dikerjakan; perlu keputusan pemilik proyek bila diinginkan.
+- **Web Worker untuk kriptografi widget:** akan memindahkan seluruh kerja dari thread utama, tetapi semua widget kripto harus menjadi asinkron. Dikerjakan di bagian 20 atas permintaan pemilik proyek.
 - **Widget deskriptor** (HMAC-SHA512 turunan BIP32, ±35 ms di CPU 4×) tidak diubah.
 
 **Uji:**
@@ -1270,6 +1270,87 @@ Penyebabnya:
 **Belum diverifikasi:**
 - Ponsel sungguhan. Biaya JIT dan tabel noble di mesin JS ponsel bisa berbeda.
 - Interaksi (INP) di lab RBF/CPFP: setiap ketikan masih menyusun ulang dan menandatangani transaksi secara sinkron. Kerjanya kini lebih sedikit (kunci publik tidak dihitung ulang, verifikasi lebih murah), tetapi tidak diukur.
+
+## Bagian 20: Kriptografi widget di Web Worker
+**Alasan:** bagian 19 meringankan kerja secp256k1 widget Materi, tetapi kerjanya tetap di thread utama: saat level dibuka dan setiap kali pengguna mengetik (ECDSA, nonce, Schnorr, RBF/CPFP), halaman tertahan selama tanda tangan dan verifikasi dihitung.
+
+**Rancangan:**
+- `core/cryptoCalc.ts`: fungsi murni per widget. Tanpa DOM, jaringan, atau penyimpanan. Hanya mengembalikan data yang bisa disalin antar-thread (bigint, `Uint8Array`, teks, angka). `CALC` adalah daftar fungsi yang boleh dipanggil dari halaman.
+- `core/cryptoWorker.ts`: satu Worker modul bersama untuk semua widget, sehingga tabel prakomputasi noble hanya dibangun sekali (di Worker). Menggantikan Worker lab sighash lama (`core/sighashAsync.ts` dan `core/sighashWorker.ts` dihapus).
+- `core/cryptoAsync.ts`:
+  - `calc("nama", …args)` mengembalikan Promise berisi hasil fungsi yang sama. Permintaan diproses berurutan oleh satu Worker.
+  - Bila Worker tidak tersedia atau gagal dimuat (mis. vitest), fungsi yang sama dijalankan di thread utama pada tugas berikutnya.
+  - `latest()` membuang hasil permintaan yang sudah tergantikan (pengguna terus mengetik). `cancel()` membuang permintaan yang sedang berjalan bila masukan baru tidak valid, agar pesan galatnya tidak tertimpa hasil lama.
+- Kunci demo tetap hanya di memori tab: halaman dan Worker berasal dari asal yang sama, dan tidak ada yang dikirim keluar, disimpan, atau dicatat. Aturan penjaga (`guard.test.ts`) berlaku untuk ketiga berkas karena ada di `core/`. Lapisan visual 3D dan modul jaringan kini juga dilarang mengimpor modul `crypto*`.
+
+**Yang dipindah:**
+
+| Level | Widget | Dihitung di Worker |
+|---|---|---|
+| M2 Mahir | kurva | k·G secp256k1 (double-and-add + pembanding noble), saat tombol diklik |
+| M2 Mahir | ECDSA, nonce | tanda tangan, verifikasi, pemulihan kunci (kunci yang dipulihkan tidak dikirim balik; hanya "sama/tidak") |
+| M2 Mahir | passphrase | seed PBKDF2 + turunan alamat m/84'/1'/0'/0/0 |
+| M2 Mahir | encoding | tidak perlu Worker: contoh P2WPKH/P2TR memakai kunci publik kunci privat 1, yaitu G sendiri (tanpa perkalian titik) |
+| M2 Expert | Schnorr, Taproot | tanda tangan, verifikasi, tweak, control block |
+| M2 Expert | deskriptor | contoh (xpub akun dari seed uji publik + 3 kunci acak) dan analisis tiap masukan |
+| M2 Expert | multisig PSBT | kunci publik awal dan skrip tujuan tiruan |
+| M3 Mahir | lab RBF/CPFP | dompet tiruan, penyusunan dan penandatanganan transaksi, verifikasi |
+| M3 Expert | lab sighash | kunci acak, alamat tujuan acak, 48 verifikasi |
+
+**Yang tetap di thread utama:**
+- Peran penandatanganan langkah demi langkah di widget multisig PSBT (M2 Expert) dan studio multisig (M3 Expert). Hasilnya harus langsung tampil dan disinkronkan dengan visual 3D (`check-m2x`, `check-m3x`). Kedua widget tidak lagi mengalikan titik saat dibuat. Tabel prakomputasi G untuk tanda tangan per klik dibangun saat halaman menganggur (`requestIdleCallback`, `warmBaseWhenIdle` di `core/ec.ts`). Sebelum kunci awal multisig siap, perintah dari visual 3D diantrekan.
+- Pembangun transaksi M3 Menengah (`txbuilder`) masih menghitung kunci publik saat dibuat. Tabelnya tetap dibangun di tugas antrean sendiri seperti bagian 19 (`SECP_WIDGETS` kini hanya berisi widget ini).
+- Widget M2 Pemula/Menengah (mnemonic, dompet, HD, watch-only) tidak diubah: profil bagian 19 tidak menemukan tugas ≥50 ms dari widget itu.
+- Kurva mainan mod 17 (kecil, sinkron).
+
+**Uji:**
+- **Unit:** `core/cryptoCalc.test.ts` (15 tes) menggantikan `sighashAsync.test.ts` (2 tes). Isinya:
+  - setiap fungsi Worker: vektor BIP84 testnet untuk mnemonic uji publik, low-S, skenario ubah-ubah ECDSA/Schnorr ditolak, kunci yang dipulihkan tidak bocor, rahasia Taproot terkoreksi cocok dengan Q, deskriptor kunci privat ditolak, RBF/CPFP diterima/ditolak sesuai aturan;
+  - G terkompresi = kunci publik dari kunci privat 1 (contoh encoding);
+  - `calc` meneruskan galat sebagai Promise yang ditolak;
+  - `latest()` dan `cancel()`.
+  - Hasil: 753 lulus (62 berkas). `tsc` bersih.
+- **Perilaku di build produksi** (Chromium Playwright, skrip sementara): 33/33 lulus di M2 Mahir, M2 Expert, M3 Mahir, dan M3 Expert. Termasuk:
+  - Worker `cryptoWorker` benar-benar dipakai di keempat level, dan Worker sighash lama tidak dimuat lagi;
+  - masukan tidak valid menampilkan galat (k = 0 di ECDSA dan kurva, jumlah melebihi koin di RBF, kunci privat di deskriptor);
+  - alur PSBT multisig lengkap setelah kunci awal datang dari Worker;
+  - 0 galat halaman.
+- **Regresi penuh di build produksi:** 26 skrip `check-*` lulus (termasuk `check-m2x`, `check-m3x`, `check-m3ma`, dan `check-interact-leak`). `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+
+**Hasil: muat level** (build produksi bagian 19 vs baru, `tools/measure-load.mjs`, `UNLOCK=1`, 4G, CPU 4×, 7×; TBT setelah FCP, median):
+
+| Level | Lama | Baru |
+|---|---|---|
+| M2 Mahir | 224 ms | 211 ms |
+| M2 Expert | 156 ms | 170 ms |
+| M3 Mahir | 194 ms | 175 ms |
+| M3 Expert | 106 ms | 134 ms |
+
+- Selisihnya masih dalam rentang derau. TBT per muat sangat bervariasi: 7–384 ms (mis. M2 Mahir baru 167–384 ms, lama 168–325 ms). Muat awal tidak membaik secara terukur: setelah bagian 18–19, sisa tugas panjang saat level dibuka sebagian besar berasal dari scene 3D dan pembuatan widget, bukan dari kriptografi.
+- **M3 Expert** (106 → 134 ms) dan **M2 Expert** (156 → 170 ms) median-nya sedikit naik, tetapi rentangnya tumpang tindih (M3 Expert lama 41–161 ms, baru 114–165 ms). Penyebabnya belum dicari. Di kedua level tabel G tetap dibangun sekali di thread utama, untuk tanda tangan multisig per klik: dulu di antrean widget, kini saat halaman menganggur. Menghapus pemanasan itu akan memindahkan ±50–80 ms ke klik tanda tangan pertama.
+- FCP dan "siap" tidak berubah.
+- Unduhan:
+  - Berkas Worker baru 111 KB (43 KB gzip). Isinya salinan noble dan kode inti yang dibutuhkan Worker. Worker lama hanya 51 KB (19 KB gzip) dan hanya dimuat di M3 Expert.
+  - Berkas Worker diunduh saat widget kripto pertama dihitung, lalu disimpan cache browser.
+  - Kolom "unduhan" skrip ukur hanya naik ±1 KB. Belum dipastikan apakah skrip itu menghitung permintaan skrip Worker.
+
+**Hasil: saat mengetik** (skrip sementara; 8 ketikan berjeda 150 ms setelah level tenang, CPU 4×, 1440×900, 3×; jumlah blokir > 50 ms dan tugas terpanjang, median):
+
+| Masukan | Lama | Baru |
+|---|---|---|
+| Pesan ECDSA (M2 Mahir) | 287 ms, tugas 142 ms | 229 ms, tugas 133 ms |
+| Pesan 2 nonce (M2 Mahir) | 509 ms, tugas 276 ms | 334 ms, tugas 206 ms |
+| Pesan Schnorr (M2 Expert) | 527 ms, tugas 185 ms | 99 ms, tugas 118 ms |
+| Jumlah RBF (M3 Mahir) | 5 ms, tugas 55 ms | 0 |
+| Target CPFP (M3 Mahir) | 0 | 0 |
+
+- Schnorr membaik paling jelas.
+- **ECDSA dan nonce:** sisa tugas panjangnya berasal dari render scene 3D yang ikut berjalan saat mengetik (profil CPU: `frame`/`render` three.js, plus langkah gerbang kompilasi yang masih berjalan di M2 Mahir). Fungsi kriptografi tidak lagi muncul di profil thread utama.
+- Lab RBF/CPFP di desktop sudah ringan sejak bagian 19.
+
+**Belum diverifikasi:**
+- Ponsel sungguhan, Firefox, Safari. Worker modul (`type: "module"`) didukung Safari sejak 15. Bila Worker gagal dimuat, widget tetap berfungsi lewat cadangan di thread utama, tetapi jalur cadangan itu hanya diuji di vitest, bukan di browser.
+- Biaya render 3D saat mengetik di M2 Mahir tidak dibahas di sini.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

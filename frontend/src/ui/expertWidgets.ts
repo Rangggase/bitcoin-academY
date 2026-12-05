@@ -1,19 +1,14 @@
 // Widget Modul 2 Expert: multisig + PSBT, Schnorr, Taproot, deskriptor. Kunci hanya di memori tab.
 // Tidak ada jaringan, penyimpanan, log, URL, maupun broadcast.
-import { secp256k1, schnorr } from "@noble/curves/secp256k1.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils.js";
-import { hash160 } from "../core/address";
-import { derivePath, masterFromSeed } from "../core/bip32";
-import { PUBLIC_TEST_SEED_HEX } from "../core/bip39";
-import { addChecksum, checkChecksum, deriveOutput, parseDescriptor } from "../core/descriptor";
-import { derEncode, fromBytes, pointToCompressed, pubFromPriv, rfc6979, signWithNonce } from "../core/ec";
-import { encodeSegwitAddress } from "../core/encoding";
-import { fingerprintOf, neuter, serializePublic } from "../core/extkeys";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { calc, latest } from "../core/cryptoAsync";
+import { addChecksum } from "../core/descriptor";
+import { fromBytes, warmBaseWhenIdle } from "../core/ec";
 import { disasm, multisigScript, p2wshAddress, parseMultisig } from "../core/multisig";
 import { IN, type Psbt, combinePsbts, createPsbt, decodeWitnessUtxo, extractTx, finalizeInput, parsePsbt, partialSigs, serializePsbt, signInput, toBase64, updateInput, verifyPartialSig } from "../core/psbt";
-import { type TapTree, controlBlock, schnorrPubkey, schnorrSignTrace, schnorrVerifyTrace, tapLeafHash, tapTreeInfo, tapTweakPubkey, tapTweakSecret, verifyControlBlock } from "../core/schnorr";
-import { type Tx, p2wpkhScript, sizes } from "../core/tx";
+import { type Tx, sizes } from "../core/tx";
 import { behind, fill, h } from "./dom";
 import { type MsCommand, type MsPublic, type MsSignerPublic, type TapPublic, type Who, assertPublicVault, handleMsCommands, handleTapCommands, publishMs, publishTap } from "./vaultSession";
 
@@ -21,7 +16,6 @@ const sha256Of = (b: Uint8Array): Uint8Array => sha256(b);
 const hex = (s: string) => h("code", { class: "hex" }, s);
 const short = (s: string, n = 10) => (s.length > n * 2 ? `${s.slice(0, n)}…${s.slice(-6)}` : s);
 const randKey = (): bigint => fromBytes(secp256k1.utils.randomSecretKey());
-const pubOf = (d: bigint) => pointToCompressed(pubFromPriv(d)!);
 const rnd32 = (): Uint8Array => secp256k1.utils.randomSecretKey();
 const step = (title: string, summary: string, ...more: (HTMLElement | null)[]) => h("li", { class: "step" }, h("h3", {}, title), h("p", {}, summary), ...more);
 
@@ -29,8 +23,11 @@ const step = (title: string, summary: string, ...more: (HTMLElement | null)[]) =
 const WHO: Who[] = ["Alice", "Bob", "Carol"];
 
 export function multisigPsbtWidget(): HTMLElement {
+  // Kunci publik awal dan skrip tujuan tiruan dihitung di Worker kriptografi bersama (bagian 20 tahap 5); sampai siap,
+  // perintah dari visual 3D diantrekan. Penandatanganan dan verifikasi tiap peran tetap sinkron di halaman ini (hasilnya
+  // langsung tampil), dan tabel prakomputasi G untuk itu dibangun saat halaman menganggur.
   let privs: bigint[] = WHO.map(randKey);
-  let pubKeys: Uint8Array[] = privs.map(pubOf); // dihitung sekali per set kunci (perkalian skalar bigint itu mahal)
+  let pubKeys: Uint8Array[] = []; // dihitung sekali per set kunci (perkalian skalar bigint itu mahal)
   let m = 2;
   let base: Psbt | null = null; // dokumen Updater
   const signerCopy: Partial<Record<Who, Psbt>> = {};
@@ -39,7 +36,7 @@ export function multisigPsbtWidget(): HTMLElement {
   let tampered = false;
   let msg: { text: string; ok: boolean } | null = null;
   const holder = h("div", { "aria-live": "polite" });
-  const dest = p2wpkhScript(hash160(pubOf(randKey())));
+  let dest: Uint8Array = new Uint8Array(0);
 
   const ws = () => multisigScript(m, pubKeys, true);
   const reset = () => { base = null; combined = null; finalized = null; tampered = false; msg = null; for (const k of WHO) delete signerCopy[k]; };
@@ -50,8 +47,7 @@ export function multisigPsbtWidget(): HTMLElement {
     inputs: [{ txid: "aa".repeat(32), vout: 0, scriptSig: new Uint8Array(0), sequence: 0xfffffffd, witness: [] }],
     outputs: [{ value: 90000n, script: dest }],
   });
-  // Transaksi yang sama bila dibelanjakan lewat jalur kunci Taproot: witness = satu tanda tangan Schnorr 64 byte.
-  const keyPathVsize = (() => { const t = unsignedTx(); t.inputs[0].witness = [new Uint8Array(64)]; return sizes(t).vsize; })();
+  let keyPathVsize = 0;
 
   // ---------- Peran PSBT (dipakai tombol di sini dan perintah dari visual 3D) ----------
   const updated = () => !!base && base.inputs[0].some((e) => e.key[0] === IN.WITNESS_UTXO);
@@ -109,7 +105,9 @@ export function multisigPsbtWidget(): HTMLElement {
     });
     draw();
   };
-  handleMsCommands(runCommand);
+  let ready = false;
+  const queued: MsCommand[] = [];
+  handleMsCommands((c) => { if (ready) runCommand(c); else queued.push(c); });
 
   const publish = (script: Uint8Array) => {
     const pubs = pubKeys;
@@ -178,7 +176,10 @@ export function multisigPsbtWidget(): HTMLElement {
     (tamper.querySelector("input") as HTMLInputElement).addEventListener("change", (e) => { setTamper((e.target as HTMLInputElement).checked); draw(); });
 
     fill(holder,
-      h("div", { class: "row" }, h("label", { for: "ms-m" }, "Skema", mSel), btn("Kunci baru", () => { privs = WHO.map(randKey); pubKeys = privs.map(pubOf); reset(); })),
+      h("div", { class: "row" }, h("label", { for: "ms-m" }, "Skema", mSel), btn("Kunci baru", () => {
+        const next = WHO.map(randKey);
+        calc("multisigKeys", next).then((r) => { privs = next; pubKeys = r.pubs; reset(); draw(); }, (e: Error) => { say(e.message, false); draw(); });
+      })),
       h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Penanda tangan", "Kunci publik (urutan skrip BIP67)"].map((x) => h("th", {}, x)))), h("tbody", {}, ...parsed.keys.map((k) => h("tr", {}, h("td", {}, who(k)), h("td", {}, h("code", {}, short(bytesToHex(k), 12))))))),
       h("p", {}, "Alamat P2WSH: ", h("b", {}, p2wshAddress(script, "tb"))),
       behind("witnessScript", h("p", { class: "note" }, "Skrip (disassembly):"), hex(disasm(script)), h("p", { class: "note" }, "Hex:"), hex(bytesToHex(script)), h("p", { class: "note" }, "Alamat = Bech32(“tb”, v0, SHA-256(witnessScript)): program 32 byte, sehingga alamat lebih panjang (62 karakter) daripada P2WPKH (42).")),
@@ -198,7 +199,18 @@ export function multisigPsbtWidget(): HTMLElement {
       result);
     publish(script);
   };
-  draw();
+  fill(holder, h("p", { class: "note" }, "Menyiapkan kunci tiruan Alice, Bob, dan Carol…"));
+  calc("multisigKeys", privs).then((r) => {
+    pubKeys = r.pubs;
+    dest = r.dest;
+    const t = unsignedTx();
+    t.inputs[0].witness = [new Uint8Array(64)]; // transaksi yang sama lewat jalur kunci Taproot: satu tanda tangan 64 byte
+    keyPathVsize = sizes(t).vsize;
+    ready = true;
+    draw();
+    for (const c of queued.splice(0)) runCommand(c);
+    warmBaseWhenIdle();
+  }, (e: Error) => fill(holder, h("p", { class: "result bad" }, e.message)));
   return h("div", { class: "widget", role: "group", "aria-label": "Multisig P2WSH dan PSBT" },
     h("p", { class: "banner-inline" }, "Tiga penanda tangan tiruan dengan kunci acak di memori tab. UTXO pendanaan adalah data tiruan. Tidak ada jaringan dan tidak ada broadcast."), holder);
 }
@@ -210,39 +222,30 @@ export function schnorrWidget(): HTMLElement {
   const msg = h("input", { type: "text", id: "sc-msg", value: "tanda tangan Schnorr untuk Taproot", autocomplete: "off" }) as HTMLInputElement;
   const tamper = h("select", { id: "sc-tamper" }, h("option", { value: "none" }, "Verifikasi apa adanya"), h("option", { value: "msg" }, "Ubah pesan"), h("option", { value: "sig" }, "Ubah 1 bit tanda tangan"), h("option", { value: "key" }, "Kunci publik orang lain")) as HTMLSelectElement;
   const out = h("div", { "aria-live": "polite" });
+  const scLatest = latest();
   const draw = () => {
-    const m = noHash(msg.value);
-    const pk = schnorrPubkey(sk);
-    const tr = schnorrSignTrace(m, sk, new Uint8Array(32));
-    const ecdsaH = m;
-    const d = fromBytes(sk);
-    const t = signWithNonce(d, fromBytes(ecdsaH), rfc6979(d, ecdsaH));
-    const der = derEncode(t.r, t.s);
-    let vm = m;
-    let vs = tr.signature;
-    let vk = pk;
-    if (tamper.value === "msg") vm = noHash(msg.value + "!");
-    if (tamper.value === "sig") { vs = Uint8Array.from(tr.signature); vs[40] ^= 1; }
-    if (tamper.value === "key") vk = schnorrPubkey(rnd32());
-    const v = schnorrVerifyTrace(vs, vm, vk);
-    const nb = schnorr.verify(tr.signature, m, pk);
+    const tv = tamper.value as "none" | "msg" | "sig" | "key";
+    out.setAttribute("aria-busy", "true");
+    scLatest(calc("schnorrRun", sk, msg.value, tv)).then((r) => { out.removeAttribute("aria-busy"); show(r, tv); }, (e: Error) => { out.removeAttribute("aria-busy"); fill(out, h("p", { class: "result bad" }, e.message)); });
+  };
+  const show = ({ pk, R, e, signature, v, nb, derLen }: Awaited<ReturnType<typeof calc<"schnorrRun">>>, tv: string) => {
     const newKey = h("button", { type: "button", class: "ghost" }, "Kunci baru");
     newKey.addEventListener("click", () => { sk = rnd32(); draw(); });
     fill(out,
       h("div", { class: "row" }, newKey),
       h("ol", { class: "steps" },
-        step("1. Kunci publik x-only", "P = d·G; hanya koordinat x (32 byte) yang dipakai. Jika y ganjil, d diganti n − d agar y genap.", hex(bytesToHex(pk))),
-        step("2. Nonce deterministik", "k = TaggedHash(“BIP0340/nonce”, d ⊕ H(aux) ‖ P ‖ m); R = k·G (dipaksa y genap).", hex(`R.x = ${bytesToHex(tr.R)}`)),
-        step("3. Tantangan e", "e = TaggedHash(“BIP0340/challenge”, R.x ‖ P ‖ m) mod n. Tidak ada invers modular, tidak ada nilai x(R) mod n.", hex(`e = ${tr.e.toString(16).padStart(64, "0")}`)),
-        step("4. s", "s = k + e·d mod n. Tanda tangan = R.x ‖ s (64 byte).", hex(bytesToHex(tr.signature)))),
+        step("1. Kunci publik x-only", "P = d·G; hanya koordinat x (32 byte) yang dipakai. Jika y ganjil, d diganti n − d agar y genap.", hex(pk)),
+        step("2. Nonce deterministik", "k = TaggedHash(“BIP0340/nonce”, d ⊕ H(aux) ‖ P ‖ m); R = k·G (dipaksa y genap).", hex(`R.x = ${R}`)),
+        step("3. Tantangan e", "e = TaggedHash(“BIP0340/challenge”, R.x ‖ P ‖ m) mod n. Tidak ada invers modular, tidak ada nilai x(R) mod n.", hex(`e = ${e.toString(16).padStart(64, "0")}`)),
+        step("4. s", "s = k + e·d mod n. Tanda tangan = R.x ‖ s (64 byte).", hex(signature))),
       h("h3", {}, "Verifikasi"),
       h("label", { for: "sc-tamper" }, "Skenario", tamper),
       h("p", { class: "note" }, "Cek: R = s·G − e·P harus punya y genap dan x = r. Persamaan linear ini yang memungkinkan agregasi kunci (MuSig) dan verifikasi batch."),
       h("p", { class: v.ok ? "result ok" : "result bad" }, v.ok ? "✔ Tanda tangan VALID." : `✘ TIDAK valid: ${v.reason}`),
-      tamper.value === "none" ? h("p", { class: nb ? "result ok" : "result bad" }, nb ? "✔ Pustaka @noble/curves juga menerimanya." : "✘ Ditolak pustaka (bug!).") : null,
+      tv === "none" ? h("p", { class: nb ? "result ok" : "result bad" }, nb ? "✔ Pustaka @noble/curves juga menerimanya." : "✘ Ditolak pustaka (bug!).") : null,
       h("table", { class: "kv" }, h("tbody", {},
         h("tr", {}, h("th", {}, "Ukuran Schnorr"), h("td", {}, "64 byte tetap")),
-        h("tr", {}, h("th", {}, "Ukuran ECDSA (DER)"), h("td", {}, `${der.length} byte (bervariasi 70–72) + 1 byte sighash`)))),
+        h("tr", {}, h("th", {}, "Ukuran ECDSA (DER)"), h("td", {}, `${derLen} byte (bervariasi 70–72) + 1 byte sighash`)))),
     );
   };
   for (const c of [msg, tamper]) c.addEventListener("input", draw);
@@ -251,7 +254,6 @@ export function schnorrWidget(): HTMLElement {
     h("p", { class: "banner-inline" }, "Kunci demo ini hanya ada di memori tab dan hanya untuk latihan."),
     h("label", { for: "sc-msg" }, "Pesan (di-hash SHA-256 menjadi 32 byte)", msg), out);
 }
-const noHash = (t: string): Uint8Array => sha256(new TextEncoder().encode(t));
 
 // ---------- Taproot ----------
 export function taprootWidget(): HTMLElement {
@@ -260,49 +262,39 @@ export function taprootWidget(): HTMLElement {
   let skB = rnd32();
   let withTree = true;
   const out = h("div", { "aria-live": "polite" });
+  const tpLatest = latest();
   const draw = () => {
-    const internal = schnorrPubkey(internalSk);
-    const xA = schnorrPubkey(skA);
-    const xB = schnorrPubkey(skB);
-    const leafA = { script: concatBytes(Uint8Array.of(0x20), xA, Uint8Array.of(0xac)), leafVersion: 0xc0 };
-    const leafB = { script: concatBytes(Uint8Array.of(0x20), xB, Uint8Array.of(0xac)), leafVersion: 0xc0 };
-    const tree: TapTree = [leafA, leafB];
-    const info = tapTreeInfo(tree);
-    const root = withTree ? info.root : undefined;
-    const tw = tapTweakPubkey(internal, root);
-    const addr = encodeSegwitAddress("tb", 1, tw.outputKey);
-    const noTree = encodeSegwitAddress("tb", 1, tapTweakPubkey(internal).outputKey);
-    const m = noHash("belanjakan output Taproot ini");
-    const keySig = schnorrSignTrace(m, tapTweakSecret(internalSk, root), new Uint8Array(32)).signature;
-    const keyOk = schnorrVerifyTrace(keySig, m, tw.outputKey).ok;
-    const cbA = controlBlock(leafA, internal, tw.parity, info.leaves[0].path);
-    const scriptSigA = schnorrSignTrace(m, skA, new Uint8Array(32)).signature;
-    const scriptOk = withTree && verifyControlBlock(leafA.script, cbA, tw.outputKey) && schnorrVerifyTrace(scriptSigA, m, xA).ok;
-    const toggle = h("label", { class: "check" }, h("input", { type: "checkbox", id: "tp-tree", ...(withTree ? { checked: true } : {}) }), h("span", {}, "Sertakan pohon skrip (dua daun). Matikan = output hanya-kunci (BIP86)"));
+    const keys = [internalSk, skA, skB];
+    const tree0 = withTree;
+    out.setAttribute("aria-busy", "true");
+    tpLatest(calc("taprootRun", internalSk, skA, skB, withTree)).then((r) => { out.removeAttribute("aria-busy"); show(r, keys, tree0); }, (e: Error) => { out.removeAttribute("aria-busy"); fill(out, h("p", { class: "result bad" }, e.message)); });
+  };
+  const show = (r: Awaited<ReturnType<typeof calc<"taprootRun">>>, keys: Uint8Array[], shownTree: boolean) => {
+    const { internal, addr, noTree, keyOk, scriptOk, cbA } = r;
+    const root = r.root;
+    const toggle = h("label", { class: "check" }, h("input", { type: "checkbox", id: "tp-tree", ...(shownTree ? { checked: true } : {}) }), h("span", {}, "Sertakan pohon skrip (dua daun). Matikan = output hanya-kunci (BIP86)"));
     (toggle.querySelector("input") as HTMLInputElement).addEventListener("change", (e) => { withTree = (e.target as HTMLInputElement).checked; draw(); });
     const newKeys = h("button", { type: "button", class: "ghost" }, "Kunci baru");
     newKeys.addEventListener("click", () => { internalSk = rnd32(); skA = rnd32(); skB = rnd32(); draw(); });
     fill(out,
       h("div", { class: "row" }, newKeys), toggle,
       h("ol", { class: "steps" },
-        step("1. Kunci internal P", "Kunci x-only yang bisa membelanjakan langsung (jalur kunci).", hex(bytesToHex(internal))),
-        withTree ? step("2. Pohon skrip (MAST)", "Dua daun: “‹xA› OP_CHECKSIG” dan “‹xB› OP_CHECKSIG”. TapLeaf = TaggedHash(“TapLeaf”, versi ‖ panjang ‖ skrip); cabang diurutkan lalu di-hash dengan “TapBranch”.", hex(`daun A ${short(bytesToHex(tapLeafHash(leafA)), 10)}`), hex(`daun B ${short(bytesToHex(tapLeafHash(leafB)), 10)}`), hex(`Merkle root ${bytesToHex(info.root)}`)) : step("2. Tanpa pohon skrip", "Tweak hanya memakai P (BIP86): tidak ada jalur skrip tersembunyi.", null),
-        step("3. Tweak dan kunci output", "t = TaggedHash(“TapTweak”, P ‖ merkleRoot); Q = P + t·G. Q (x-only) ada di scriptPubKey.", hex(`t = ${bytesToHex(tw.tweak)}`), hex(`Q = ${bytesToHex(tw.outputKey)} (paritas ${tw.parity})`)),
-        step("4. Alamat", "Bech32m, witness v1, prefiks tb1p di jaringan uji.", h("p", { class: "address" }, h("b", {}, addr)), withTree ? h("p", { class: "note" }, `Alamat hanya-kunci dari kunci internal yang sama: ${short(noTree, 14)} (berbeda karena tidak ada komitmen ke pohon).`) : null)),
+        step("1. Kunci internal P", "Kunci x-only yang bisa membelanjakan langsung (jalur kunci).", hex(internal)),
+        shownTree ? step("2. Pohon skrip (MAST)", "Dua daun: “‹xA› OP_CHECKSIG” dan “‹xB› OP_CHECKSIG”. TapLeaf = TaggedHash(“TapLeaf”, versi ‖ panjang ‖ skrip); cabang diurutkan lalu di-hash dengan “TapBranch”.", hex(`daun A ${short(r.leafA, 10)}`), hex(`daun B ${short(r.leafB, 10)}`), hex(`Merkle root ${r.treeRoot}`)) : step("2. Tanpa pohon skrip", "Tweak hanya memakai P (BIP86): tidak ada jalur skrip tersembunyi.", null),
+        step("3. Tweak dan kunci output", "t = TaggedHash(“TapTweak”, P ‖ merkleRoot); Q = P + t·G. Q (x-only) ada di scriptPubKey.", hex(`t = ${r.tweak}`), hex(`Q = ${r.outputKey} (paritas ${r.parity})`)),
+        step("4. Alamat", "Bech32m, witness v1, prefiks tb1p di jaringan uji.", h("p", { class: "address" }, h("b", {}, addr)), shownTree ? h("p", { class: "note" }, `Alamat hanya-kunci dari kunci internal yang sama: ${short(noTree, 14)} (berbeda karena tidak ada komitmen ke pohon).`) : null)),
       h("h3", {}, "Dua cara membelanjakan"),
       h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["Jalur", "Witness", "Terungkap ke jaringan", "Valid"].map((x) => h("th", {}, x)))), h("tbody", {},
         h("tr", {}, h("td", {}, "Jalur kunci"), h("td", {}, "1 item: tanda tangan 64 byte (kunci privat terkoreksi)"), h("td", {}, "tidak ada skrip; tampak seperti pembayaran biasa"), h("td", {}, keyOk ? "✔" : "✘")),
-        withTree ? h("tr", {}, h("td", {}, "Jalur skrip (daun A)"), h("td", {}, `3 item: tanda tangan 64 B + skrip ${leafA.script.length} B + control block ${cbA.length} B`), h("td", {}, "hanya daun A; daun B tetap rahasia"), h("td", {}, scriptOk ? "✔" : "✘")) : null)),
-      withTree ? behind("control block daun A", hex(bytesToHex(cbA)), h("p", { class: "note" }, "= (versi daun | paritas Q) ‖ kunci internal ‖ hash saudara. Verifikator menghitung ulang akar dari skrip + jalur lalu memeriksa bahwa P + t·G sama dengan Q.")) : null,
+        shownTree ? h("tr", {}, h("td", {}, "Jalur skrip (daun A)"), h("td", {}, `3 item: tanda tangan 64 B + skrip ${r.leafAScriptBytes} B + control block ${cbA.length / 2} B`), h("td", {}, "hanya daun A; daun B tetap rahasia"), h("td", {}, scriptOk ? "✔" : "✘")) : null)),
+      shownTree ? behind("control block daun A", hex(cbA), h("p", { class: "note" }, "= (versi daun | paritas Q) ‖ kunci internal ‖ hash saudara. Verifikator menghitung ulang akar dari skrip + jalur lalu memeriksa bahwa P + t·G sama dengan Q.")) : null,
       h("p", { class: "note" }, "Manfaat privasi: kontrak rumit (multisig, timelock) yang di-cooperate-spend lewat jalur kunci tampak identik dengan pembayaran satu tanda tangan."));
     const snap: TapPublic = {
-      withTree, internal: bytesToHex(internal), keyA: bytesToHex(xA), keyB: bytesToHex(xB),
-      leafA: bytesToHex(tapLeafHash(leafA)), leafB: bytesToHex(tapLeafHash(leafB)), root: root ? bytesToHex(root) : null,
-      tweak: bytesToHex(tw.tweak), outputKey: bytesToHex(tw.outputKey), parity: tw.parity, address: addr,
-      glyphP: bytesToHex(sha256Of(internal)), glyphQ: bytesToHex(sha256Of(tw.outputKey)),
-      keyPathOk: keyOk, scriptPathOk: withTree ? scriptOk : null, controlBlockBytes: withTree ? cbA.length : null, leafScriptBytes: leafA.script.length,
+      withTree: shownTree, internal, keyA: r.xA, keyB: r.xB, leafA: r.leafA, leafB: r.leafB, root,
+      tweak: r.tweak, outputKey: r.outputKey, parity: r.parity, address: addr, glyphP: r.glyphP, glyphQ: r.glyphQ,
+      keyPathOk: keyOk, scriptPathOk: shownTree ? scriptOk : null, controlBlockBytes: shownTree ? cbA.length / 2 : null, leafScriptBytes: r.leafAScriptBytes,
     };
-    assertPublicVault(snap, [internalSk, skA, skB, tapTweakSecret(internalSk, root)].map(bytesToHex));
+    assertPublicVault(snap, [...keys.map(bytesToHex), r.tweakedSecret]);
     publishTap(snap);
   };
   handleTapCommands((c) => { if (c.kind === "tree" && c.on !== withTree) { withTree = c.on; draw(); } });
@@ -315,20 +307,17 @@ export function taprootWidget(): HTMLElement {
 export function descriptorWidget(): HTMLElement {
   const ta = h("textarea", { id: "ds-in", rows: "4", autocomplete: "off", spellcheck: false, placeholder: "wpkh([fp/84h/1h/0h]tpub…/0/*)#checksum" }) as HTMLTextAreaElement;
   const out = h("div", { "aria-live": "polite" });
-  const seed = hexToBytes(PUBLIC_TEST_SEED_HEX); // seed mnemonic uji PUBLIK "abandon … about" (dicek tes bip39)
-  const master = masterFromSeed(seed);
-  const fp = bytesToHex(fingerprintOf(neuter(master).pub));
-  const acct = (p: number) => serializePublic(neuter(derivePath(master, `m/${p}'/1'/0'`)), "tpub");
-  const origin = (p: number) => `[${fp}/${p}h/1h/0h]`;
-
+  // Contoh (xpub akun dari seed uji PUBLIK + 3 kunci acak) dan analisis tiap masukan dihitung di Worker kriptografi
+  // bersama (bagian 20 tahap 5): turunan BIP32 dan alamat memakai perkalian titik secp256k1.
+  const dsLatest = latest();
   const analyze = () => {
     const t = ta.value.trim();
-    if (!t) { fill(out); return; }
-    const cs = checkChecksum(t);
-    try {
-      const d = parseDescriptor(t);
-      const idx = d.ranged ? [0, 1, 2] : [0];
-      const rows = idx.map((i) => deriveOutput(d, i));
+    if (!t) { dsLatest.cancel(); out.removeAttribute("aria-busy"); fill(out); return; }
+    out.setAttribute("aria-busy", "true");
+    dsLatest(calc("descriptorRun", t)).then(({ cs, ok: d, error }) => {
+      out.removeAttribute("aria-busy");
+      if (!d) { fill(out, h("p", { class: "result bad" }, error ?? "Deskriptor tidak valid.")); return; }
+      const rows = d.rows;
       const add = h("button", { type: "button", class: "ghost" }, "Tambahkan/perbarui checksum");
       add.addEventListener("click", () => { ta.value = addChecksum(d.body); analyze(); });
       fill(out,
@@ -337,25 +326,16 @@ export function descriptorWidget(): HTMLElement {
         h("div", { class: "table-scroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, ...["i", "Alamat testnet", "scriptPubKey"].map((x) => h("th", {}, x)))), h("tbody", {}, ...rows.map((r) => h("tr", {}, h("td", {}, String(r.index)), h("td", {}, hex(r.address)), h("td", {}, h("code", { title: r.scriptPubKey }, short(r.scriptPubKey, 12)))))))),
         h("p", { class: "note" }, rows[0].note),
         rows[0].witnessScript ? behind("witnessScript (indeks 0)", hex(disasm(hexToBytes(rows[0].witnessScript)))) : null,
-        d.keys.some((k) => k.origin) ? h("p", { class: "note" }, `Origin kunci: ${d.keys.filter((k) => k.origin).map((k) => `[${k.origin!.fingerprint}${k.origin!.path}]`).join(" ")} — memberi tahu penanda tangan kunci mana yang dipakai tanpa membuka xpub induk.`) : null,
+        d.origins.length ? h("p", { class: "note" }, `Origin kunci: ${d.origins.join(" ")} — memberi tahu penanda tangan kunci mana yang dipakai tanpa membuka xpub induk.`) : null,
       );
-    } catch (e) { fill(out, h("p", { class: "result bad" }, (e as Error).message)); }
+    }, (e: Error) => { out.removeAttribute("aria-busy"); fill(out, h("p", { class: "result bad" }, e.message)); });
   };
   ta.addEventListener("input", analyze);
-  const set = (v: string) => () => { ta.value = v; analyze(); };
-  const multiKeys = [randKey(), randKey(), randKey()].map((d) => bytesToHex(pubOf(d)));
-  const samples: [string, string][] = [
-    ["wpkh (BIP84)", addChecksum(`wpkh(${origin(84)}${acct(84)}/0/*)`)],
-    ["sh(wpkh) (BIP49)", addChecksum(`sh(wpkh(${origin(49)}${acct(49)}/0/*))`)],
-    ["pkh (BIP44)", addChecksum(`pkh(${origin(44)}${acct(44)}/0/*)`)],
-    ["tr (BIP86)", addChecksum(`tr(${origin(86)}${acct(86)}/0/*)`)],
-    ["wsh(sortedmulti 2-of-3)", addChecksum(`wsh(sortedmulti(2,${multiKeys.join(",")}))`)],
-    ["Rusak: checksum salah", `wpkh(${acct(84)}/0/*)#qqqqqqqq`],
-    ["Ditolak: kunci privat", "wpkh(tprv8fSjiqEQ8YG7Ro7gw2ScwcvweYuuWi1ZzGUtrPz918HvDtBzL5s2voFTrN4y3yUwj5cYD54pLhxk6NKCzHUjcka3zbKjbTEcsuAnkzbjhkL/0/*)"],
-    ["Ditolak: hardened dari xpub", `wpkh(${acct(84)}/0'/*)`],
-  ];
-  const chips = samples.map(([n, v]) => { const b = h("button", { type: "button", class: "ghost" }, n); b.addEventListener("click", set(v)); return b; });
+  const chipRow = h("div", { class: "row" }, h("p", { class: "note" }, "Menyiapkan contoh deskriptor…"));
+  calc("descriptorSamples").then((samples) => {
+    fill(chipRow, ...samples.map(([n, v]) => { const b = h("button", { type: "button", class: "ghost" }, n); b.addEventListener("click", () => { ta.value = v; analyze(); }); return b; }));
+  }, (e: Error) => fill(chipRow, h("p", { class: "result bad" }, e.message)));
   return h("div", { class: "widget", role: "group", "aria-label": "Penganalisis output descriptor" },
     h("p", { class: "banner-inline" }, "Contoh memakai mnemonic uji PUBLIK dan kunci acak di memori tab, jaringan uji. Kunci privat dan kunci mainnet ditolak."),
-    h("label", { for: "ds-in" }, "Output descriptor", ta), h("div", { class: "row" }, ...chips), out);
+    h("label", { for: "ds-in" }, "Output descriptor", ta), chipRow, out);
 }
