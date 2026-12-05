@@ -13,3 +13,20 @@ export function idleState(sinceActivityMs: number, flying: boolean): IdleState {
   if (flying || sinceActivityMs < IDLE_FULL_MS) return "aktif";
   return sinceActivityMs < IDLE_STOP_MS ? "hemat" : "diam";
 }
+
+/** Jenis `<input>` tempat pengguna mengetik teks (bukan kontrol seperti slider, checkbox, atau tombol). */
+const TEXT_INPUTS = new Set(["text", "search", "number", "email", "password", "url", "tel", ""]);
+export type KeyTarget = { tagName?: string; type?: string; isContentEditable?: boolean } | null;
+/**
+ * Apakah tombol yang ditekan di `target` dihitung sebagai aktivitas scene. Mengetik di kolom teks, textarea, atau
+ * elemen contenteditable (mis. widget Materi) tidak menyentuh scene 3D, jadi tidak membangunkan render penuh 60 FPS
+ * (bagian 21 tahap 5). Bila ketikan itu mengubah data yang ditampilkan visual, ruangnya tetap memanggil invalidate().
+ */
+export function keyWakesScene(target: KeyTarget): boolean {
+  if (!target) return true;
+  if (target.isContentEditable) return false;
+  const tag = (target.tagName ?? "").toUpperCase();
+  if (tag === "TEXTAREA") return false;
+  if (tag === "INPUT") return !TEXT_INPUTS.has((target.type ?? "").toLowerCase());
+  return true;
+}

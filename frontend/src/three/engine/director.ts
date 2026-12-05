@@ -7,7 +7,7 @@ import { color as C } from "../../design/tokens";
 import { QUALITY, type QualityLevel, type QualityParams } from "../../settings/quality";
 import { easeInOut, flightControl, flightDuration, quadBezier } from "../data/orbit";
 import { disposeTree } from "./dispose";
-import { type IdleState, SLOW_FRAME_MS, idleState } from "./idle";
+import { type IdleState, SLOW_FRAME_MS, idleState, keyWakesScene } from "./idle";
 
 export type Anchor = { x: number; y: number; visible: boolean };
 /** Persegi tampilan dalam piksel CSS kanvas. Tanpa y/h: hanya pemusatan horizontal. */
@@ -130,6 +130,7 @@ export class Director {
   private checkedPrograms = new Set<number>();
   private checkTimer = 0;
   private compileTimer = 0;
+  private compiling = 0; // waktu mulai compileAsync dari queueCompile(); 0 = tidak sedang mengompilasi
 
   constructor(private canvas: HTMLCanvasElement, private opts: DirectorOptions) {
     const q = QUALITY[opts.quality];
@@ -166,8 +167,9 @@ export class Director {
     this.on(canvas, "pointerdown", (e) => this.onDown(e as PointerEvent));
     this.on(window, "pointerup", (e) => this.onUp(e as PointerEvent));
     this.on(document, "visibilitychange", () => { if (!document.hidden) this.invalidate(); });
-    // Input pengguna membangunkan loop (mode hemat/diam → aktif).
-    for (const type of ["keydown", "wheel", "touchstart", "scroll"]) this.on(window, type, () => this.invalidate());
+    // Input pengguna membangunkan loop (mode hemat/diam → aktif). Mengetik di kolom teks tidak (keyWakesScene).
+    for (const type of ["wheel", "touchstart", "scroll"]) this.on(window, type, () => this.invalidate());
+    this.on(window, "keydown", (e) => { if (keyWakesScene(e.target as HTMLElement | null)) this.invalidate(); });
     canvas.dataset.idle = this.idle;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
@@ -474,15 +476,19 @@ export class Director {
   /**
    * Kompilasi shader ruang (ctx.compile) di tugas tersendiri, bukan di dalam pembangunan ruang: three menyusun sumber
    * shader di thread utama (terukur ±40 ms di CPU 4×, bagian 18 tahap 5). Sebelum gerbang berjalan tidak perlu:
-   * gerbang mengompilasi seluruh scene. Frame menunggu tugas ini agar program tidak ditautkan sinkron saat menggambar.
+   * gerbang mengompilasi seluruh scene. Frame menunggu tugas ini DAN selesainya compileAsync (paling lama WARM_MAX_MS),
+   * agar program baru tidak ditautkan sinkron saat menggambar: tanpa penantian ini frame pertama sesudahnya menunggu
+   * tautan shader 119–183 ms di CPU 4× (bagian 21 tahap 5).
    */
   private queueCompile(): void {
     if (this.warm === "belum" || this.compileTimer || this.disposed) return;
     this.compileTimer = window.setTimeout(() => {
       this.compileTimer = 0;
       if (this.disposed) return;
-      void this.renderer.compileAsync(this.scene, this.camera).then(() => this.invalidate(), () => undefined);
-      this.invalidate();
+      const t0 = (this.compiling = performance.now());
+      const end = () => { if (this.compiling !== t0 || this.disposed) return; this.compiling = 0; this.invalidate(); };
+      void this.renderer.compileAsync(this.scene, this.camera).then(end, end);
+      setTimeout(end, WARM_MAX_MS);
     }, 0);
   }
 
@@ -508,7 +514,7 @@ export class Director {
     // (bagian 16), frame pertama bisa jatuh di antaranya; gerbang lalu mengompilasi scene kosong dan program ruang
     // ditautkan di gambar pertama (terukur 4–6 program, bagian 18). go() memanggil invalidate().
     if (this.warm !== "siap") { if (this.warm === "belum" && this.active) this.warmUp(); return; } // done() memanggil invalidate()
-    if (this.compileTimer) return; // queueCompile() memanggil invalidate()
+    if (this.compileTimer || this.compiling) return; // queueCompile() memanggil invalidate() setelah kompilasi selesai
     const state = this.opts.reduced ? "aktif" : idleState(performance.now() - this.lastActivity, !!this.flight);
     if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; if (state === "diam") this.checkPrograms(); }
     if (state === "diam") return; // render berhenti; invalidate() berikutnya menjalankan loop lagi

@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–20)
+# Tahap 5: Visual per level, laporan (bagian 1–21)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), dan kriptografi widget dipindah ke Web Worker (bagian 20). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 20).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 21).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1351,6 +1351,89 @@ Penyebabnya:
 **Belum diverifikasi:**
 - Ponsel sungguhan, Firefox, Safari. Worker modul (`type: "module"`) didukung Safari sejak 15. Bila Worker gagal dimuat, widget tetap berfungsi lewat cadangan di thread utama, tetapi jalur cadangan itu hanya diuji di vitest, bukan di browser.
 - Biaya render 3D saat mengetik di M2 Mahir tidak dibahas di sini.
+
+## Bagian 21: Render 3D lebih ringan saat mengetik
+**Alasan:** setelah bagian 20, kriptografi tidak lagi berjalan di thread utama. Namun mengetik di widget Materi M2 Mahir/Expert masih menghasilkan tugas 130–200 ms (CPU 4×).
+
+**Cara mencari:**
+- Trace Chrome (`devtools.timeline`) dan profil CPU saat mengetik di widget ECDSA, nonce, dan Schnorr, setelah gerbang kompilasi selesai.
+- Pencatat sementara untuk `linkProgram` WebGL dan pembuatan konteks WebGL.
+
+**Temuan:**
+
+| Temuan | Status |
+|---|---|
+| 1. Setiap ketikan dihitung sebagai aktivitas scene | diperbaiki |
+| 2. Kompilasi objek baru tidak ditunggu | diperbaiki |
+| 3. Kualitas Otomatis turun saat mengetik | tidak diubah |
+| 4. Sisa per ketikan: layout, paint, antrean GPU | tidak diubah |
+
+1. **Setiap ketikan dihitung sebagai aktivitas scene.**
+   - Pendengar `keydown` di `window` (bagian 14, hemat daya) membangunkan loop ke `aktif` (60 FPS). Akibatnya scene digambar penuh selama pengguna mengetik di widget Materi, padahal ketikan itu tidak menyentuh scene.
+   - Terukur dengan `canvas.dataset.idle` setiap detik selama 10 detik mengetik: build lama `aktif` terus di ketiga level yang diuji.
+2. **Kompilasi objek baru tidak ditunggu.**
+   - `queueCompile()` (bagian 18) memulai `compileAsync`, lalu langsung memanggil `invalidate()`. Frame berikutnya pun menggambar objek baru dan menunggu tautan shader secara sinkron di dalam `program.getAttributes()` three.js.
+   - Profil (dev, CPU 4×): frame scene 119–183 ms, hampir seluruhnya di `setup` → `needsUpdate`.
+   - Contoh pemanggil setelah gerbang selesai: `orbitRoom.setStations` saat level dibuka, dan `vaultRoom.apply`.
+3. **Kualitas Otomatis turun saat mengetik.** Saat mengetik di CPU 4×, frame melambat (layout widget ditambah render scene). Pengatur kualitas menilai perangkat lambat, menurunkan kualitas, lalu membangun ulang scene (konteks WebGL baru, ±7 program ditautkan ulang). Ini terjadi di build lama maupun baru.
+4. **Sisa per ketikan:** layout halaman 5–48 ms dan paint 5–32 ms di CPU 4×, karena widget digambar ulang (hanya ±848 objek layout, berkat `content-visibility` bagian Materi). Lalu ada callback frame scene 15–32 ms. Sesekali panggilan status WebGL (`bindFramebuffer`, `setTest`) menunggu proses GPU 40–80 ms. Ini antrean GPU, bukan JS (sama dengan temuan bagian 14c).
+
+**Perbaikan:**
+- `three/engine/idle.ts`: `keyWakesScene(target)`. Tombol yang ditekan di kolom teks (`input` text/number/search/dll.), `textarea`, atau elemen contenteditable tidak dihitung sebagai aktivitas scene. Tombol di tempat lain, termasuk slider, checkbox, select, tombol, dan halaman itu sendiri, tetap membangunkan scene.
+  - Gerak pointer tetap membangunkan scene sesuai keputusan bagian 14, termasuk saat mengklik kolom teks.
+  - Bila ketikan mengubah data yang ditampilkan visual, ruangnya tetap memanggil `invalidate()`.
+- `three/engine/director.ts`: `queueCompile()` menandai `compiling` sampai `compileAsync` selesai (paling lama `WARM_MAX_MS`), dan `frame()` tidak menggambar selama itu. Scene berhenti sejenak sampai shader objek baru siap, sama seperti gerbang awal (bagian 14h).
+
+**Hasil: mengetik** (skrip sementara; build bagian 20 vs baru, 40 karakter berjeda 150 ms, ±6 dtk, setelah gerbang selesai, CPU 4×, 1440×900, 3×; jumlah blokir > 50 ms, median):
+
+| Masukan | Kualitas Sedang: lama → baru | Kualitas Otomatis: lama → baru |
+|---|---|---|
+| Pesan ECDSA (M2 Mahir) | 1284 → 899 ms | 597 → 413 ms |
+| Pesan 2 nonce (M2 Mahir) | 674 → 585 ms | 417 → 341 ms |
+| Pesan Schnorr (M2 Expert) | 1323 → 754 ms | 996 → 877 ms |
+| Jumlah RBF (M3 Mahir) | 0 → 0 ms | 0 → 0 ms |
+
+- **Keadaan scene setelah 6 detik mengetik:** lama `aktif` di semua putaran; baru `hemat` di semua putaran. Setelah 15 detik tanpa aktivitas lain, render berhenti (`diam`).
+- **Kualitas Otomatis:** pembangunan ulang tetap terjadi di M2 Mahir/Expert pada 3/3 putaran di kedua build. Angka Otomatis lebih kecil daripada Sedang karena setelah turun, scene lebih murah digambar.
+- Tugas terpanjang per putaran masih 120–220 ms di kedua build, dari layout/paint ditambah antrean GPU atau pembangunan ulang.
+- Angka bagian 20 "saat mengetik" diukur tanpa menunggu gerbang selesai (lihat temuan di atas), jadi tidak bisa dibandingkan langsung dengan tabel ini.
+
+**Hasil: muat level** (build bagian 20 vs baru, `tools/measure-load.mjs`, `UNLOCK=1`, 4G, CPU 4×; TBT setelah FCP, median, rentang dalam kurung):
+
+| Level | Lama | Baru |
+|---|---|---|
+| M1 Pemula (5×) | 162 ms (112–202) | 180 ms (113–198) |
+| M2 Mahir, putaran 1 (5×) | 176 ms (146–251) | 281 ms (233–350) |
+| M2 Mahir, putaran 2 (9×) | 275 ms (166–378) | 304 ms (185–355) |
+| M2 Expert (5×) | 141 ms (97–202) | 169 ms (63–236) |
+| M4 Expert (5×) | 173 ms (79–212) | 173 ms (99–197) |
+
+- Tidak ada perbaikan saat level dibuka. Perubahan ini memang untuk saat berinteraksi.
+- Di M2 Mahir putaran 1 build baru tampak lebih buruk, tetapi putaran 2 dengan lebih banyak muat menunjukkan rentang yang sangat tumpang tindih. Kenaikan kecil (±30 ms) belum bisa dipastikan atau disingkirkan.
+- Kemungkinan sumbernya: frame kini menunggu `compileAsync` setelah `ctx.compile()`, sehingga scene tampil sedikit lebih lambat. Belum diukur terpisah.
+- FCP, "siap", dan unduhan tidak berubah.
+
+**Uji:**
+- Unit 754 lulus (62 berkas; tes baru `keyWakesScene`: kolom teks, textarea, dan contenteditable tidak membangunkan scene; slider, checkbox, select, tombol, dan halaman tetap membangunkan). `tsc` bersih.
+- Keadaan loop saat mengetik 10 detik (`data-idle`, build produksi): ECDSA, Schnorr, dan RBF turun ke `hemat` setelah ±4 detik.
+- Regresi penuh di build produksi dengan backend lokal (8010): 26 skrip `check-*` lulus. `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+
+**Catatan pengukuran (kesalahan prosedur, ditemukan di sini):**
+- Proxy `/api` server Vite memakai bawaan `127.0.0.1:8000` bila `ACADEMY_API` tidak diisi (`vite.config.ts`). Port itu milik proyek lain; selama pengukuran tidak ada yang mendengarkan di sana, jadi semua permintaan `/api` lewat proxy itu langsung gagal (502). Tidak ada yang sampai ke proyek lain.
+- Server yang terdampak:
+  - di bagian 20, preview pembanding (build lama, port 4175);
+  - di bagian 21, semua preview dan server dev sampai regresi pertama.
+- Akibatnya:
+  - **A/B muat level bagian 20 tidak setara:** build lama menerima 502 untuk `/api`, build baru menerima jawaban backend lokal. Kesimpulan "tidak membaik secara terukur" tetap, tetapi angkanya tidak sepenuhnya sebanding.
+  - **A/B muat level bagian 21 setara** (kedua build tanpa backend), tetapi tidak mewakili keadaan dengan backend.
+  - Pengukuran saat mengetik meniru semua `/api`, jadi tidak terdampak.
+- Regresi pertama bagian 21: `check-rooms` dan `check-ui` gagal karena 502 itu. Keduanya lulus setelah server dinyalakan ulang dengan `ACADEMY_API=http://127.0.0.1:8010`, dan regresi penuh diulang.
+
+**Tidak dikerjakan (perlu keputusan pemilik proyek):**
+- Menjadikan scene langsung `hemat` begitu pengguna mulai mengetik, tidak menunggu 4 detik sejak klik. Ini mengubah aturan bagian 14 bahwa gerak pointer berarti aktif.
+- Mencegah pengatur kualitas Otomatis menurunkan kualitas karena frame lambat saat mengetik. Pengatur tidak bisa membedakan lambat karena DOM dari lambat karena GPU. Di perangkat yang memang lambat, penurunan itu justru bisa membantu.
+
+**Belum diverifikasi:** ponsel sungguhan (mengetik dengan papan ketik layar), Firefox, Safari; penghematan GPU/baterai yang nyata.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
