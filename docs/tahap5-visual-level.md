@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–21b)
+# Tahap 5: Visual per level, laporan (bagian 1–21c)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21–21b). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 21b).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21–21c). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 21c).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1431,7 +1431,7 @@ Penyebabnya:
 
 **Tidak dikerjakan (perlu keputusan pemilik proyek):**
 - Menjadikan scene langsung `hemat` begitu pengguna mulai mengetik, tidak menunggu 4 detik sejak klik. Ini mengubah aturan bagian 14 bahwa gerak pointer berarti aktif. (Disetujui dan dikerjakan di bagian 21b.)
-- Mencegah pengatur kualitas Otomatis menurunkan kualitas karena frame lambat saat mengetik. Pengatur tidak bisa membedakan lambat karena DOM dari lambat karena GPU. Di perangkat yang memang lambat, penurunan itu justru bisa membantu.
+- Mencegah pengatur kualitas Otomatis menurunkan kualitas karena frame lambat saat mengetik. Pengatur tidak bisa membedakan lambat karena DOM dari lambat karena GPU. Di perangkat yang memang lambat, penurunan itu justru bisa membantu. (Selesai lewat bagian 21b tanpa mengubah pengatur kualitas; diukur dan dikunci dengan uji di bagian 21c.)
 
 **Belum diverifikasi:** ponsel sungguhan (mengetik dengan papan ketik layar), Firefox, Safari; penghematan GPU/baterai yang nyata.
 
@@ -1483,6 +1483,37 @@ Penyebabnya:
 - Ponsel sungguhan: menyentuh kolom teks (`touchstart`) membangunkan scene, lalu ketikan papan ketik layar menurunkannya lagi. Ini belum diuji di perangkat.
 - Gulir otomatis halaman karena kursor teks bergerak (misalnya `textarea` panjang) dihitung sebagai gulir, jadi membangunkan scene. Belum diamati di widget yang ada.
 - Firefox, Safari; penghematan GPU/baterai yang nyata.
+
+## Bagian 21c: Kualitas Otomatis saat mengetik
+**Pertanyaan:** di bagian 21, pengatur kualitas Otomatis (`three/stage.ts`, `QualityGovernor`) menurunkan kualitas dan membangun ulang scene (konteks WebGL baru) saat pengguna mengetik di CPU lambat. Apakah ini masih terjadi setelah bagian 21b?
+
+**Temuan:**
+- Pengatur kualitas sejak bagian 14 sudah mengabaikan frame mode hemat: `onFrame(..., throttled)` memanggil `governor.reset()`.
+- Sejak bagian 21b, setiap ketikan di kolom teks langsung membuat scene hemat. Akibatnya jendela penilaian 2 detik tidak pernah terisi frame `aktif` selama mengetik, dan kualitas tidak diturunkan.
+- Masalah ini ikut selesai oleh bagian 21b. **Kode pengatur kualitas tidak diubah.**
+
+**Hasil** (skrip sementara; build bagian 21 vs bagian 21b, kualitas Otomatis (di mesin uji mulai di Sedang), 40 karakter berjeda 150 ms setelah gerbang selesai, CPU 4×, 1440×900, 3×; median jumlah blokir > 50 ms, jumlah putaran yang membangun ulang scene):
+
+| Masukan | Hanya mengetik: lama → baru | Bangun ulang | + pointer digeser tiap 5 ketikan: lama → baru | Bangun ulang |
+|---|---|---|---|---|
+| Pesan ECDSA (M2 Mahir) | 566 → 344 ms | 3/3 → 0/3 | 715 → 706 ms | 3/3 → 0/3 |
+| Pesan 2 nonce (M2 Mahir) | 348 → 285 ms | 3/3 → 0/3 | 642 → 441 ms | 3/3 → 0/3 |
+| Pesan Schnorr (M2 Expert) | 995 → 598 ms | 2/3 → 0/3 | 1125 → 697 ms | 3/3 → 0/3 |
+
+- `data-idle` ±1 detik setelah mulai mengetik: lama `aktif`, baru `hemat` di semua putaran.
+- Gerak pointer di sela ketikan memang membuat scene `aktif` sebentar. Namun ketikan berikutnya menurunkannya lagi sebelum jendela 2 detik pengatur kualitas terisi.
+- Tugas terpanjang (median) turun, mis. Schnorr 341 → 200 ms. Penyebab utamanya: scene tidak dibangun ulang lagi.
+
+**Uji permanen baru: `frontend/tools/check-typing-idle.mjs`** (build produksi, `/api` di-mock, 14 cek). Uji ini otomatis ikut regresi `check-*`.
+- Perilaku `data-idle` bagian 21b di M2 Mahir (8 cek, sama dengan uji sementara bagian 21b).
+- ECDSA (M2 Mahir) dan Schnorr (M2 Expert) dengan kualitas Otomatis, CPU 4×, pointer digeser tiap 5 ketikan. Masing-masing dicek: tanpa konteks WebGL baru, scene hemat selama mengetik, tanpa galat halaman.
+- Di build bagian 21b: 14/14 lulus. Di build bagian 21: 7/14. Uji ini terbukti menangkap kemunduran: "langsung hemat", "diam", "tanpa bangun ulang", dan "hemat selama mengetik" gagal.
+
+**Uji:** unit 756 lulus (tanpa perubahan kode aplikasi). Regresi penuh di build produksi dengan backend lokal (8010): 27 skrip `check-*` lulus (termasuk `check-typing-idle` 14/14). `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut.
+
+**Belum diverifikasi:**
+- Pengguna yang terus menggerakkan pointer lebih dari 2 detik sambil mengetik: scene aktif, dan frame lambat karena DOM tetap bisa menurunkan kualitas. Ini disengaja, karena pengatur tidak bisa membedakan lambat karena DOM dari lambat karena GPU.
+- Ponsel sungguhan dan mesin dengan Otomatis = Tinggi (mesin uji: Intel UHD, mulai di Sedang).
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
