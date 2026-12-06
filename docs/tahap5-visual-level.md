@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–21)
+# Tahap 5: Visual per level, laporan (bagian 1–21b)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 21).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21–21b). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 21b).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1430,10 +1430,59 @@ Penyebabnya:
 - Regresi pertama bagian 21: `check-rooms` dan `check-ui` gagal karena 502 itu. Keduanya lulus setelah server dinyalakan ulang dengan `ACADEMY_API=http://127.0.0.1:8010`, dan regresi penuh diulang.
 
 **Tidak dikerjakan (perlu keputusan pemilik proyek):**
-- Menjadikan scene langsung `hemat` begitu pengguna mulai mengetik, tidak menunggu 4 detik sejak klik. Ini mengubah aturan bagian 14 bahwa gerak pointer berarti aktif.
+- Menjadikan scene langsung `hemat` begitu pengguna mulai mengetik, tidak menunggu 4 detik sejak klik. Ini mengubah aturan bagian 14 bahwa gerak pointer berarti aktif. (Disetujui dan dikerjakan di bagian 21b.)
 - Mencegah pengatur kualitas Otomatis menurunkan kualitas karena frame lambat saat mengetik. Pengatur tidak bisa membedakan lambat karena DOM dari lambat karena GPU. Di perangkat yang memang lambat, penurunan itu justru bisa membantu.
 
 **Belum diverifikasi:** ponsel sungguhan (mengetik dengan papan ketik layar), Firefox, Safari; penghematan GPU/baterai yang nyata.
+
+## Bagian 21b: Scene langsung hemat saat mengetik (keputusan pemilik proyek: "Langsung hemat")
+**Keputusan:** begitu pengguna mengetik di kolom teks, scene langsung turun ke `hemat` (30 FPS). Scene tidak lagi menunggu 4 detik sejak klik atau gerak pointer terakhir. Ini mengubah aturan bagian 14 ("gerak pointer = aktif") khusus untuk saat mengetik.
+
+**Perubahan (`three/engine/idle.ts`, `three/engine/director.ts`):**
+- `typingActivity(last, now)`: tombol di kolom teks memundurkan "aktivitas terakhir" paling dekat `IDLE_FULL_MS` ke belakang. Scene yang aktif langsung jadi hemat. Scene yang sudah hemat atau diam tidak disegarkan, jadi tetap menua menuju diam.
+- Mode mengetik (`typing`) di `Director`:
+  - Dimulai saat tombol ditekan di kolom teks.
+  - Berakhir saat ada input lain: gerak pointer, klik di canvas, roda, sentuh, gulir, tombol di luar kolom teks, atau tab kembali terlihat. Semuanya lewat `wake()`.
+- `invalidateActivity(last, now, typing)`: selama mode mengetik, `invalidate()` dari ruang atau tata letak hanya menjaga scene di `hemat`. Scene yang diam ikut naik ke hemat agar perubahannya tetap tergambar, tetapi tidak kembali ke `aktif` 60 FPS. Di luar mode mengetik, perilakunya sama seperti sebelumnya.
+- Penerbangan kamera tetap selalu `aktif`.
+
+**Temuan saat menguji:**
+- Versi pertama hanya memakai `typingActivity`, dan uji perilaku gagal 4/8: M2 Mahir tetap `aktif` setelah ketikan.
+- Penyebabnya (dilacak dengan pencatat pemanggil `invalidate()`): `curveRoom.update` → `paint()` memanggil `ctx.invalidate()` di setiap frame selama animasi kurva berjalan. Ketikan di widget memutar ulang animasi itu (±1,4 dtk), dan setiap frame-nya dihitung sebagai aktivitas.
+- Ruang lain dengan animasi lewat `invalidate()` akan berperilaku sama. Batas mode mengetik di `invalidate()` menangani semuanya sekaligus, tanpa mengubah ruang satu per satu.
+- Akibatnya, animasi ruang yang dipicu ketikan kini diputar 30 FPS, bukan 60 FPS.
+
+**Uji perilaku** (skrip sementara, build produksi, M2 Mahir, kolom pesan ECDSA, `data-idle`): 8/8 lulus.
+- klik kolom teks → `aktif`;
+- satu ketikan → langsung `hemat`;
+- tombol di luar kolom teks → `aktif`;
+- mengetik lagi (fokus lewat keyboard) → `hemat`;
+- berhenti mengetik → `diam` ±12,4 dtk setelah ketikan terakhir (animasi kurva ±1,4 dtk, lalu 11 dtk);
+- mengetik saat diam → tetap `diam`;
+- gerak pointer → `aktif`;
+- tanpa galat halaman.
+
+**Hasil: mengetik** (skrip sementara; build bagian 21 vs baru, 40 karakter berjeda 150 ms, setelah gerbang selesai, CPU 4×, kualitas Sedang, 1440×900, 3×; jumlah blokir > 50 ms, median):
+
+| Masukan | Lama → baru | `data-idle` ±1 dtk setelah mulai mengetik |
+|---|---|---|
+| Pesan ECDSA (M2 Mahir) | 693 → 526 ms | lama `aktif` 3/3, baru `hemat` 3/3 |
+| Pesan 2 nonce (M2 Mahir) | 430 → 211 ms | lama `aktif` 3/3, baru `hemat` 3/3 |
+| Pesan Schnorr (M2 Expert) | 662 → 342 ms | lama `aktif` 3/3, baru `hemat` 3/3 |
+| Jumlah RBF (M3 Mahir) | 0 → 0 ms | lama `aktif` 3/3, baru `hemat` 3/3 |
+
+- Angka "lama" di sini lebih kecil daripada angka "baru" di bagian 21 (mis. ECDSA 899 ms). Itu variasi mesin antar sesi ukur, jadi yang dibandingkan hanya kedua build dalam putaran yang sama.
+- Tugas terpanjang per putaran turun sedikit atau sama (mis. Schnorr 161 → 129 ms). Sisa biaya adalah layout/paint widget dan antrean GPU (temuan 4 bagian 21).
+- Pembangunan ulang kualitas: 0/3 di kedua build (kualitas Sedang tetap, bukan Otomatis).
+
+**Uji:**
+- Unit 756 lulus (62 berkas; tes baru: scene aktif langsung hemat saat mengetik; scene hemat/diam tetap menua; 60 kali `invalidate()` beruntun saat mengetik tidak pernah kembali `aktif`; `invalidate()` saat diam naik ke hemat). `tsc` bersih.
+- Regresi penuh di build produksi dengan backend lokal (8010): 26 skrip `check-*` lulus. `check-all-levels`: 16/16 level lulus axe, tanpa luapan, shader tertaut. Galat halaman 0.
+
+**Belum diverifikasi:**
+- Ponsel sungguhan: menyentuh kolom teks (`touchstart`) membangunkan scene, lalu ketikan papan ketik layar menurunkannya lagi. Ini belum diuji di perangkat.
+- Gulir otomatis halaman karena kursor teks bergerak (misalnya `textarea` panjang) dihitung sebagai gulir, jadi membangunkan scene. Belum diamati di widget yang ada.
+- Firefox, Safari; penghematan GPU/baterai yang nyata.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

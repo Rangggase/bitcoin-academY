@@ -30,3 +30,21 @@ export function keyWakesScene(target: KeyTarget): boolean {
   if (tag === "INPUT") return !TEXT_INPUTS.has((target.type ?? "").toLowerCase());
   return true;
 }
+
+/**
+ * Waktu "aktivitas terakhir" setelah pengguna mengetik di kolom teks (keputusan pemilik proyek, bagian 21b tahap 5):
+ * scene yang sedang aktif langsung turun ke hemat (30 FPS), tanpa menunggu IDLE_FULL_MS sejak gerak pointer atau klik
+ * terakhir. Mengetik tidak memperbarui aktivitas, jadi scene yang sudah hemat atau diam tetap menua menuju diam.
+ */
+export function typingActivity(lastActivity: number, now: number): number {
+  return Math.min(lastActivity, now - IDLE_FULL_MS);
+}
+
+/**
+ * Waktu aktivitas terakhir setelah invalidate(). Biasanya "sekarang" (aktif). Selama mode mengetik (tombol terakhir di
+ * kolom teks, belum ada pointer/roda/sentuh/gulir sesudahnya), perubahan dari ruang atau tata letak (mis. animasi kurva
+ * yang diputar ulang oleh ketikan) hanya menjaga scene di hemat: tetap tergambar 30 FPS, tidak kembali aktif 60 FPS.
+ */
+export function invalidateActivity(lastActivity: number, now: number, typing: boolean): number {
+  return typing ? Math.max(lastActivity, now - IDLE_FULL_MS) : now;
+}

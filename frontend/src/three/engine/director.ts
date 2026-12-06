@@ -7,7 +7,7 @@ import { color as C } from "../../design/tokens";
 import { QUALITY, type QualityLevel, type QualityParams } from "../../settings/quality";
 import { easeInOut, flightControl, flightDuration, quadBezier } from "../data/orbit";
 import { disposeTree } from "./dispose";
-import { type IdleState, SLOW_FRAME_MS, idleState, keyWakesScene } from "./idle";
+import { type IdleState, SLOW_FRAME_MS, idleState, invalidateActivity, keyWakesScene, typingActivity } from "./idle";
 
 export type Anchor = { x: number; y: number; visible: boolean };
 /** Persegi tampilan dalam piksel CSS kanvas. Tanpa y/h: hanya pemusatan horizontal. */
@@ -111,6 +111,8 @@ export class Director {
   private raf = 0;
   private lastT = performance.now();
   private lastActivity = performance.now();
+  /** Tombol terakhir ditekan di kolom teks dan belum ada input lain sesudahnya (bagian 21b). */
+  private typing = false;
   private idle: IdleState = "aktif";
   private disposed = false;
   private paused = false;
@@ -166,10 +168,16 @@ export class Director {
     this.on(window, "pointermove", (e) => this.onMove(e as PointerEvent));
     this.on(canvas, "pointerdown", (e) => this.onDown(e as PointerEvent));
     this.on(window, "pointerup", (e) => this.onUp(e as PointerEvent));
-    this.on(document, "visibilitychange", () => { if (!document.hidden) this.invalidate(); });
-    // Input pengguna membangunkan loop (mode hemat/diam → aktif). Mengetik di kolom teks tidak (keyWakesScene).
-    for (const type of ["wheel", "touchstart", "scroll"]) this.on(window, type, () => this.invalidate());
-    this.on(window, "keydown", (e) => { if (keyWakesScene(e.target as HTMLElement | null)) this.invalidate(); });
+    this.on(document, "visibilitychange", () => { if (!document.hidden) this.wake(); });
+    // Input pengguna membangunkan loop (mode hemat/diam → aktif). Mengetik di kolom teks tidak membangunkan, dan scene
+    // yang sedang aktif langsung turun ke hemat dan tetap hemat selama mengetik (keyWakesScene, typingActivity,
+    // invalidateActivity; bagian 21–21b).
+    for (const type of ["wheel", "touchstart", "scroll"]) this.on(window, type, () => this.wake());
+    this.on(window, "keydown", (e) => {
+      if (keyWakesScene(e.target as HTMLElement | null)) { this.wake(); return; }
+      this.typing = true;
+      this.lastActivity = typingActivity(this.lastActivity, performance.now());
+    });
     canvas.dataset.idle = this.idle;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
@@ -271,11 +279,17 @@ export class Director {
   }
 
   invalidate(): void {
-    this.lastActivity = performance.now();
+    this.lastActivity = invalidateActivity(this.lastActivity, performance.now(), this.typing);
     if (!this.raf && !this.disposed && !this.paused) {
       this.lastT = performance.now();
       this.raf = requestAnimationFrame((t) => this.frame(t));
     }
+  }
+
+  /** Input pengguna di luar kolom teks: akhiri mode mengetik dan kembali aktif. */
+  private wake(): void {
+    this.typing = false;
+    this.invalidate();
   }
 
   private viewRect: ViewRect | null = null;
@@ -334,10 +348,11 @@ export class Director {
       this.dragFrom.set(e.clientX, e.clientY);
     }
     // Gerakan pointer = pengguna hadir: selalu bangunkan loop (tanpa paralaks pun animasi ambien kembali penuh).
-    this.invalidate();
+    this.wake();
   }
   private onDown(e: PointerEvent) {
     this.downAt.set(e.clientX, e.clientY);
+    this.wake();
     if (e.pointerType === "mouse" && e.button === 0) {
       this.dragging = true;
       this.dragFrom.set(e.clientX, e.clientY);
