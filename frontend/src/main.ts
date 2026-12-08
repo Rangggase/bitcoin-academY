@@ -9,6 +9,7 @@ import "./design/base.css";
 import "./design/landing.css";
 import "./design/components.css";
 import { installCommandPalette } from "./components/commandPalette";
+import { installDevFps } from "./components/devFps";
 import { icon } from "./components/icon";
 import { applyDocumentSettings, settingsButton } from "./components/settingsDialog";
 import { landingPage } from "./modules/landing/landing";
@@ -65,6 +66,7 @@ applyDocumentSettings(settings.get());
 settings.subscribe(applyDocumentSettings);
 const palette = installCommandPalette(store);
 const stage = createStage(settings); // satu canvas 3D bersama untuk semua halaman
+installDevFps(stage, settings); // lencana FPS mode pengembang di halaman ber-scene selain landing
 let nextScene: SceneSpec | null = null;
 stage.setStations(stationsFrom(store)); // data progres untuk ruang orbit (disiapkan di latar)
 const root = document.getElementById("app")!;

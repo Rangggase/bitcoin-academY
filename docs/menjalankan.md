@@ -74,8 +74,12 @@ $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd vite preview --host 0.0.0.0 
   Vite.
 - Lewat `http://192.168…` browser tidak mengizinkan clipboard, jadi tombol "Salin" hex transaksi menulis "Tidak bisa
   menyalin". Fitur kunci dan seed tetap berjalan (memakai `crypto.getRandomValues`, yang tersedia juga di HTTP).
-- Tampilan 3D belum diuji di HP sungguhan. Bila terasa berat, buka Pengaturan dan pilih kualitas **Rendah** atau
-  **Mati (2D)**.
+- Tampilan 3D sudah dibuka di HP pemilik proyek lewat Wi-Fi (9 Des 2026) dan terasa lancar, tetapi FPS-nya belum
+  diukur. Bila terasa berat, buka Pengaturan dan pilih kualitas **Rendah** atau **Mati (2D)**.
+- **Mengecek kelancaran di HP:** buka Pengaturan, nyalakan **Tampilkan FPS**. Di halaman peta dan level, pojok kiri
+  bawah menampilkan FPS dan keadaan render: `aktif` (hingga 60 FPS saat layar disentuh atau digulir), `hemat` (maks.
+  30 FPS, misalnya saat mengetik di kolom teks), atau `diam · render berhenti` (tanpa aktivitas ±15 detik). Di halaman
+  depan, FPS tampil di panel status scene.
 
 **Alternatif Android lewat kabel USB.** Cara ini tidak lewat Wi-Fi dan tombol "Salin" ikut berfungsi:
 1. Aktifkan USB debugging di HP, lalu sambungkan ke laptop.

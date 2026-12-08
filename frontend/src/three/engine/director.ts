@@ -46,6 +46,8 @@ export interface DirectorOptions {
   onAnchors?: (a: Map<string, Anchor>) => void;
   onPick?: (key: string) => void;
   onFlight?: (flying: boolean) => void;
+  /** Keadaan loop render berubah (aktif / hemat / diam); dipakai lencana FPS mode pengembang. */
+  onIdle?: (state: IdleState) => void;
 }
 
 export const col = (k: keyof typeof C) => new Color(C[k]);
@@ -531,7 +533,7 @@ export class Director {
     if (this.warm !== "siap") { if (this.warm === "belum" && this.active) this.warmUp(); return; } // done() memanggil invalidate()
     if (this.compileTimer || this.compiling) return; // queueCompile() memanggil invalidate() setelah kompilasi selesai
     const state = this.opts.reduced ? "aktif" : idleState(performance.now() - this.lastActivity, !!this.flight);
-    if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; if (state === "diam") this.checkPrograms(); }
+    if (state !== this.idle) { this.idle = state; this.canvas.dataset.idle = state; this.opts.onIdle?.(state); if (state === "diam") this.checkPrograms(); }
     if (state === "diam") return; // render berhenti; invalidate() berikutnya menjalankan loop lagi
     // Mode hemat: lewati frame vsync sampai ±33 ms sejak frame terakhir (30 FPS). Tanpa render, tanpa biaya GPU.
     if (state === "hemat" && now - this.lastT < SLOW_FRAME_MS - 4) { this.raf = requestAnimationFrame((x) => this.frame(x)); return; }

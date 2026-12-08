@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–21d)
+# Tahap 5: Visual per level, laporan (bagian 1–22)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21–21d). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 9 Des 2026 (bagian 21d).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), render 3D saat mengetik diringankan (bagian 21–21d), dan lencana FPS di halaman level ditambahkan bersama pemeriksaan akhir dan ringkasan serah terima `docs/status-proyek.md` (bagian 22). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 9 Des 2026 (bagian 22).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1539,6 +1539,36 @@ Penyebabnya:
 **Uji:** `check-typing-idle` 20/20 lulus pada 4 putaran berturut-turut (build produksi). Kode aplikasi tidak berubah sejak bagian 21c (regresi penuh terakhir: bagian 21c), jadi regresi penuh tidak diulang.
 
 **Belum diverifikasi:** papan ketik layar sungguhan (mengubah ukuran viewport dan bisa menggulir halaman), ponsel fisik, Firefox, Safari.
+
+## Bagian 22: Lencana FPS di halaman level dan pemeriksaan akhir
+**Alasan:** saat menguji di HP lewat Wi-Fi, pemilik proyek tidak bisa melihat FPS. "Tampilkan FPS" (mode pengembang) hanya ditampilkan di HUD landing (`#hud-fps`), tidak di peta atau halaman level.
+
+**Perubahan:**
+- `components/devFps.ts` (baru): lencana `#dev-fps` di pojok kiri bawah untuk semua halaman ber-scene selain landing (landing tetap memakai HUD-nya).
+  - Isinya FPS (dengan draw call dan geometri, sama seperti HUD landing) ditambah keadaan render: `aktif`, `hemat (maks. 30 FPS)`, atau `diam · render berhenti`. Saat render diam, FPS lama tidak ditampilkan.
+  - Tersembunyi bila "Tampilkan FPS" mati, tanpa scene, atau mode 2D.
+  - Hanya teks: `aria-hidden`, `pointer-events: none`.
+- `Director` memberi tahu perubahan keadaan lewat `onIdle`. `StageStatus` kini membawa `idle` (null bila scene belum atau tidak berjalan).
+- `tools/run-checks.mjs` (baru): menjalankan semua `check-*` lalu `check-all-levels`, dengan pemeriksaan server di awal dan ringkasan N/M.
+  - Sebelumnya urutan regresi hanya ada di skrip bash sementara milik asisten, jadi pemilik proyek tidak bisa menjalankannya sendiri.
+  - Versi pertama gagal 0/28 karena jalur folder berspasi tidak di-decode (`%20`). Diperbaiki dengan `fileURLToPath`.
+- `tools/check-typing-idle.mjs` (20 → 31 cek): lencana tersembunyi bila mode pengembang mati dan di landing; di level mengikuti aktif → hemat → diam → aktif; halaman level dengan lencana lolos axe; tampil di peta; di ponsel tanpa luapan horizontal.
+  - Cek `data-idle` kini menunggu keadaan tercapai (maks. 1 dtk) alih-alih membaca sekali. `data-idle` ditulis di frame berikutnya, dan frame ditahan selama kompilasi shader, sehingga pembacaan tunggal sempat gagal palsu.
+- `docs/status-proyek.md` (baru): ringkasan serah terima satu halaman.
+- README: blok perintah memakai backend 8010 dan `ACADEMY_API` (sebelumnya 8000, bertentangan dengan teks di atasnya); "Batas verifikasi" diperbarui. `docs/menjalankan.md`: cara mengecek kelancaran di HP dengan lencana FPS.
+
+**Pengamatan:**
+- Lencana sempat menunjukkan ±22 FPS tepat setelah level dibuka. Itu masa kompilasi shader.
+- Setelah scene tenang, sambil pointer digerakkan (kualitas Sedang, 1440×900), lencana menunjukkan 41–60 FPS. Laju `requestAnimationFrame` halaman pada saat yang sama 49–57/dtk.
+- Pemilik proyek membuka aplikasi di HP sendiri lewat Wi-Fi (9 Des 2026) dan menilainya "cukup lancar dan mulus". FPS di HP belum tercatat.
+
+**Uji:**
+- Unit 758 lulus (63 berkas; tes baru `devFpsText`). `tsc` bersih. Backend `pytest` 131 lulus.
+- `check-typing-idle` 31/31 pada 3 putaran berturut-turut.
+- Regresi penuh (skrip bash) di build produksi dengan backend lokal (8010): 27 skrip `check-*` lulus, dan `check-all-levels` 16/16 level lulus axe, tanpa luapan, shader tertaut.
+- Regresi penuh lewat `tools/run-checks.mjs` (setelah perbaikan jalur): 28/28 skrip lulus dalam ±27 menit (`check-interact-leak` ±10 menit).
+
+**Belum diverifikasi:** lencana di HP fisik, Firefox, Safari.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

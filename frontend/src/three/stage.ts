@@ -9,6 +9,7 @@ import type { SettingsStore, VisualSettings } from "../settings/store";
 import { h } from "../ui/dom";
 import type { ChainBlock } from "./data/blocks";
 import type { StationData } from "./data/orbit";
+import type { IdleState } from "./engine/idle";
 import { networkSvg } from "./fallback/networkSvg";
 import { orbitSvg } from "./fallback/orbitSvg";
 import type { Host, LevelView } from "./sceneHost";
@@ -16,7 +17,8 @@ import type { Host, LevelView } from "./sceneHost";
 export type SceneSpec = { room: "core" } | { room: "orbit"; focus: string | null } | { room: "level"; id: string };
 const roomId = (s: SceneSpec) => (s.room === "level" ? s.id : s.room);
 export type Anchors = Map<string, { x: number; y: number; visible: boolean }>;
-export interface StageStatus { level: QualityLevel; note: string; fps: string; flying: boolean; room: string | null }
+/** `idle`: keadaan loop render (aktif 60 FPS / hemat 30 FPS / diam); null bila scene 3D belum atau tidak berjalan. */
+export interface StageStatus { level: QualityLevel; note: string; fps: string; flying: boolean; room: string | null; idle: IdleState | null }
 
 export interface Stage {
   show(spec: SceneSpec | null): void;
@@ -62,10 +64,11 @@ export function createStage(settings: SettingsStore): Stage {
   const subs = new Set<(s: StageStatus) => void>();
   let fps = "";
   let flying = false;
+  let idleNow: IdleState | null = null;
   let gen = 0;
   const fpsAcc = { n: 0, since: performance.now() };
 
-  const status = (): StageStatus => ({ level, note, fps, flying, room: spec?.room ?? null });
+  const status = (): StageStatus => ({ level, note, fps, flying, room: spec?.room ?? null, idle: host ? idleNow : null });
   const levelViews = new Map<string, LevelView>();
   let viewRect: { x: number; w: number; y?: number; h?: number } | null = null;
   const emit = () => { const s = status(); for (const f of subs) f(s); canvas.dataset.room = spec ? roomId(spec) : ""; canvas.dataset.flying = String(flying); };
@@ -89,6 +92,8 @@ export function createStage(settings: SettingsStore): Stage {
     host = null;
     hostReady = null;
     shownSpec = null;
+    idleNow = null;
+    fps = "";
     freshCanvas(); // konteks WebGL lama sudah dilepas; canvas lama tidak bisa dipakai lagi
   }
 
@@ -129,8 +134,10 @@ export function createStage(settings: SettingsStore): Stage {
         onAnchors: (a) => anchorsCb?.(a),
         onPick: (k) => pickCb?.(k),
         onFlight: (f) => { flying = f; emit(); },
+        onIdle: (st) => { idleNow = st; emit(); },
       });
       host = hst;
+      idleNow = "aktif"; // Director mulai aktif
       loader.step(2);
       return hst;
     });

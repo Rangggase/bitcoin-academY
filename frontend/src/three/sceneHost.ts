@@ -3,6 +3,7 @@ import type { QualityLevel } from "../settings/quality";
 import type { ChainBlock } from "./data/blocks";
 import type { StationData } from "./data/orbit";
 import { type Anchor, Director } from "./engine/director";
+import type { IdleState } from "./engine/idle";
 import { type CoreRoom, createCoreRoom } from "./rooms/coreRoom";
 import { type OrbitRoom, createOrbitRoom } from "./rooms/orbitRoom";
 import type { AttackView, ChainView, DcaView, RaceView, CoinView, CurveView, HdView, MachineView, MempoolView, MineView, NetView, PipeView, StudioView, VaultView } from "./data/levelViews";
@@ -38,6 +39,7 @@ export interface HostOptions {
   onAnchors: (a: Map<string, Anchor>) => void;
   onPick: (key: string) => void;
   onFlight: (flying: boolean) => void;
+  onIdle: (state: IdleState) => void;
 }
 
 export interface Host {
