@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–21c)
+# Tahap 5: Visual per level, laporan (bagian 1–21d)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21–21c). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 6 Des 2026 (bagian 21c).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), dan render 3D saat mengetik diringankan (bagian 21–21d). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 9 Des 2026 (bagian 21d).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1514,6 +1514,31 @@ Penyebabnya:
 **Belum diverifikasi:**
 - Pengguna yang terus menggerakkan pointer lebih dari 2 detik sambil mengetik: scene aktif, dan frame lambat karena DOM tetap bisa menurunkan kualitas. Ini disengaja, karena pengatur tidak bisa membedakan lambat karena DOM dari lambat karena GPU.
 - Ponsel sungguhan dan mesin dengan Otomatis = Tinggi (mesin uji: Intel UHD, mulai di Sedang).
+
+## Bagian 21d: Mengetik di emulasi ponsel
+**Tujuan:** memeriksa butir "belum diverifikasi" bagian 21b–21c di layar sempit dengan sentuhan, sejauh yang bisa dilakukan tanpa perangkat sungguhan. Hanya Chromium yang terpasang; Firefox dan Safari tidak diuji karena browser lain tidak diunduh.
+
+**Temuan (emulasi Pixel 7 di Chromium, M2 Mahir, tab Materi, kolom pesan ECDSA):**
+- tap kolom → `aktif`;
+- satu ketikan → langsung `hemat`;
+- 20 ketikan → tetap `hemat`;
+- berhenti → `diam` setelah ±8,5–9 dtk;
+- mengetik saat diam → tetap `diam`;
+- tap layar → `aktif`;
+- tanpa konteks WebGL baru dan tanpa galat. Kualitas Otomatis di ponsel mulai di Rendah, jadi pengatur kualitas memang tidak menurunkannya lagi.
+- Di layar sempit, scene tetap digambar redup (opasitas 25%) di belakang tab Materi. Ini rancangan yang sudah ada (`stage.dim`), dan dayanya diatur oleh mode hemat/diam. Tidak diubah.
+
+**Perubahan `frontend/tools/check-typing-idle.mjs`** (14 → 20 cek):
+- Bagian 3 baru: 6 cek emulasi ponsel (urutan di atas, dengan batas diam 16 dtk).
+- Uji menunggu penerbangan kamera masuk level selesai (`canvas.dataset.flying`), karena selama terbang scene selalu `aktif`.
+- Jeda setelah klik (100 ms) dan setelah ketikan "mengetik lagi" (600 ms). `data-idle` hanya ditulis saat frame digambar, dan frame ditahan selama kompilasi shader (bagian 21). Tanpa jeda ini cek itu sempat gagal 2 dari 4 putaran dengan nilai lama `aktif`, padahal tidak ada event yang membangunkan scene (sudah dicatat dengan pencatat event).
+- Pada kegagalan, uji kini mencetak event terakhir dan waktu/keadaan saat konteks WebGL baru dibuat.
+
+**Temuan yang belum terjelaskan:** satu kali dari ±10 putaran sesi ini, Schnorr (M2 Expert, CPU 4×, kualitas Otomatis, pointer digeser tiap 5 ketikan) membangun ulang scene sekali. Kejadian ini tidak muncul lagi dalam 4 putaran berikutnya, dan juga 0/6 di pengukuran A/B bagian 21c. Penyebabnya belum diketahui. Bila terjadi lagi, detail kegagalan uji menunjukkan waktu dan `data-idle` saat itu.
+
+**Uji:** `check-typing-idle` 20/20 lulus pada 4 putaran berturut-turut (build produksi). Kode aplikasi tidak berubah sejak bagian 21c (regresi penuh terakhir: bagian 21c), jadi regresi penuh tidak diulang.
+
+**Belum diverifikasi:** papan ketik layar sungguhan (mengubah ukuran viewport dan bisa menggulir halaman), ponsel fisik, Firefox, Safari.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):
