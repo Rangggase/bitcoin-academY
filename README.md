@@ -55,3 +55,6 @@ python -m venv .venv
 - Tampilan 3D di HP sungguhan: pemilik proyek membukanya lewat Wi-Fi (9 Des 2026) dan menilainya lancar; FPS belum diukur di perangkat itu. Firefox dan Safari belum diuji.
 
 Dokumen terkait: `CATATAN.md`, `docs\regtest-windows.md` (node regtest opsional).
+
+## Lisensi
+MIT, lihat `LICENSE`. Proyek ini alat belajar untuk jaringan uji: bukan dompet dana sungguhan dan bukan saran investasi.
