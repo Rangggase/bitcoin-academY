@@ -1,0 +1,6 @@
+# Normalisasi akhir baris: teks disimpan LF di repo.
+* text=auto
+*.png binary
+*.jpg binary
+*.bin binary
+*.woff2 binary

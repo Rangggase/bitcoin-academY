@@ -1,0 +1,4 @@
+# Dependensi backend (versi yang diuji: Python 3.13, 10 Des 2026).
+fastapi==0.163.1
+uvicorn==0.54.0
+httpx==0.28.1
