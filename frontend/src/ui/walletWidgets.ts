@@ -9,6 +9,7 @@ import { statusBadge } from "../components/ui";
 import { type PipeView, assertPublicView, pipeStages } from "../three/data/levelViews";
 import type { Stage } from "../three/stage";
 import { behind, fill, h } from "./dom";
+import { placeLabels } from "./labelLayout";
 import { onDispose } from "./lifecycle";
 
 const HRP = TEST_HRPS[0]; // "tb": testnet/signet. Tidak ada pilihan mainnet di UI.
@@ -184,24 +185,6 @@ export function publicWalletView(t: WalletTrace | null, current: number): PipeVi
   return v;
 }
 
-/**
- * (Salinan dari modules/level/levelRoom.ts; berkas kunci ini tidak mengimpor modul tata letak.) Tempatkan banyak label sekaligus di dalam zona Visual. Urutan baca-lalu-tulis: posisi zona dan lebar label dibaca
- * SEKALI (satu layout), baru transform ditulis. Membaca layout di sela penulisan memicu layout berulang tiap label
- * (terukur ±300 ms per frame di halaman level yang panjang).
- */
-function placeLabelsLocal(items: { el: HTMLElement; x: number; y: number; visible: boolean }[]): void {
-  const zone = document.getElementById("lr-visual")?.getBoundingClientRect();
-  const widths = items.map((it) => it.el.offsetWidth || 140);
-  items.forEach((it, i) => {
-    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4;
-    if (it.el.hidden !== !inside) it.el.hidden = !inside;
-    if (!inside || !zone) return;
-    const w = widths[i];
-    const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, it.x));
-    it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(it.y)}px) translate(-50%, -100%)`;
-  });
-}
-
 export interface M2VisualParts { controls: HTMLElement; fallback: HTMLElement; data: HTMLElement; labels: HTMLElement; description: string; dispose: () => void }
 
 export function m2Visual(stage: Stage): M2VisualParts {
@@ -293,7 +276,7 @@ export function m2Visual(stage: Stage): M2VisualParts {
       const p = a.get(`stage:${i}`);
       items.push({ el: tags[i], x: p?.x ?? 0, y: p?.y ?? 0, visible: !!p?.visible && Math.abs(i - current) <= 1 });
     });
-    placeLabelsLocal(items);
+    placeLabels(items);
   });
   stage.onPick((key) => { if (key.startsWith("stage:")) { current = Number(key.slice(6)); render(); } });
   const unsub = session.subscribe(render);

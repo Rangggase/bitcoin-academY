@@ -1,7 +1,7 @@
-# Tahap 5: Visual per level, laporan (bagian 1–22)
+# Tahap 5: Visual per level, laporan (bagian 1–23)
 
-Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), render 3D saat mengetik diringankan (bagian 21–21d), dan lencana FPS di halaman level ditambahkan bersama pemeriksaan akhir dan ringkasan serah terima `docs/status-proyek.md` (bagian 22). Usulan berikutnya: lihat akhir dokumen.
-Tanggal: 21 Nov 2026 (bagian 1) – 9 Des 2026 (bagian 22).
+Status: **selesai.** Ke-16 level (4 modul × 4 level) punya ruang visual 3D (bagian 1–13), dan audit lintas level beserta perbaikan kinerjanya sudah dijalankan (bagian 14–14j), lalu muat awal ponsel dipercepat (bagian 15–16) kebocoran saat berinteraksi diuji (bagian 17), tugas scene 3D dipecah (bagian 18), widget kripto diringankan (bagian 19), kriptografi widget dipindah ke Web Worker (bagian 20), render 3D saat mengetik diringankan (bagian 21–21d), dan lencana FPS di halaman level ditambahkan bersama pemeriksaan akhir dan ringkasan serah terima `docs/status-proyek.md` (bagian 22), lalu label 3D yang bertumpuk di ponsel diperbaiki (bagian 23). Usulan berikutnya: lihat akhir dokumen.
+Tanggal: 21 Nov 2026 (bagian 1) – 11 Des 2026 (bagian 23).
 
 Catatan membaca: sejak skrip `check-all-levels` dibuat (bagian 1) sampai bagian 14h, hasil "axe N/N level" hanya benar-benar mengaudit halaman level Pemula. Level lain teraudit sebagai halaman "Level terkunci" karena kelemahan skrip itu. Skrip diperbaiki di bagian 14i, dan sejak itu ke-16 level terbuka dan lulus axe.
 
@@ -1569,6 +1569,27 @@ Penyebabnya:
 - Regresi penuh lewat `tools/run-checks.mjs` (setelah perbaikan jalur): 28/28 skrip lulus dalam ±27 menit (`check-interact-leak` ±10 menit).
 
 **Belum diverifikasi:** lencana di HP fisik, Firefox, Safari.
+
+## Bagian 23: Label 3D bertumpuk di ponsel (ditemukan saat membuat screenshot README)
+**Alasan:** screenshot README di emulasi Pixel 7 memperlihatkan label "Entropi · 128 bit · RAHASIA" dan "Checksum · 4 bit · RAHASIA" saling menimpa di M2 Pemula. `walletWidgets.ts` (M2 Pemula) dan `hdWidgets.ts` (M2 Menengah) memakai salinan lokal `placeLabels` yang lebih lama: tanpa penghindar tabrakan dan tanpa batas bilah tab ponsel. Salinan itu dibuat agar berkas kunci tidak mengimpor modul halaman level.
+
+**Perubahan:**
+- `ui/labelLayout.ts` (baru): `placeLabels` dipindah dari `modules/level/levelRoom.ts` ke modul murni tanpa impor. `levelRoom.ts` mengekspor ulang, sehingga visual lain tidak berubah.
+- `walletWidgets.ts` dan `hdWidgets.ts` kini memakai modul bersama itu; kedua salinan lokal dihapus. Berkas kunci tetap tidak mengimpor modul halaman atau jaringan.
+- `ui/labelLayout.test.ts` (baru, 5 tes dengan DOM tiruan): label bertabrakan digeser satu baris, label berdampingan tetap, label di luar zona atau di bawah kendali disembunyikan, label `fixed` yang bertabrakan disembunyikan, dan modul tanpa impor.
+- `tools/check-labels.mjs` (baru): 16 level × desktop 1440×900 dan emulasi Pixel 7 (tab Visual); gagal bila ada dua label terlihat yang bertumpuk.
+- `tools/check-levels.mjs` dan `tools/check-level-leak.mjs`: dua cek rapuh dibuat tahan gangguan sesaat (lihat Uji).
+- `tools/screenshots-readme.mjs` (baru): screenshot README di `docs/screenshots/readme/`, dengan pemanasan cache harga backend lebih dulu (tarikan pertama dari sumber publik sempat melewati batas waktu halaman M4 Expert).
+
+**Uji:**
+- `check-labels` di build lama: gagal, 1 tabrakan (ponsel M2 Pemula, persis yang terlihat di screenshot). Di build baru: 32/32.
+- Unit 763 lulus (64 berkas). `tsc` bersih.
+- Regresi penuh `tools/run-checks.mjs` pertama: 27/29 skrip lulus, termasuk `check-labels` 32/32 dan `check-all-levels` 16/16. Dua yang gagal ternyata cek yang rapuh sejak sebelum perubahan ini (diperiksa A/B dengan build tanpa perbaikan label):
+  - `check-levels`, "Satu loop render" di M2 Menengah: 25/detik (batas bawah 30). Diukur 4× per build: build lama 58/27/47/44, build baru 58/48/49,5/49,5 per detik. Penurunan muncul di kedua build, bersamaan dengan satu frame panjang ±1 dtk. Cek kini mengukur ulang sekali bila hasilnya < 30, sehingga scene yang benar-benar berhenti tetap gagal.
+  - `check-level-leak`, geometri GPU: +3 (261 → 264, lalu 263 → 266), batasnya +2. Tren 40 siklus (sampel tiap 10 siklus): build lama 261/258/261/264/266, build baru 259/259/264/262/261. Keduanya naik-turun tanpa tren, karena ruang level tetap hidup setelah ditinggalkan dan sebagian membangun ulang geometri sesuai animasi. Cek kini mengambil 3 sampel awal dan 3 sampel akhir, lalu membandingkan min akhir dengan maks awal (+2). Kebocoran 1 geometri per siklus tetap memberi +20. Heap tetap datar: 16,8 → 18,2 MB dalam 40 siklus.
+- Setelah kedua cek diperbaiki, keduanya lulus di build baru: `check-levels` 37/37 dan `check-level-leak` 7/7 (geometri awal 266/266/266 → akhir 261/259/259; heap 16,8 → 17,4 MB). Total 29/29 skrip: 27 dalam satu putaran penuh (±30 menit), 2 dijalankan terpisah setelah diperbaiki.
+
+**Belum diverifikasi:** HP fisik, Firefox, Safari.
 
 ## Urutan berikutnya (sesuai spesifikasi)
 Tahap 5 selesai: 16 level punya visual, dan audit lintas level (bagian 14) sudah dijalankan. Usulan berikut (belum disetujui):

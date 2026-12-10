@@ -12,6 +12,7 @@ import { statusBadge } from "../components/ui";
 import { type HdView, assertPublicView } from "../three/data/levelViews";
 import type { Stage } from "../three/stage";
 import { behind, fill, h } from "./dom";
+import { placeLabels } from "./labelLayout";
 import { onDispose } from "./lifecycle";
 
 const EXAMPLE = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"; // vektor uji publik
@@ -365,7 +366,7 @@ export function m2mVisual(stage: Stage): HdVisualParts {
       items.push({ el, x: p.x, y: p.y, visible: p.visible && leafOk });
     }
     for (const [k, el] of tags) if (!used.has(k)) el.hidden = true;
-    placeLabelsLocal(items);
+    placeLabels(items);
   });
   stage.onPick((key) => {
     if (!key.startsWith("node:")) return;
@@ -385,16 +386,3 @@ export function m2mVisual(stage: Stage): HdVisualParts {
   };
 }
 
-/** (Salinan placeLabels dari modules/level/levelRoom.ts; berkas kunci ini tidak mengimpor modul tata letak.) */
-function placeLabelsLocal(items: { el: HTMLElement; x: number; y: number; visible: boolean }[]): void {
-  const zone = document.getElementById("lr-visual")?.getBoundingClientRect();
-  const widths = items.map((it) => it.el.offsetWidth || 140);
-  items.forEach((it, i) => {
-    const inside = !!zone && it.visible && it.x > zone.left - 4 && it.x < zone.right + 4;
-    if (it.el.hidden !== !inside) it.el.hidden = !inside;
-    if (!inside || !zone) return;
-    const w = widths[i];
-    const cx = Math.max(zone.left + 6 + w / 2, Math.min(zone.right - 6 - w / 2, it.x));
-    it.el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(it.y)}px) translate(-50%, -100%)`;
-  });
-}

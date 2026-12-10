@@ -3,6 +3,10 @@
 // dengan keadaan setelah pemanasan. Build produksi (CSP aktif); harga Modul 4 DI-MOCK dengan data SINTETIS.
 // Ambang heap 15%: setelah pemanasan heap naik 0,3–1,5 MB (±2–9%) lalu datar; kebocoran halaman lama yang diperbaiki di
 // bagian 14j memberi +60–70% dalam 20 siklus.
+// Geometri GPU diambil 3 sampel di awal dan 3 di akhir (selang 1 siklus), lalu MIN akhir dibandingkan dengan MAX awal.
+// Alasan (bagian 23): ruang level tetap hidup setelah ditinggalkan dan sebagian membangun ulang geometri sesuai animasi,
+// sehingga jumlahnya naik-turun ±4 antarsampel (terukur 258–266 dalam 40 siklus, build lama maupun baru, tanpa tren).
+// Satu sampel dengan ambang +2 karena itu kadang gagal palsu. Kebocoran 1 geometri per siklus tetap memberi +20.
 // Pakai: server dev (5173, untuk membaca registry konten) + `vite preview` (4173), lalu
 //   `$env:PLAYWRIGHT_BROWSERS_PATH="0"; node tools/check-level-leak.mjs`
 import { chromium } from "playwright";
@@ -88,13 +92,18 @@ await page.waitForTimeout(1500);
 // lalu datar, sebagian besar kode hasil kompilasi).
 await cycle(1500);
 for (let i = 0; i < 8; i++) await cycle(350);
-const s0 = await snapshot();
+const SAMPLES = 3;
+const sample = async () => { const out = [await snapshot()]; for (let i = 1; i < SAMPLES; i++) { await cycle(350); out.push(await snapshot()); } return out; };
+const a0 = await sample();
+const s0 = a0.at(-1);
 const t0 = Date.now();
 for (let i = 0; i < CYCLES; i++) await cycle(350);
-const s1 = await snapshot();
+const a1 = await sample();
+const s1 = a1.at(-1);
+const geo0 = Math.max(...a0.map((x) => x.geo)), geo1 = Math.min(...a1.map((x) => x.geo));
 const mb = (x) => Math.round(x / 1e5) / 10;
 console.log(`ℹ ${CYCLES} siklus × ${levels.length} level dalam ${Math.round((Date.now() - t0) / 1000)} dtk`);
-ok(`${CYCLES} siklus level: geometri GPU tidak naik`, s1.geo > 0 && s1.geo <= s0.geo + 2, `${s0.geo} → ${s1.geo}`);
+ok(`${CYCLES} siklus level: geometri GPU tidak naik (min akhir ≤ maks awal + 2)`, geo1 > 0 && geo1 <= geo0 + 2, `awal ${a0.map((x) => x.geo).join("/")} → akhir ${a1.map((x) => x.geo).join("/")}`);
 ok(`${CYCLES} siklus level: tekstur GPU tidak naik`, s1.tex <= s0.tex + 2, `${s0.tex} → ${s1.tex}`);
 ok(`${CYCLES} siklus level: heap JS (setelah gc) tidak naik > 15%`, s1.heap <= s0.heap * 1.15, `${mb(s0.heap)} → ${mb(s1.heap)} MB`);
 ok(`${CYCLES} siklus level: jumlah elemen DOM tidak naik > 5%`, s1.dom <= s0.dom * 1.05, `${s0.dom} → ${s1.dom}`);

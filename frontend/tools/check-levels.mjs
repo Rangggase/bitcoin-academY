@@ -160,8 +160,13 @@ const room = (page) => page.evaluate(() => document.querySelector("canvas.scene:
     await page.waitForTimeout(4000);
     if (hsh.endsWith("m1/pemula")) { await page.getByRole("button", { name: "Blok #1" }).click(); await page.waitForTimeout(1500); }
     await page.mouse.move(700, 400); // hemat daya saat diam: ukur loop saat AKTIF (gerak pointer = aktivitas)
-    const n = await page.evaluate(async () => { window.__n = 0; await new Promise((r) => setTimeout(r, 2000)); return window.__n; });
-    ok(`Satu loop render: ${hsh} (30–75 callback/detik)`, n / 2 >= 30 && n / 2 <= 75, `${Math.round(n / 2)}/detik`); // < 30 = scene tidak berjalan (uji tidak sah)
+    const rate = () => page.evaluate(async () => { window.__n = 0; await new Promise((r) => setTimeout(r, 2000)); return window.__n / 2; });
+    let n = await rate();
+    // < 30 = scene tidak berjalan (uji tidak sah). Satu frame panjang (±1 dtk, terukur sesekali di M2 Menengah pada build
+    // lama maupun baru, bagian 23) bisa menurunkan satu jendela ukur; ukur ulang sekali. Scene yang berhenti tetap gagal.
+    let note = "";
+    if (n < 30) { const first = n; await page.mouse.move(720, 420); n = await rate(); note = ` (ukur ulang; pertama ${Math.round(first)}/detik)`; }
+    ok(`Satu loop render: ${hsh} (30–75 callback/detik)`, n >= 30 && n <= 75, `${Math.round(n)}/detik${note}`);
   }
   await ctx.close();
 }
