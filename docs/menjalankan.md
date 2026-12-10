@@ -22,7 +22,7 @@ Backend. Lewati bagian ini bila folder `backend\.venv` sudah ada:
 ```powershell
 cd "D:\new another projecte\bitcoin-academy\backend"
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install fastapi uvicorn httpx pytest
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt   # versi yang diuji; tanpa pytest: requirements.txt
 ```
 
 `npm.cmd` dipakai (bukan `npm`) agar tidak terhalang execution policy PowerShell.

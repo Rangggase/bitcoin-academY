@@ -69,7 +69,7 @@ Server dev:
 ```powershell
 cd "D:\new another projecte\bitcoin-academy\frontend"; $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd --no-install vite --port 5173 --strictPort
 ```
-Lalu jalankan semua skrip `check-*` dan audit axe semua level (±27 menit di mesin pengembangan; `check-interact-leak` sendiri ±10 menit):
+Lalu jalankan semua skrip `check-*` dan audit axe semua level (±30 menit di mesin pengembangan; `check-interact-leak` sendiri ±10 menit):
 ```powershell
 cd "D:\new another projecte\bitcoin-academy\frontend"; $env:PLAYWRIGHT_BROWSERS_PATH = "0"; node tools/run-checks.mjs
 ```
@@ -81,12 +81,12 @@ Keamanan saat regresi:
 - `check-interact-leak` menggagalkan uji bila ada permintaan siaran.
 - Skrip lain memakai `/api` tiruan atau backend lokal 8010. Di backend, siaran mati bawaan; backend hanya membaca data publik (explorer jaringan uji, harga) dengan cache.
 
-## Angka terakhir (9 Des 2026, mesin pengembangan: Intel UHD, Chromium Playwright)
+## Angka terakhir (11 Des 2026, mesin pengembangan: Intel UHD, Chromium Playwright)
 | Ukuran | Hasil |
 |---|---|
-| Tes unit frontend | 758 lulus (63 berkas), `tsc` bersih |
+| Tes unit frontend | 763 lulus (64 berkas), `tsc` bersih |
 | Tes backend | 131 lulus |
-| Regresi antarmuka (`run-checks.mjs`) | 28/28 skrip lulus: 27 skrip `check-*` + audit axe 16/16 level (tanpa luapan, shader tertaut, galat halaman 0) |
+| Regresi antarmuka (`run-checks.mjs`) | 29/29 skrip lulus (27 dalam satu putaran penuh ±30 menit; `check-levels` dan `check-level-leak` lulus terpisah setelah diperbaiki di bagian 23): 28 skrip `check-*` (termasuk `check-labels`, label 3D tidak bertumpuk di desktop dan ponsel) + audit axe 16/16 level (tanpa luapan, shader tertaut, galat halaman 0) |
 | Unduhan awal halaman | **50 KB gzip** (anggaran spesifikasi < 250 KB). Total semua aset 596 KB gzip dalam 17 berkas; three.js, halaman level, widget, dan Worker kriptografi dimuat malas. |
 | FPS aktif (lencana, kualitas Sedang, 1440×900) | 41–60 FPS di peta dan level setelah scene tenang |
 | Hemat daya | 30 FPS saat mengetik atau tanpa aktivitas 4 dtk; render berhenti setelah 15 dtk |
@@ -94,7 +94,7 @@ Keamanan saat regresi:
 Riwayat pengukuran dan keputusan per bagian: `docs\tahap5-visual-level.md` dan `CATATAN.md`.
 
 ## Menunggu tindakan atau keputusan Anda
-1. **Repo GitHub** (sudah di-push 10 Des 2026 atas permintaan Anda): `https://github.com/Rangggase/bitcoin-academY`, cabang `main`. Push berikutnya dilakukan hanya bila Anda minta, tanpa force-push. Repo lama `bitcoin-stage` tetap milik `bitcoin-lab` dan tidak disentuh.
+1. **Repo GitHub** (sudah di-push 10 Des 2026 atas permintaan Anda): `https://github.com/Rangggase/bitcoin-academY`, cabang `main`. Push berikutnya dilakukan hanya bila Anda minta, tanpa force-push. Repo lama `bitcoin-stage` tetap milik `bitcoin-lab` dan tidak disentuh. Pengaturan yang hanya bisa Anda ubah di GitHub: deskripsi dan topik di panel *About*, nama repo huruf kecil `bitcoin-academy` (opsional; GitHub mengalihkan tautan lama), dan *Private vulnerability reporting* (Settings → Security) yang dirujuk `SECURITY.md`.
 2. **Faucet dan penyiaran sungguhan ke signet/testnet** belum pernah dijalankan dari aplikasi ini. Itu tindakan Anda sendiri, dan menyalakan `ACADEMY_ALLOW_BROADCAST=1` adalah keputusan Anda.
 3. **Perangkat dan browser nyata:**
    - HP: sudah Anda buka lewat Wi-Fi dan terasa lancar, tetapi FPS-nya belum dicatat. Kini bisa dilihat dengan "Tampilkan FPS".
