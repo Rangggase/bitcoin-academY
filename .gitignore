@@ -13,3 +13,8 @@ secrets/
 
 # Histori harga SQLite (Modul 4)
 backend/data/
+
+# Editor dan sistem operasi
+.idea/
+.DS_Store
+Thumbs.db

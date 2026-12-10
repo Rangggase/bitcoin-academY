@@ -11,7 +11,7 @@ Aplikasi web interaktif untuk belajar Bitcoin dari Pemula sampai Expert. Setiap 
 ![TypeScript](https://img.shields.io/badge/TypeScript-Vite-3178c6)
 ![Python](https://img.shields.io/badge/Python-FastAPI-009688)
 
-<sub>🇬🇧 <b>In English:</b> an Indonesian-language web app that teaches Bitcoin from beginner to expert across 4 modules × 4 levels, with interactive 3D scenes built from real calculations. Test networks only: keys never leave the browser tab, broadcasting is disabled by default, and nothing here is investment advice.</sub>
+<sub><b>In English:</b> an Indonesian-language web app that teaches Bitcoin from beginner to expert across 4 modules × 4 levels, with interactive 3D scenes built from real calculations. Test networks only: keys never leave the browser tab, broadcasting is disabled by default, and nothing here is investment advice.</sub>
 
 </div>
 
@@ -64,7 +64,7 @@ Ditambah **Capstone "Perjalanan Sebuah Koin"** (`#/capstone`), yang terbuka sete
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/readme/m4-expert-monte-carlo.jpg" alt="Modul 4 Expert: grafik kipas Monte Carlo dan ratusan jalur 3D"><br><sub><b>Modul 4 · Expert.</b> Monte Carlo dari return historis publik, dengan pita persentil. Simulasi edukatif.</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/readme/ponsel-m2-pemula.jpg" alt="Modul 2 Pemula di ponsel: tab Materi, Visual, Data dan pipa entropi 3D" width="58%"><br><sub><b>Ponsel.</b> Tab Materi / Visual / Data; tahap rahasia hanya diperlihatkan bentuknya, tanpa nilai.</sub></td>
+    <td width="50%"><p align="center"><img src="docs/screenshots/readme/ponsel-m2-pemula.jpg" alt="Modul 2 Pemula di ponsel: tab Materi, Visual, Data dan pipa entropi 3D" width="58%"></p><sub><b>Ponsel.</b> Tab Materi / Visual / Data; tahap rahasia hanya diperlihatkan bentuknya, tanpa nilai.</sub></td>
   </tr>
 </table>
 
@@ -127,7 +127,12 @@ Versi persis ada di `frontend/package-lock.json` dan `backend/requirements*.txt`
 </details>
 
 ## Mulai cepat
-Prasyarat: Node.js dan Python (diuji dengan Node.js 24 dan Python 3.13). Proyek ini tidak memasang apa pun secara global. Panduan lengkap, termasuk membuka dari HP lewat Wi-Fi/USB dan menjalankan dari VS Code, WebStorm, atau PyCharm, ada di [`docs/menjalankan.md`](docs/menjalankan.md).
+Prasyarat: Node.js 22.12 atau lebih baru (diuji dengan 24) dan Python 3.11 atau lebih baru (diuji dengan 3.13). Proyek ini tidak memasang apa pun secara global. Panduan lengkap, termasuk membuka dari HP lewat Wi-Fi/USB dan menjalankan dari VS Code, WebStorm, atau PyCharm, ada di [`docs/menjalankan.md`](docs/menjalankan.md).
+
+```powershell
+git clone https://github.com/Rangggase/bitcoin-academY.git
+cd bitcoin-academY
+```
 
 **1. Backend** (port 8010, karena 8000 sering sudah dipakai aplikasi lain):
 ```powershell
@@ -137,7 +142,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010
 ```
 
-**2. Frontend** (terminal kedua):
+**2. Frontend** (terminal kedua, dari folder root repo):
 ```powershell
 cd frontend
 npm.cmd ci               # pakai npm.cmd bila npm.ps1 diblokir execution policy

@@ -1,6 +1,6 @@
 # Status proyek Bitcoin Academy (serah terima)
 
-Keadaan per **9 Des 2026**. Isi halaman ini:
+Keadaan per **11 Des 2026**. Isi halaman ini:
 - apa yang sudah ada;
 - bagaimana menjalankan dan menguji semuanya;
 - angka terakhir yang terukur;
@@ -45,35 +45,35 @@ Panduan lengkap untuk laptop, HP lewat Wi-Fi/USB, dan editor ada di `docs\menjal
 - `diam · render berhenti`.
 
 ## Menguji
-Semua perintah dijalankan dari PowerShell.
+Semua perintah dijalankan dari PowerShell, di **folder root repo** (folder yang berisi `frontend` dan `backend`).
 
 **Tes unit frontend dan backend:**
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"; npm.cmd test
+cd frontend; npm.cmd test
 ```
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\backend"; .\.venv\Scripts\python.exe -m pytest -q
+cd backend; .\.venv\Scripts\python.exe -m pytest -q
 ```
 
 **Regresi antarmuka (Playwright, Chromium bawaan proyek).** Butuh tiga server, masing-masing di jendela PowerShell sendiri.
 
 Backend:
 ```powershell
-cd "D:\new another projecte\bitcoin-academy"; .\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8010
+.\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8010
 ```
 Build produksi, lalu preview:
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"; npm.cmd run build; $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd --no-install vite preview --port 4173 --strictPort
+cd frontend; npm.cmd run build; $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd --no-install vite preview --port 4173 --strictPort
 ```
 Server dev:
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"; $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd --no-install vite --port 5173 --strictPort
+cd frontend; $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd --no-install vite --port 5173 --strictPort
 ```
 Lalu jalankan semua skrip `check-*` dan audit axe semua level (±30 menit di mesin pengembangan; `check-interact-leak` sendiri ±10 menit):
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"; $env:PLAYWRIGHT_BROWSERS_PATH = "0"; node tools/run-checks.mjs
+cd frontend; $env:PLAYWRIGHT_BROWSERS_PATH = "0"; node tools/run-checks.mjs
 ```
-Pilihan `ONLY=check-ui,check-rooms` atau `SKIP=check-interact-leak` membatasi skrip yang dijalankan.
+Untuk membatasi skrip yang dijalankan, isi variabel lingkungan sebelum perintah itu, misalnya `$env:ONLY = "check-ui,check-rooms"` atau `$env:SKIP = "check-interact-leak"`.
 
 Keamanan saat regresi:
 - Alur siaran diuji sampai konfirmasi `SIARKAN` di `check-cap`, `check-m3m`, dan `check-m3x`. Permintaannya **dicegat** Playwright dan dijawab tiruan, jadi tidak pernah sampai ke backend atau jaringan.

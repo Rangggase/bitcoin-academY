@@ -1,11 +1,12 @@
 # Menjalankan Bitcoin Academy (laptop dan HP)
 
-Semua perintah di bawah untuk **PowerShell** di Windows. Editor apa pun bisa dipakai (VS Code, WebStorm, PyCharm), karena
-aplikasi dijalankan dari terminal. Tidak ada instalasi global oleh proyek ini.
+Semua perintah di bawah untuk **PowerShell** di Windows dan dijalankan dari **folder root repo** (folder yang berisi
+`frontend` dan `backend`). Editor apa pun bisa dipakai (VS Code, WebStorm, PyCharm), karena aplikasi dijalankan dari
+terminal. Tidak ada instalasi global oleh proyek ini.
 
-**Prasyarat:** Node.js 22 atau lebih baru, dan Python 3.
+**Prasyarat:** Node.js 22.12 atau lebih baru (diuji dengan 24), dan Python 3.11 atau lebih baru (diuji dengan 3.13).
 
-> Aplikasi ini hanya untuk belajar di **jaringan uji** (signet/testnet/regtest). Jangan pernah memasukkan kunci, seed,
+> Aplikasi ini hanya untuk belajar di **jaringan uji** (signet/testnet4/regtest). Jangan pernah memasukkan kunci, seed,
 > atau alamat dompet Bitcoin sungguhan (mainnet). Penyiaran transaksi dimatikan bawaan di backend.
 
 ## Persiapan pertama kali
@@ -13,16 +14,18 @@ aplikasi dijalankan dari terminal. Tidak ada instalasi global oleh proyek ini.
 Frontend:
 
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"
+cd frontend
 npm.cmd install
+cd ..
 ```
 
 Backend. Lewati bagian ini bila folder `backend\.venv` sudah ada:
 
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\backend"
+cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt   # versi yang diuji; tanpa pytest: requirements.txt
+cd ..
 ```
 
 `npm.cmd` dipakai (bukan `npm`) agar tidak terhalang execution policy PowerShell.
@@ -34,14 +37,13 @@ Buka **dua terminal**.
 **Terminal 1, backend.** Port 8010 dipakai karena port 8000 sering sudah dipakai aplikasi lain:
 
 ```powershell
-cd "D:\new another projecte\bitcoin-academy"
 .\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8010
 ```
 
 **Terminal 2, frontend:**
 
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"
+cd frontend
 $env:ACADEMY_API = "http://127.0.0.1:8010"; npm.cmd run dev
 ```
 
@@ -58,7 +60,7 @@ seperti Terminal 1.
 **Terminal 2:**
 
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\frontend"
+cd frontend
 npm.cmd run build
 $env:ACADEMY_API = "http://127.0.0.1:8010"; npx.cmd vite preview --host 0.0.0.0 --port 4173
 ```
@@ -112,12 +114,13 @@ Untuk iPhone, pakai cara Wi-Fi di atas.
 ## Perintah lain
 
 ```powershell
+cd frontend
 npm.cmd test             # tes unit frontend (Vitest)
 npm.cmd run build        # cek tipe + build produksi ke folder dist
 ```
 
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\backend"
+cd backend
 .\.venv\Scripts\python.exe -m pytest -q   # tes backend
 ```
 

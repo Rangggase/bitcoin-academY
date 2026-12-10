@@ -34,9 +34,9 @@ Kata sandi ini hanya untuk node lokal Anda; jangan memakai kata sandi dari layan
 Cek sehat (opsional): `bitcoin-cli.exe -datadir=D:\regtest-data -regtest getblockchaininfo` harus menampilkan `"chain": "regtest"`.
 
 ## 4. Jalankan backend Academy dengan node
-Di jendela PowerShell lain (nilai hanya berlaku untuk jendela itu):
+Di jendela PowerShell lain, dari folder root repo (nilai hanya berlaku untuk jendela itu):
 ```powershell
-cd "D:\new another projecte\bitcoin-academy\backend"
+cd backend
 $env:ACADEMY_NODE_USER = "academy"
 $env:ACADEMY_NODE_PASS = "GANTI-DENGAN-KATA-SANDI-ACAK-ANDA"
 $env:ACADEMY_ALLOW_BROADCAST = "1"     # mengizinkan operasi tulis ke node regtest (menambang, menyiarkan)
