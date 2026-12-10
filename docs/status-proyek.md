@@ -94,7 +94,7 @@ Keamanan saat regresi:
 Riwayat pengukuran dan keputusan per bagian: `docs\tahap5-visual-level.md` dan `CATATAN.md`.
 
 ## Menunggu tindakan atau keputusan Anda
-1. **Push ke remote.** Semua commit masih lokal. Saya tidak melakukan push tanpa permintaan Anda.
+1. **Repo GitHub** (sudah di-push 10 Des 2026 atas permintaan Anda): `https://github.com/Rangggase/bitcoin-academY`, cabang `main`. Push berikutnya dilakukan hanya bila Anda minta, tanpa force-push. Repo lama `bitcoin-stage` tetap milik `bitcoin-lab` dan tidak disentuh.
 2. **Faucet dan penyiaran sungguhan ke signet/testnet** belum pernah dijalankan dari aplikasi ini. Itu tindakan Anda sendiri, dan menyalakan `ACADEMY_ALLOW_BROADCAST=1` adalah keputusan Anda.
 3. **Perangkat dan browser nyata:**
    - HP: sudah Anda buka lewat Wi-Fi dan terasa lancar, tetapi FPS-nya belum dicatat. Kini bisa dilihat dengan "Tampilkan FPS".
