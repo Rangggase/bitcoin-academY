@@ -7,9 +7,9 @@ Aplikasi web interaktif untuk belajar Bitcoin dari Pemula sampai Expert. Setiap 
 
 [![CI](https://github.com/Rangggase/bitcoin-academY/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rangggase/bitcoin-academY/actions/workflows/ci.yml)
 [![Lisensi: MIT](https://img.shields.io/badge/lisensi-MIT-blue.svg)](LICENSE)
-![Hanya jaringan uji](https://img.shields.io/badge/jaringan-signet%20%C2%B7%20testnet4%20%C2%B7%20regtest-f7931a)
-![TypeScript](https://img.shields.io/badge/TypeScript-Vite-3178c6)
-![Python](https://img.shields.io/badge/Python-FastAPI-009688)
+[![Hanya jaringan uji](https://img.shields.io/badge/jaringan-signet%20%C2%B7%20testnet4%20%C2%B7%20regtest-f7931a)](docs/jaringan-uji.md)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Vite-3178c6)](frontend)
+[![Python](https://img.shields.io/badge/Python-FastAPI-009688)](backend)
 
 <sub><b>In English:</b> an Indonesian-language web app that teaches Bitcoin from beginner to expert across 4 modules × 4 levels, with interactive 3D scenes built from real calculations. Test networks only: keys never leave the browser tab, broadcasting is disabled by default, and nothing here is investment advice.</sub>
 
